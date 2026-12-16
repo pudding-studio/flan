@@ -103,7 +103,7 @@ final Map<ApiKeyType, _ProviderModels> _providerModelMap = {
     mainCandidates: [
       ChatModel.gpt54,
       ChatModel.gpt41,
-      ChatModel.o3,
+      ChatModel.gpt62Sol,
     ],
     subCandidates: [
       ChatModel.gpt54Mini,
