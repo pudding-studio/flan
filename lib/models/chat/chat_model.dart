@@ -93,13 +93,6 @@ enum ChatModel {
     ApiFormat.gemini,
     ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
   ),
-  geminiArgon4(
-    'Gemini 4 Argon',
-    ChatModelProvider.googleAIStudio,
-    'gemini-4-argon',
-    ApiFormat.gemini,
-    ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
-  ),
   geminiFlash38(
     'Gemini 3.8 Flash',
     ChatModelProvider.googleAIStudio,
@@ -193,13 +186,6 @@ enum ChatModel {
     ApiFormat.gemini,
     ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
   ),
-  vertexGeminiArgon4(
-    'Gemini 4 Argon',
-    ChatModelProvider.vertexAi,
-    'gemini-4-argon',
-    ApiFormat.gemini,
-    ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
-  ),
   vertexGeminiFlash38(
     'Gemini 3.8 Flash',
     ChatModelProvider.vertexAi,
@@ -279,6 +265,13 @@ enum ChatModel {
   ),
 
   // OpenAI models
+  gpt63Astra(
+    'GPT-6.3 Astra',
+    ChatModelProvider.openai,
+    'gpt-6.3-astra',
+    ApiFormat.openai,
+    ModelPricing(inputPrice: 8.00, cachedInputPrice: 0.40, outputPrice: 40.00),
+  ),
   gpt62Astra(
     'GPT-6.2 Astra',
     ChatModelProvider.openai,
@@ -369,20 +362,6 @@ enum ChatModel {
     'gpt-5.4-nano',
     ApiFormat.openai,
     ModelPricing(inputPrice: 0.20, cachedInputPrice: 0.02, outputPrice: 1.25),
-  ),
-  o3(
-    'o3',
-    ChatModelProvider.openai,
-    'o3',
-    ApiFormat.openai,
-    ModelPricing(inputPrice: 2.00, cachedInputPrice: 0.50, outputPrice: 8.00),
-  ),
-  o3Pro(
-    'o3-pro',
-    ChatModelProvider.openai,
-    'o3-pro',
-    ApiFormat.openai,
-    ModelPricing(inputPrice: 20.00, cachedInputPrice: 5.00, outputPrice: 80.00),
   ),
   gpt41(
     'GPT-4.1',
@@ -586,6 +565,19 @@ enum ChatModel {
 /// its old [ChatModel] name so saved selections still match, its price for
 /// costing past messages, and the [successor] that saved choices move to.
 enum RetiredChatModel {
+  // Google routes gemini-4-argon to Gemini 4 Carbon since 2026-12-15.
+  geminiArgon4(
+    'Gemini 4 Argon',
+    'gemini-4-argon',
+    ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
+    ChatModel.geminiCarbon4,
+  ),
+  vertexGeminiArgon4(
+    'Gemini 4 Argon',
+    'gemini-4-argon',
+    ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
+    ChatModel.vertexGeminiCarbon4,
+  ),
   geminiFlashLite31Preview(
     'Gemini 3.1 Flash Lite Preview',
     'gemini-3.1-flash-lite-preview',
@@ -602,13 +594,26 @@ enum RetiredChatModel {
     'o1',
     'o1',
     ModelPricing(inputPrice: 15.00, cachedInputPrice: 7.50, outputPrice: 60.00),
-    ChatModel.o3,
+    ChatModel.gpt62Sol,
   ),
   o3Mini(
     'o3-mini',
     'o3-mini',
     ModelPricing(inputPrice: 1.10, cachedInputPrice: 0.55, outputPrice: 4.40),
-    ChatModel.o3,
+    ChatModel.gpt62Sol,
+  ),
+  // OpenAI shut down o3 and o3-pro on 2026-12-11 and maps both to gpt-6.2-sol.
+  o3(
+    'o3',
+    'o3',
+    ModelPricing(inputPrice: 2.00, cachedInputPrice: 0.50, outputPrice: 8.00),
+    ChatModel.gpt62Sol,
+  ),
+  o3Pro(
+    'o3-pro',
+    'o3-pro',
+    ModelPricing(inputPrice: 20.00, cachedInputPrice: 5.00, outputPrice: 80.00),
+    ChatModel.gpt62Sol,
   ),
   // No later o-series mini exists; OpenAI's listed substitute is used.
   o4Mini(

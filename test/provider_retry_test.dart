@@ -49,7 +49,7 @@ Future<AiResponse> _send(AiService ai, UnifiedModel model,
 
 void main() {
   final claude = UnifiedModel.fromChatModel(ChatModel.claudeOpus55);
-  final gemini = UnifiedModel.fromChatModel(ChatModel.geminiArgon4);
+  final gemini = UnifiedModel.fromChatModel(ChatModel.geminiCarbon4);
 
   setUp(() {
     SharedPreferences.setMockInitialValues({
