@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
 import '../../screens/settings/auxiliary_preview_screen.dart';
+import '../../screens/settings/auxiliary_history_screen.dart';
 import '../../services/prompt_translation_service.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/file_transfer.dart';
@@ -162,6 +163,35 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
         case null:
           setState(() => _saving = true);
           _catalog = await _service.edit(key, (c) => c.assign(_presetId));
+        case _PresetAction.history:
+          setState(() => _saving = true);
+          final current = _snapshot();
+          final builtin = await _service.defaultPrompt(key);
+          final versions = await DatabaseHelper.instance.readPromptHistory(
+            key,
+            _presetId,
+          );
+          if (!mounted) return;
+          setState(() => _saving = false);
+          final version = await Navigator.push<AuxiliaryPrompt>(
+            context,
+            MaterialPageRoute(
+              builder:
+                  (_) => AuxiliaryHistoryScreen(
+                    current: current,
+                    builtin: builtin,
+                    versions: versions,
+                  ),
+            ),
+          );
+          if (!mounted || version == null) return;
+          setState(() => _saving = true);
+          await _service.save(
+            version.copyWith(updatedAt: DateTime.now()),
+            presetId: _presetId,
+          );
+          _catalog = await _service.catalog(key);
+          if (mounted) _switchTo(_presetId);
         case _PresetAction.generation:
           final generation = await _editGeneration(context, _generation);
           if (generation == null || !mounted) return;

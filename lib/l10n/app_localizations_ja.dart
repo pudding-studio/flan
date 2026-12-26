@@ -382,6 +382,33 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auxPresetAssignmentHelp => '未指定の場合は共通設定を使用します。';
 
   @override
+  String get auxHistory => '履歴と比較';
+
+  @override
+  String get auxBuiltin => '組み込みの初期値';
+
+  @override
+  String get auxRevision => '比較対象';
+
+  @override
+  String get auxCurrent => '現在の編集内容';
+
+  @override
+  String get auxRestore => 'このバージョンを復元';
+
+  @override
+  String get auxRestoreConfirm => '選択した内容で保存します。保存済みの内容は履歴に残ります。未保存の変更は失われます。';
+
+  @override
+  String get auxNoDifference => '差分はありません。';
+
+  @override
+  String get auxHistoryHint => '各プリセットの変更履歴を直近30件まで保存します。';
+
+  @override
+  String get auxVersionRemoved => 'メッセージなし';
+
+  @override
   String get auxLanguageNative => '自国語';
 
   @override

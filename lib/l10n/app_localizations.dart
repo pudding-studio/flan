@@ -832,6 +832,60 @@ abstract class AppLocalizations {
   /// **'지정하지 않으면 공통 프리셋을 사용합니다.'**
   String get auxPresetAssignmentHelp;
 
+  /// No description provided for @auxHistory.
+  ///
+  /// In ko, this message translates to:
+  /// **'버전 기록 및 비교'**
+  String get auxHistory;
+
+  /// No description provided for @auxBuiltin.
+  ///
+  /// In ko, this message translates to:
+  /// **'내장 기본값'**
+  String get auxBuiltin;
+
+  /// No description provided for @auxRevision.
+  ///
+  /// In ko, this message translates to:
+  /// **'비교할 버전'**
+  String get auxRevision;
+
+  /// No description provided for @auxCurrent.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 편집본'**
+  String get auxCurrent;
+
+  /// No description provided for @auxRestore.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 버전 복원'**
+  String get auxRestore;
+
+  /// No description provided for @auxRestoreConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집본을 선택한 버전으로 교체하고 저장합니다. 저장된 이전 내용은 기록에 남고, 저장하지 않은 변경은 사라집니다.'**
+  String get auxRestoreConfirm;
+
+  /// No description provided for @auxNoDifference.
+  ///
+  /// In ko, this message translates to:
+  /// **'차이가 없습니다.'**
+  String get auxNoDifference;
+
+  /// No description provided for @auxHistoryHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'내용이 변경된 최근 30개 버전을 프리셋별로 보관합니다.'**
+  String get auxHistoryHint;
+
+  /// No description provided for @auxVersionRemoved.
+  ///
+  /// In ko, this message translates to:
+  /// **'해당 메시지 없음'**
+  String get auxVersionRemoved;
+
   /// No description provided for @auxLanguageNative.
   ///
   /// In ko, this message translates to:

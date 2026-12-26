@@ -285,7 +285,10 @@ class AuxiliaryPromptService {
   ) async {
     for (final suffix in suffixes) {
       try {
-        return await rootBundle.loadString('$basePath$suffix.txt');
+        return await rootBundle.loadString(
+          '$basePath$suffix.txt',
+          cache: false,
+        );
       } catch (_) {
         continue;
       }

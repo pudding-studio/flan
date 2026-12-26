@@ -19,6 +19,7 @@ import '../models/prompt/prompt_condition_preset_value.dart';
 import '../models/prompt/prompt_regex_rule.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import '../models/prompt/auxiliary_catalog.dart';
+import '../models/prompt/auxiliary_history.dart';
 import '../models/chat/chat_room.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_log.dart';
@@ -35,7 +36,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 66;
+  static const schemaVersion = 67;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -736,7 +737,8 @@ class DatabaseHelper {
         role TEXT NOT NULL DEFAULT 'system',
         additional_messages TEXT NOT NULL DEFAULT '[]',
         catalog TEXT NOT NULL DEFAULT '{}',
-        generation TEXT NOT NULL DEFAULT '{}'
+        generation TEXT NOT NULL DEFAULT '{}',
+        revisions TEXT NOT NULL DEFAULT '{}'
       )
     ''');
   }
@@ -1712,6 +1714,10 @@ class DatabaseHelper {
         await _ensureColumn(db, 'auxiliary_prompts', column,
             "TEXT NOT NULL DEFAULT '{}'");
       }
+    }
+    if (oldVersion < 67) {
+      await _ensureColumn(db, 'auxiliary_prompts', 'revisions',
+          "TEXT NOT NULL DEFAULT '{}'");
     }
   }
 
@@ -3794,9 +3800,21 @@ class DatabaseHelper {
 
   // ==================== 보조 프롬프트 ====================
 
-  Future<AuxiliaryCatalog?> readCatalog(AuxiliaryPromptKey key) async {
+  Future<List<AuxiliaryPrompt>> readPromptHistory(AuxiliaryPromptKey key, int id) async {
     final db = await database;
     final rows = await db.query('auxiliary_prompts',
+        where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+    if (rows.isEmpty) return [];
+    return AuxiliaryHistory.fromRow(rows.single,
+        AuxiliaryCatalog.fromRow(rows.single)).versions(id);
+  }
+
+  Future<AuxiliaryCatalog?> readCatalog(AuxiliaryPromptKey key) async {
+    final db = await database;
+    // Generation never needs to read previous prompts.
+    final rows = await db.query('auxiliary_prompts',
+        columns: const ['id', 'prompt_key', 'content_native','content_english',
+          'use_english','updated_at','role','additional_messages','generation','catalog'],
         where: 'prompt_key = ?', whereArgs: [key.storageKey]);
     return rows.isEmpty ? null : AuxiliaryCatalog.fromRow(rows.single);
   }
@@ -3810,8 +3828,19 @@ class DatabaseHelper {
       final rows = await txn.query('auxiliary_prompts',
           where: 'prompt_key = ?', whereArgs: [key.storageKey]);
       final catalog = AuxiliaryCatalog.fromRow(rows.single);
+      final history = AuxiliaryHistory.fromRow(rows.single, catalog);
+      final before = Map.of(catalog.named);
       edit(catalog);
-      await txn.update('auxiliary_prompts', {'catalog': catalog.encode()},
+      for (final e in before.entries) {
+        final after = catalog.named[e.key];
+        if (after == null) {
+          history.remove(e.key);
+        } else if (!identical(e.value.prompt, after.prompt)) {
+          history.remember(e.key, e.value.prompt, after.prompt);
+        }
+      }
+      await txn.update('auxiliary_prompts',
+          {'catalog': catalog.encode(), 'revisions': history.encode()},
           where: 'prompt_key = ?', whereArgs: [key.storageKey]);
       return catalog;
     });
@@ -3843,11 +3872,19 @@ class DatabaseHelper {
     await db.transaction((txn) async {
       for (final prompt in prompts) {
         final map = prompt.toMap()..remove('id');
-        if (clearSelections) {
-          final rows = await txn.query('auxiliary_prompts',
-              where: 'prompt_key = ?', whereArgs: [prompt.key.storageKey]);
-          if (rows.isNotEmpty) {
-            final catalog = AuxiliaryCatalog.fromRow(rows.single);
+        final rows = await txn.query('auxiliary_prompts',
+            where: 'prompt_key = ?', whereArgs: [prompt.key.storageKey]);
+        if (rows.isNotEmpty) {
+          final catalog = AuxiliaryCatalog.fromRow({...rows.single, ...map});
+          final history = AuxiliaryHistory.fromRow(rows.single, catalog);
+          try {
+            history.remember(0, AuxiliaryPrompt.fromMap(rows.single), prompt);
+          } on FormatException {
+            // A valid replacement can repair a malformed old body. Do not
+            // propagate invalid messages into the revision list.
+          }
+          map['revisions'] = history.encode();
+          if (clearSelections) {
             catalog.assign(null);
             catalog.assignments.clear();
             map['catalog'] = catalog.encode();

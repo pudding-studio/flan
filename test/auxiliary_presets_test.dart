@@ -194,4 +194,56 @@ void main() {
     expect(result.generation.toJson(), source.generation.toJson());
     expect(result.contentNative, 'restored');
   });
+  test(
+    'versions keep roles and settings, ignore identical saves and permit undo after restore',
+    () async {
+      final base = await service.get(key);
+      final v1 = base.copyWith(
+        contentNative: 'version 1',
+        generation: const AuxiliaryGeneration(temperature: 0.4),
+        role: AuxiliaryPromptRole.assistant,
+      );
+      await service.save(v1);
+      await service.save(v1.copyWith(updatedAt: DateTime.now()));
+      expect(await db.readPromptHistory(key, 0), hasLength(1));
+      await service.resetToDefaults(key);
+      final list = await db.readPromptHistory(key, 0);
+      expect(list, hasLength(2));
+      expect(list.first.role, AuxiliaryPromptRole.assistant);
+      expect(list.first.generation.temperature, 0.4);
+      await service.save(list.first.copyWith(updatedAt: DateTime.now()));
+      expect((await service.get(key)).contentNative, 'version 1');
+      expect(
+        (await db.readPromptHistory(key, 0)).first.contentNative,
+        base.contentNative,
+      );
+      await service.resetAllToDefaults();
+      expect(
+        (await db.readPromptHistory(key, 0)).first.contentNative,
+        'version 1',
+      );
+    },
+  );
+
+  test(
+    'named revisions are isolated, bounded and removed with their preset',
+    () async {
+      final base = await service.get(key);
+      await service.edit(key, (c) => c.add('Copy', base));
+      for (var i = 0; i < 32; i++) {
+        await service.save(
+          base.copyWith(contentNative: 'revision $i'),
+          presetId: 1,
+        );
+      }
+      await service.edit(key, (c) => c.rename(1, 'A'));
+      expect(await db.readPromptHistory(key, 0), isEmpty);
+      final history = await db.readPromptHistory(key, 1);
+      expect(history, hasLength(30));
+      expect(history.first.contentNative, 'revision 30');
+      expect(history.last.contentNative, 'revision 1');
+      await service.edit(key, (c) => c.remove(1));
+      expect(await db.readPromptHistory(key, 1), isEmpty);
+    },
+  );
 }

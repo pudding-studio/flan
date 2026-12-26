@@ -391,6 +391,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unassigned characters use the global default.';
 
   @override
+  String get auxHistory => 'Version history and comparison';
+
+  @override
+  String get auxBuiltin => 'Built-in default';
+
+  @override
+  String get auxRevision => 'Compare with';
+
+  @override
+  String get auxCurrent => 'Current draft';
+
+  @override
+  String get auxRestore => 'Restore this version';
+
+  @override
+  String get auxRestoreConfirm =>
+      'Replace and save this draft. The last saved version stays in history. Unsaved changes will be discarded.';
+
+  @override
+  String get auxNoDifference => 'No differences.';
+
+  @override
+  String get auxHistoryHint =>
+      'Each preset keeps its last 30 changed versions.';
+
+  @override
+  String get auxVersionRemoved => 'Message absent';
+
+  @override
   String get auxLanguageNative => 'Native';
 
   @override

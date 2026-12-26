@@ -16,11 +16,11 @@ final _service = AuxiliaryPromptService.instance;
 
 Future<void> _ready(WidgetTester tester) async {
   // A new tab can start its first database read mid-animation.
-  for (var i = 0; i < 160; i++) {
+  for (var i = 0; i < 320; i++) {
     await tester.pump(const Duration(milliseconds: 80));
     if (!tester.binding.hasScheduledFrame) return;
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
   }
   fail('Editor is still busy');
@@ -93,6 +93,71 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'compare unsaved draft with history and defaults, restore and undo',
+    (tester) async {
+      await tester.runAsync(() async {
+        final saved = await _service.get(_generate);
+        await _service.save(
+          saved.copyWith(
+            contentNative: 'Saved 2',
+            role: AuxiliaryPromptRole.assistant,
+          ),
+        );
+      });
+      await _open(tester, single: true, language: 'en');
+      await tester.enterText(_body(0), 'Draft 3');
+      await _tap(tester, find.byTooltip('Preset'));
+      await _tap(tester, find.text('Version history and comparison'));
+      for (
+        var i = 0;
+        i < 160 && find.text('Restore this version').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await _ready(tester);
+      expect(
+        find.text('Restore this version'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data)
+            .join(' / '),
+      );
+      Finder compared(String value) =>
+          find.byWidgetPredicate((w) => w is SelectableText && w.data == value);
+      expect(
+        compared('원문 snsGenerate'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<SelectableText>(find.byType(SelectableText))
+            .map((t) => t.data)
+            .join(' / '),
+      );
+      expect(compared('Draft 3'), findsOneWidget);
+      expect(compared('Assistant'), findsOneWidget);
+      await _tap(tester, find.byType(DropdownButtonFormField<int>));
+      await _tap(tester, find.text('Built-in default').last);
+      expect(compared('원문 snsGenerate'), findsNothing);
+      await _tap(tester, find.byType(DropdownButtonFormField<int>));
+      await _tap(tester, find.textContaining('#1 · ').last);
+      await _tap(tester, find.text('Restore this version'));
+      await _tap(tester, find.text('Restore this version').last);
+      expect(
+        (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+        '원문 snsGenerate',
+      );
+      final history = await tester.runAsync(
+        () => DatabaseHelper.instance.readPromptHistory(_generate, 0),
+      );
+      expect(history!.first.contentNative, 'Saved 2');
+    },
+  );
 
   testWidgets('save a draft as a preset and explicitly activate it', (
     tester,

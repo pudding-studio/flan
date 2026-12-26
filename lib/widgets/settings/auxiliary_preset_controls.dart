@@ -1,6 +1,15 @@
 part of 'auxiliary_prompt_editor.dart';
 
-enum _PresetAction { share, load, generation, add, rename, delete, assign }
+enum _PresetAction {
+  history,
+  share,
+  load,
+  generation,
+  add,
+  rename,
+  delete,
+  assign,
+}
 
 Future<String?> _presetName(
   BuildContext context,
@@ -211,6 +220,10 @@ class _PresetBar extends StatelessWidget {
                     value: _PresetAction.assign,
                     child: Text(l.auxPresetCharacters),
                   ),
+                PopupMenuItem(
+                  value: _PresetAction.history,
+                  child: Text(l.auxHistory),
+                ),
                 PopupMenuItem(
                   value: _PresetAction.share,
                   child: Text(l.auxPresetExport),

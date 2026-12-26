@@ -383,6 +383,34 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxPresetAssignmentHelp => '지정하지 않으면 공통 프리셋을 사용합니다.';
 
   @override
+  String get auxHistory => '버전 기록 및 비교';
+
+  @override
+  String get auxBuiltin => '내장 기본값';
+
+  @override
+  String get auxRevision => '비교할 버전';
+
+  @override
+  String get auxCurrent => '현재 편집본';
+
+  @override
+  String get auxRestore => '이 버전 복원';
+
+  @override
+  String get auxRestoreConfirm =>
+      '편집본을 선택한 버전으로 교체하고 저장합니다. 저장된 이전 내용은 기록에 남고, 저장하지 않은 변경은 사라집니다.';
+
+  @override
+  String get auxNoDifference => '차이가 없습니다.';
+
+  @override
+  String get auxHistoryHint => '내용이 변경된 최근 30개 버전을 프리셋별로 보관합니다.';
+
+  @override
+  String get auxVersionRemoved => '해당 메시지 없음';
+
+  @override
   String get auxLanguageNative => '자국어';
 
   @override
