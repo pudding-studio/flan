@@ -84,9 +84,10 @@ class UnifiedModel {
     }
     final model = models.where((m) => m.id == id.substring(7)).firstOrNull;
     if (model == null) return null;
-    final owner = providers.where((p) => p.id == model.providerId).firstOrNull;
-    if (model.providerId != null && owner == null) return null;
-    return UnifiedModel.fromCustomModel(model, provider: owner);
+    if (model.providerId == null) return UnifiedModel.fromCustomModel(model);
+    final owners = providers.where((p) => p.id == model.providerId);
+    if (owners.length != 1) return null;
+    return UnifiedModel.fromCustomModel(model, provider: owners.single);
   }
 
   static List<UnifiedModel> allBuiltIn() =>

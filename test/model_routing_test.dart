@@ -58,6 +58,92 @@ void main() {
     await provider.initialized;
   });
 
+  test(
+    'legacy models keep separate providers and keys after migration and reload',
+    () async {
+      const count = 64;
+      final legacy = [
+        for (var i = 0; i < count; i++)
+          CustomModel(
+            id: 'old-$i',
+            displayName: 'legacy $i',
+            modelId: 'model-$i',
+            baseUrl: 'https://example.invalid/v1',
+            apiKey: 'local-sample-$i',
+          ),
+      ];
+      await CustomModelRepository.saveAll([
+        ...legacy,
+        const CustomModel(
+          id: 'copy',
+          displayName: 'same credentials',
+          modelId: 'copy',
+          baseUrl: 'https://example.invalid/v1',
+          apiKey: 'local-sample-0',
+        ),
+      ]);
+      await prefs.setString('chat_model', 'custom:old-63');
+      await prefs.setString('sub_model', 'custom:old-0');
+      for (var launch = 0; launch < 2; launch++) {
+        provider = ChatModelSettingsProvider();
+        await provider.initialized;
+        expect(provider.customProviders.length, count + 1);
+        expect(
+          provider.customProviders.map((p) => p.id).toSet(),
+          hasLength(count + 1),
+        );
+        expect(provider.availableModels, hasLength(1));
+        expect(provider.availableSubModels, hasLength(2));
+        expect((await resolve(ModelPreset.primary)).apiKey, 'local-sample-63');
+        for (final entry in legacy) {
+          expect(
+            provider.findModel('custom:${entry.id}')!.apiKey,
+            entry.apiKey,
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'duplicate owners require an exact match before credentials are reused',
+    () async {
+      final other = owner.copyWith(name: 'other', apiKey: 'different');
+      await CustomProviderRepository.saveAll([owner, other]);
+      await CustomModelRepository.saveAll([
+        model.copyWith(
+          baseUrl: other.baseUrl,
+          apiFormat: other.apiFormat,
+          apiKey: other.apiKey,
+        ),
+        const CustomModel(
+          id: 'unknown',
+          providerId: '1',
+          modelId: 'u',
+          displayName: 'Review',
+        ),
+      ]);
+      await expectLater(
+        ChatModelResolver.loadStored('custom:child'),
+        throwsStateError,
+      );
+      await provider.refreshCustomCatalog();
+      expect(provider.customProviders.map((p) => p.id).toSet(), hasLength(3));
+      final matched = await ChatModelResolver.loadStored('custom:child');
+      expect(matched.apiKey, other.apiKey);
+      final missing = await ChatModelResolver.loadStored('custom:unknown');
+      expect(missing.apiKey, isEmpty);
+      expect(missing.baseUrl, isEmpty);
+      expect(provider.customProviders.map((p) => p.name), contains('Review'));
+      expect(
+        provider.customProviders.map((p) => p.apiKey),
+        contains(owner.apiKey),
+      );
+      await provider.refreshCustomCatalog();
+      expect(provider.customProviders.length, 3);
+    },
+  );
+
   test('room-specific providers do not change either global preset', () async {
     for (final id in ['vertexGeminiArgon4', 'custom:child', 'gpt63Astra']) {
       expect((await resolve(ModelPreset.custom, id)).id, id);

@@ -54,6 +54,7 @@ class CustomProvider {
       );
 
   CustomProvider copyWith({
+    String? id,
     String? name,
     String? baseUrl,
     String? apiKey,
@@ -61,7 +62,7 @@ class CustomProvider {
     int? retryCount,
   }) =>
       CustomProvider(
-        id: id,
+        id: id ?? this.id,
         name: name ?? this.name,
         baseUrl: baseUrl ?? this.baseUrl,
         apiKey: apiKey ?? this.apiKey,

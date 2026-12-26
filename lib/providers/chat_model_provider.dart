@@ -5,6 +5,7 @@ import '../models/chat/chat_model.dart';
 import '../models/chat/custom_model.dart';
 import '../models/chat/custom_provider.dart';
 import '../models/chat/unified_model.dart';
+import '../services/custom_catalog.dart';
 
 class ChatModelSettingsProvider extends ChangeNotifier {
   static const String _providerKey = 'chat_model_provider';
@@ -170,8 +171,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   Future<bool> retryLoadPrimary() async {
     final id = _unresolvedPrimaryModelId;
     if (id == null) return true;
-    _customProviders = await CustomProviderRepository.loadAll();
-    _customModels = await CustomModelRepository.loadAll();
+    await _loadCustomCatalog();
     if (_unresolvedPrimaryModelId != id) return _unresolvedPrimaryModelId == null;
     final resolved = findModel(id);
     if (resolved != null) {
@@ -186,8 +186,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   Future<bool> retryLoadSub() async {
     final id = _unresolvedSubModelId;
     if (id == null) return true;
-    _customProviders = await CustomProviderRepository.loadAll();
-    _customModels = await CustomModelRepository.loadAll();
+    await _loadCustomCatalog();
     if (_unresolvedSubModelId != id) return _unresolvedSubModelId == null;
     final resolved = findModel(id);
     if (resolved != null) {
@@ -201,16 +200,13 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   /// Refreshes custom models/providers from disk. Used by chat-room
   /// scoped retries when a per-room saved model id needs to be re-checked.
   Future<void> refreshCustomCatalog() async {
-    _customProviders = await CustomProviderRepository.loadAll();
-    _customModels = await CustomModelRepository.loadAll();
+    await _loadCustomCatalog();
     _refreshSelectedModels();
     notifyListeners();
   }
 
   Future<void> _loadSettings() async {
-    _customProviders = await CustomProviderRepository.loadAll();
-    _customModels = await CustomModelRepository.loadAll();
-    await _migrateOrphanedModels();
+    await _loadCustomCatalog();
 
     final prefs = await SharedPreferences.getInstance();
     final repairs = <Future<bool>>[];
@@ -264,40 +260,10 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     }
   }
 
-  /// Migrate legacy custom models (no providerId) by grouping them
-  /// into auto-created CustomProviders based on (baseUrl, apiKey, apiFormat).
-  Future<void> _migrateOrphanedModels() async {
-    final orphans = _customModels.where((m) => m.providerId == null).toList();
-    if (orphans.isEmpty) return;
-
-    final groups = <String, List<CustomModel>>{};
-    for (final m in orphans) {
-      final key = '${m.baseUrl}|${m.apiKey}|${m.apiFormat.name}';
-      groups.putIfAbsent(key, () => []).add(m);
-    }
-
-    for (final entry in groups.entries) {
-      final sample = entry.value.first;
-      final host = Uri.tryParse(sample.baseUrl)?.host ?? sample.baseUrl;
-      final provider = CustomProvider(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        name: host.isNotEmpty ? host : 'Custom',
-        baseUrl: sample.baseUrl,
-        apiKey: sample.apiKey,
-        apiFormat: sample.apiFormat,
-      );
-      _customProviders.add(provider);
-
-      for (final m in entry.value) {
-        final index = _customModels.indexWhere((cm) => cm.id == m.id);
-        if (index != -1) {
-          _customModels[index] = m.copyWith(providerId: provider.id);
-        }
-      }
-    }
-
-    await CustomProviderRepository.saveAll(_customProviders);
-    await CustomModelRepository.saveAll(_customModels);
+  Future<void> _loadCustomCatalog() async {
+    final catalog = await loadCustomCatalog();
+    _customProviders = catalog.providers;
+    _customModels = catalog.models;
   }
 
   Future<void> _chooseProvider(
