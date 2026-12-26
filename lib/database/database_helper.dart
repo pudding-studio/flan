@@ -1547,9 +1547,7 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 54) {
-      await db.execute('''
-        ALTER TABLE characters ADD COLUMN world_start_date TEXT
-      ''');
+      await _ensureColumn(db, 'characters', 'world_start_date', 'TEXT');
     }
 
     if (oldVersion < 55) {

@@ -135,6 +135,19 @@ void main() {
     },
   );
 
+  test('v52 repair and v54 migration can both add the date column', () async {
+    await db.execute('ALTER TABLE characters DROP COLUMN world_start_date');
+    await db.execute('DROP TABLE auxiliary_prompts');
+    await db.setVersion(52);
+    await helper.closeDatabase();
+
+    final upgraded = await helper.database;
+    expect(await upgraded.getVersion(), DatabaseHelper.schemaVersion);
+    expect((await helper.readCharacter(id))?.name, '지민');
+    final columns = await upgraded.rawQuery('PRAGMA table_info(characters)');
+    expect(columns.where((c) => c['name'] == 'world_start_date'), hasLength(1));
+  });
+
   test('raw DB restoration leaves image files intact', () async {
     final copy = await File(db.path).copy(p.join(root.path, 'manual.db'));
     await db.update('characters', {'name': 'changed'});
