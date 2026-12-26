@@ -9,6 +9,10 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get startupStorageError =>
+      '保存データを開けませんでした。空き容量とアプリのアクセス権限を確認してから、もう一度お試しください。';
+
+  @override
   String get navCharacter => 'キャラクター';
 
   @override

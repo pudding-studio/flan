@@ -1,6 +1,8 @@
 {
   "@@locale": "en",
 
+  "startupStorageError": "Could not open saved data. Check available storage and app permissions, then try again.",
+
   "navCharacter": "Characters",
   "navChat": "Chats",
   "navSettings": "Settings",

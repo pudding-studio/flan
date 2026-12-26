@@ -1,6 +1,8 @@
 {
   "@@locale": "ja",
 
+  "startupStorageError": "保存データを開けませんでした。空き容量とアプリのアクセス権限を確認してから、もう一度お試しください。",
+
   "navCharacter": "キャラクター",
   "navChat": "チャット",
   "navSettings": "設定",

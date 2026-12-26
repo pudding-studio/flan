@@ -9,6 +9,10 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get startupStorageError =>
+      'Could not open saved data. Check available storage and app permissions, then try again.';
+
+  @override
   String get navCharacter => 'Characters';
 
   @override

@@ -9,6 +9,10 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get startupStorageError =>
+      '저장된 데이터를 열 수 없습니다. 저장 공간과 앱의 접근 권한을 확인한 뒤 다시 시도해 주세요.';
+
+  @override
   String get navCharacter => '캐릭터';
 
   @override

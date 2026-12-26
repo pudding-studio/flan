@@ -100,6 +100,12 @@ abstract class AppLocalizations {
     Locale('ko'),
   ];
 
+  /// No description provided for @startupStorageError.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장된 데이터를 열 수 없습니다. 저장 공간과 앱의 접근 권한을 확인한 뒤 다시 시도해 주세요.'**
+  String get startupStorageError;
+
   /// No description provided for @navCharacter.
   ///
   /// In ko, this message translates to:

@@ -30,6 +30,7 @@ import 'providers/sound_notification_provider.dart';
 import 'database/database_helper.dart';
 import 'services/default_seeder_service.dart';
 import 'screens/tutorial/tutorial_screen.dart';
+import 'widgets/app_startup.dart';
 
 // Firebase + Crashlytics are only wired up for mobile and web.
 // Desktop (Windows/Linux/macOS) has no firebase_options entry and
@@ -40,34 +41,42 @@ bool get _isFirebaseSupported {
       defaultTargetPlatform == TargetPlatform.iOS;
 }
 
-void main() async {
-  runZonedGuarded<Future<void>>(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+Future<void> _initializeStorage() async {
+  initDatabaseFactoryForPlatform();
+  await DefaultSeederService().seedAllDefaults();
+  await DatabaseHelper.instance.deleteOldChatLogs();
+}
 
-    // Web uses sqflite_common_ffi_web (IndexedDB-backed SQLite WASM); native is no-op.
-    initDatabaseFactoryForPlatform();
+void main() {
+  FirebaseCrashlytics? crashlytics;
 
-    if (_isFirebaseSupported) {
+  Future<void> initializeFirebase() async {
+    try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
+      if (!kIsWeb) {
+        crashlytics = FirebaseCrashlytics.instance;
+        FlutterError.onError = crashlytics!.recordFlutterFatalError;
+      }
+    } catch (_) {
+      debugPrint('Firebase is unavailable. Continuing with local storage.');
     }
+  }
 
-    // Crashlytics — mobile only (package does not support web/desktop).
-    if (_isFirebaseSupported && !kIsWeb) {
-      FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-    }
-
-    // Seed default data on first launch
-    await DefaultSeederService().seedAllDefaults();
-
-    // Delete API logs older than 7 days
-    await DatabaseHelper.instance.deleteOldChatLogs();
-
-    runApp(const MyApp());
+  runZonedGuarded(() {
+    WidgetsFlutterBinding.ensureInitialized();
+    // A blocked analytics script must not keep local conversations offline.
+    if (_isFirebaseSupported) unawaited(initializeFirebase());
+    runApp(const AppStartup(initialize: _initializeStorage, child: MyApp()));
   }, (error, stack) {
-    if (_isFirebaseSupported && !kIsWeb) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    if (crashlytics != null) {
+      unawaited(crashlytics!.recordError(error, stack, fatal: true));
+    } else if (kDebugMode) {
+      FlutterError.dumpErrorToConsole(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+      ));
     }
   });
 }
