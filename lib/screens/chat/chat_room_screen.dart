@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:vibration/vibration.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../l10n/app_localizations.dart';
@@ -75,6 +76,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   DrawerTab _drawerTab = DrawerTab.info;
   final DatabaseHelper _db = DatabaseHelper.instance;
   final AiService _aiService = AiService();
+  int _requestNumber = 0;
   final AutoSummaryService _autoSummaryService = AutoSummaryService();
   final EmotionService _emotionService = EmotionService();
   final AudioPlayer _notificationPlayer = AudioPlayer(
@@ -391,6 +393,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     setState(() => _sendingPhase = SendingPhase.preparing);
 
+    final requestNumber = ++_requestNumber;
+    var requesting = false;
     String? replyText;
     var pinCreated = false;
     try {
@@ -473,6 +477,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
 
+      requesting = true;
       final aiResponse = await _aiService.sendMessage(
         systemPrompt: apiData.systemPrompt,
         contents: apiData.contents,
@@ -482,6 +487,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         characterId: _character?.id,
         onRetry: _showRetryAttempt,
       );
+      requesting = false;
 
       // Stage 3: Apply outputModify to AI response
       final responseText = RegexProcessor.apply(
@@ -513,9 +519,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
             ? e.toString()
             : l10n.chatRoomMessageSendFailed(e.toString());
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        showRequestError(context, e, message, retry: !requesting ? null : () {
+          if (_requestNumber == requestNumber) _resendLastUserMessage();
+        });
       }
     } finally {
       await _completeReply(replyText, pinCreated: pinCreated);
@@ -1062,6 +1068,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     setState(() => _sendingPhase = SendingPhase.preparing);
 
+    final requestNumber = ++_requestNumber;
+    var requesting = false;
     String? replyText;
     var pinCreated = false;
     try {
@@ -1078,6 +1086,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
 
+      requesting = true;
       final aiResponse2 = await _aiService.sendMessage(
         systemPrompt: apiData.systemPrompt,
         contents: apiData.contents,
@@ -1087,6 +1096,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         characterId: _character?.id,
         onRetry: _showRetryAttempt,
       );
+      requesting = false;
 
       // Stage 3: Apply outputModify to AI response
       final responseText2 = RegexProcessor.apply(
@@ -1120,9 +1130,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
           ? e.toString()
           : l10n.chatRoomMessageRetryFailed(e.toString());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      showRequestError(context, e, message, retry: !requesting ? null : () {
+          if (_requestNumber == requestNumber) _resendLastUserMessage();
+        });
     } finally {
       await _completeReply(replyText, pinCreated: pinCreated);
     }
@@ -1174,6 +1184,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     setState(() => _sendingPhase = SendingPhase.preparing);
 
+    final requestNumber = ++_requestNumber;
+    var requesting = false;
     String? replyText;
     var pinCreated = false;
     try {
@@ -1198,6 +1210,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
 
+      requesting = true;
       final aiResponse3 = await _aiService.sendMessage(
         systemPrompt: apiData.systemPrompt,
         contents: apiData.contents,
@@ -1207,6 +1220,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         characterId: _character?.id,
         onRetry: _showRetryAttempt,
       );
+      requesting = false;
 
       // Stage 3: Apply outputModify to AI response
       final responseText3 = RegexProcessor.apply(
@@ -1239,9 +1253,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
           ? e.toString()
           : l10n.chatRoomMessageRegenerateFailed(e.toString());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      showRequestError(context, e, message, retry: !requesting ? null : () {
+          if (_requestNumber == requestNumber) _regenerateMessage(messageId);
+        });
     } finally {
       await _completeReply(
         replyText,
@@ -1486,6 +1500,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             retryAttempt: _retryAttempt,
             isMorePanelOpen: _showMorePanel,
             onSend: _sendMessage,
+            stopButton: _sendingPhase == SendingPhase.summarizing
+                ? RequestStop(summaryRoom: widget.chatRoomId)
+                : RequestStop(owner: _aiService, type: 'ai'),
             onMoreToggle: _showMoreMenu,
           ),
           if (_showMorePanel)

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/common/edit_text_entry_sheet.dart';
@@ -52,6 +53,7 @@ class CommunityScreen extends StatefulWidget {
 class _CommunityScreenState extends State<CommunityScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final AiService _aiService = AiService();
+  int _requestNumber = 0;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   Character? _character;
@@ -78,6 +80,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<void> _writing = Future.value();
 
   void _remember(int target, CommunityDraft draft) {
+    _requestNumber++;
     _drafts[target] = draft;
     _writing = _writing.then((_) async {
       if (_drafts[target] != draft) return;
@@ -251,6 +254,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
     _newCommentIds.clear();
     setState(() => _isGenerating = true);
 
+    final requestNumber = ++_requestNumber;
+    var savedResult = false;
     try {
       // New posts follow the story's clock; the feed lists them first by
       // posting order, whatever times earlier posts carry.
@@ -303,15 +308,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
         for (final (index, post) in parsed.indexed)
           post.copyWith(createdAt:postedAt.add(Duration(milliseconds:index))),
       ]);
+      savedResult = true;
       _newPostIds.addAll(saved.posts);
       _newCommentIds.addAll(saved.comments);
 
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).communityGenerateFailed(e.toString()))),
-      );
+      showRequestError(context, e,
+          AppLocalizations.of(context).communityGenerateFailed(e.toString()),
+          retry: savedResult ? null : () {
+            if (requestNumber == _requestNumber) _regenerate();
+          });
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
@@ -344,6 +352,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
     _newCommentIds.clear();
     setState(() => _isSubmitting = true);
     final anonymous = AppLocalizations.of(context).communityAnonymous;
+    final requestNumber = ++_requestNumber;
+    var savedResult = false;
     try {
       // Story time, like the AI posts; the feed shows it first because it
       // is the latest one posted.
@@ -367,15 +377,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (!mounted) return;
       final saved = await _store.publish(
         posts:[post.copyWith(comments:replies)],submitted:true);
+      savedResult = true;
       _newPostIds.addAll(saved.posts);
       _newCommentIds.addAll(saved.comments);
       _drafts.remove(0);
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).communityRegisterFailed(e.toString()))),
-      );
+      showRequestError(context, e,
+          AppLocalizations.of(context).communityRegisterFailed(e.toString()),
+          retry: savedResult ? null : () {
+            if (requestNumber == _requestNumber) _submitPost(author: author, title: title, content: content);
+          });
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -409,6 +422,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
     _newCommentIds.clear();
     setState(() => _isSubmitting = true);
     final anonymous = AppLocalizations.of(context).communityAnonymous;
+    final requestNumber = ++_requestNumber;
+    var savedResult = false;
     try {
       // Add user comment to post context for AI without saving to DB yet
       final now =
@@ -444,14 +459,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (!mounted) return;
       final saved = await _store.publish(
         replyTo:post.id!, comments:[userComment,...aiReplies],submitted:true);
+      savedResult = true;
       _newCommentIds.addAll(saved.comments);
       _drafts.remove(post.id!);
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).communityRegisterFailed(e.toString()))),
-      );
+      showRequestError(context, e,
+          AppLocalizations.of(context).communityRegisterFailed(e.toString()),
+          retry: savedResult ? null : () {
+            if (requestNumber == _requestNumber) _submitComment(post: post, author: author, content: content);
+          });
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -491,7 +509,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       promptParameters: prompt.generation.parameters(),
       characterId: widget.characterId,
       chatRoomId: widget.chatRoomId,
-      logType: 'community',
+      logType: 'sns_post_replies',
     );
 
     return (
@@ -539,7 +557,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       promptParameters: prompt.generation.parameters(),
       characterId: widget.characterId,
       chatRoomId: widget.chatRoomId,
-      logType: 'community',
+      logType: 'sns_comment_replies',
     );
 
     return (
@@ -650,6 +668,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           style: TextStyle(color: onSecondary),
         ),
         actions: [
+          RequestStop(owner: _aiService),
           Transform.translate(
               offset: const Offset(6, 0),
               child: _isSubmitting

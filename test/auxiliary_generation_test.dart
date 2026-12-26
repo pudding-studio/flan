@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flan/database/database_helper.dart';
@@ -370,6 +371,88 @@ void main() {
     });
   }
 
+  testWidgets('SNS stop button releases the spinner and ignores late content', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => configure(AuxiliaryPromptKey.snsGenerate, sns: true),
+    );
+    await _open(
+      tester,
+      CommunityScreen(characterId: chat.character, chatRoomId: chat.room),
+    );
+    late Completer<void> release;
+    late Future<void> sending;
+    final run =
+        tester
+            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .onRefresh;
+    await tester.runAsync(() async {
+      final started = Completer<void>();
+      release = Completer<void>();
+      sending = http.runWithClient(
+        run,
+        () => MockClient((request) async {
+          started.complete();
+          await release.future;
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content':
+                        "[Post]Auther:'A'|Title:'Late'|Time:'203004011000'|Content:'x'",
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      await started.future.timeout(const Duration(seconds: 5));
+    });
+    await tester.pump();
+    await tester.tap(find.byTooltip('Stop generation'));
+    await tester.pump();
+    await tester.runAsync(() => sending.timeout(const Duration(seconds: 3)));
+    release.complete();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Stop generation'), findsNothing);
+    expect(find.text('Generation stopped.'), findsOneWidget);
+    expect(find.text('Late'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+    answer = "[Post]Auther:'A'|Title:'New'|Time:'203004011000'|Content:'x'";
+    await refresh(tester);
+    expect(find.text('New'), findsOneWidget);
+    expect(find.text('Late'), findsNothing);
+  });
+
+  testWidgets('failed SNS refresh offers a single working retry', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => configure(AuxiliaryPromptKey.snsGenerate, sns: true),
+    );
+    await _open(
+      tester,
+      CommunityScreen(characterId: chat.character, chatRoomId: chat.room),
+    );
+    answer = 'malformed';
+    await refresh(tester);
+    expect(find.text('Retry'), findsOneWidget);
+    answer =
+        "[Post]Auther:'A'|Title:'Recovered'|Time:'203004011000'|Content:'x'";
+    await http.runWithClient(() async {
+      await tester.tap(find.text('Retry'));
+      await _waitFor(
+        tester,
+        () => find.text('Recovered').evaluate().isNotEmpty,
+      );
+    }, client);
+    expect(calls, hasLength(2));
+    expect(find.text('Retry'), findsNothing);
+  });
   testWidgets('overlapping refreshes share one SNS generation', (tester) async {
     await tester.runAsync(
       () => configure(AuxiliaryPromptKey.snsGenerate, sns: true),

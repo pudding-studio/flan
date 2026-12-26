@@ -9,6 +9,8 @@ import '../../providers/tokenizer_provider.dart';
 import '../../services/agent/agent_service.dart';
 import '../../services/agent_summary_service.dart';
 import '../../services/ai_service.dart';
+import '../../services/ai_requests.dart';
+import '../../widgets/common/request_controls.dart';
 import '../../services/auxiliary_delivery.dart';
 import '../../services/auxiliary_prompt_service.dart';
 import '../../services/format_converter.dart';
@@ -24,6 +26,7 @@ class AuxiliaryPreviewScreen extends StatefulWidget {
 
 class _PreviewState extends State<AuxiliaryPreviewScreen> {
   late final _delivery = AuxiliaryDelivery.resolve(widget.prompt);
+  final _ai = AiService();
   final _scroll = ScrollController();
   late final Map<String, String> _variables;
   String _mood = '';
@@ -72,7 +75,7 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
       _result = null;
     });
     try {
-      final response = await AiService().sendMessage(
+      final response = await _ai.sendMessage(
         systemPrompt: request.systemPrompt,
         contents: request.withUser(_input),
         model: delivery.model,
@@ -80,6 +83,8 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
         logType: 'aux_preview',
       );
       _result = response.text;
+    } on RequestCancelled {
+      _result = l.aiRequestStopped;
     } catch (_) {
       _result = l.auxPreviewFailed;
     } finally {
@@ -153,7 +158,10 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
         TokenCounter.estimateTokenCount(t['content'], tokenizer: tokenizer),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(l.auxPreview)),
+      appBar: AppBar(
+        title: Text(l.auxPreview),
+        actions: [RequestStop(owner: _ai)],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           controller: _scroll,

@@ -886,6 +886,84 @@ abstract class AppLocalizations {
   /// **'해당 메시지 없음'**
   String get auxVersionRemoved;
 
+  /// No description provided for @aiRequests.
+  ///
+  /// In ko, this message translates to:
+  /// **'AI 요청 관리'**
+  String get aiRequests;
+
+  /// No description provided for @aiRequestsHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'실행 중인 요청 중지 및 기능별 사용량'**
+  String get aiRequestsHelp;
+
+  /// No description provided for @aiRequestStop.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성 중지'**
+  String get aiRequestStop;
+
+  /// No description provided for @aiRequestStopped.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성을 중지했습니다.'**
+  String get aiRequestStopped;
+
+  /// No description provided for @aiRequestsRunning.
+  ///
+  /// In ko, this message translates to:
+  /// **'진행 중'**
+  String get aiRequestsRunning;
+
+  /// No description provided for @aiRequestsEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'진행 중인 요청이 없습니다.'**
+  String get aiRequestsEmpty;
+
+  /// No description provided for @aiRequestsUsage.
+  ///
+  /// In ko, this message translates to:
+  /// **'기능별 사용량'**
+  String get aiRequestsUsage;
+
+  /// No description provided for @aiRequestsCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청 수'**
+  String get aiRequestsCount;
+
+  /// No description provided for @aiRequestsMean.
+  ///
+  /// In ko, this message translates to:
+  /// **'평균 응답 시간'**
+  String get aiRequestsMean;
+
+  /// No description provided for @aiRequestsNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 기기에 남아 있는 요청 기록 기준입니다. 출력에는 추론 토큰을 포함합니다. 비용은 모델별 등록 단가로 추정하며 집계할 수 없는 항목은 제외합니다.'**
+  String get aiRequestsNote;
+
+  /// No description provided for @aiRequestFailures.
+  ///
+  /// In ko, this message translates to:
+  /// **'실패'**
+  String get aiRequestFailures;
+
+  /// No description provided for @aiRequestsPartial.
+  ///
+  /// In ko, this message translates to:
+  /// **'일부만 집계'**
+  String get aiRequestsPartial;
+
+  /// No description provided for @aiRequestStopNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.'**
+  String get aiRequestStopNote;
+
   /// No description provided for @auxLanguageNative.
   ///
   /// In ko, this message translates to:

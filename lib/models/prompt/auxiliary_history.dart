@@ -13,8 +13,9 @@ class AuxiliaryHistory {
 
   AuxiliaryHistory.fromRow(Map<String, dynamic> row, AuxiliaryCatalog catalog) {
     final data = jsonDecode(row['revisions'] as String? ?? '{}');
-    if (data is! Map<String, dynamic>)
+    if (data is! Map<String, dynamic>) {
       throw const FormatException('Invalid history');
+    }
     for (final entry in data.entries) {
       final id = int.parse(entry.key);
       final items = entry.value;
@@ -22,11 +23,13 @@ class AuxiliaryHistory {
         throw const FormatException('Invalid history entry');
       }
       for (final item in items) {
-        if (item is! Map<String, dynamic>)
+        if (item is! Map<String, dynamic>) {
           throw const FormatException('Invalid version');
+        }
         final previous = AuxiliaryPrompt.fromMap(item);
-        if (previous.key != catalog.base.key)
+        if (previous.key != catalog.base.key) {
           throw const FormatException('Invalid version feature');
+        }
         (_versions[id] ??= []).add(previous);
       }
     }

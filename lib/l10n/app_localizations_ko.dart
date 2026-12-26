@@ -411,6 +411,46 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxVersionRemoved => '해당 메시지 없음';
 
   @override
+  String get aiRequests => 'AI 요청 관리';
+
+  @override
+  String get aiRequestsHelp => '실행 중인 요청 중지 및 기능별 사용량';
+
+  @override
+  String get aiRequestStop => '생성 중지';
+
+  @override
+  String get aiRequestStopped => '생성을 중지했습니다.';
+
+  @override
+  String get aiRequestsRunning => '진행 중';
+
+  @override
+  String get aiRequestsEmpty => '진행 중인 요청이 없습니다.';
+
+  @override
+  String get aiRequestsUsage => '기능별 사용량';
+
+  @override
+  String get aiRequestsCount => '요청 수';
+
+  @override
+  String get aiRequestsMean => '평균 응답 시간';
+
+  @override
+  String get aiRequestsNote =>
+      '현재 기기에 남아 있는 요청 기록 기준입니다. 출력에는 추론 토큰을 포함합니다. 비용은 모델별 등록 단가로 추정하며 집계할 수 없는 항목은 제외합니다.';
+
+  @override
+  String get aiRequestFailures => '실패';
+
+  @override
+  String get aiRequestsPartial => '일부만 집계';
+
+  @override
+  String get aiRequestStopNote => '중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.';
+
+  @override
   String get auxLanguageNative => '자국어';
 
   @override

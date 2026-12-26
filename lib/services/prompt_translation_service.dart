@@ -12,6 +12,7 @@ import 'auxiliary_prompt_service.dart';
 /// everything into a single request) so that a long failing translation on
 /// one item doesn't invalidate the others.
 class PromptTranslationService {
+  Object get requestOwner => _aiService;
   final AiService _aiService = AiService();
 
   /// Translate [nativeContent] to English. Preserves placeholder tokens of

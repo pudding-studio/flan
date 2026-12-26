@@ -13,6 +13,7 @@ import '../database/database_helper.dart';
 import '../utils/context_pdf.dart';
 import '../utils/retry_runner.dart';
 import 'format_converter.dart';
+import 'ai_requests.dart';
 import 'provider_retry_settings.dart';
 import 'vertex_auth_service.dart';
 
@@ -236,6 +237,32 @@ class AiService {
     int? characterId,
     String logType = 'ai',
     void Function(int attempt)? onRetry,
+  }) {
+    final request = AiRequest(owner: this, type: logType, model: model.displayName,
+        pricing: model.pricing, roomId: chatRoomId);
+    return AiRequests.instance.run(request, () => _sendManaged(
+      request: request,
+      systemPrompt: systemPrompt,
+      contents: contents,
+      model: model,
+      promptParameters: promptParameters,
+      chatRoomId: chatRoomId,
+      characterId: characterId,
+      logType: logType,
+      onRetry: onRetry,
+    ));
+  }
+
+  Future<AiResponse> _sendManaged({
+    required AiRequest request,
+    required String systemPrompt,
+    required List<Map<String, dynamic>> contents,
+    required UnifiedModel model,
+    PromptParameters? promptParameters,
+    int? chatRoomId,
+    int? characterId,
+    required String logType,
+    void Function(int attempt)? onRetry,
   }) async {
     // Resolved once: a missing key is not worth re-sending for.
     if (model.isCustom) {
@@ -254,17 +281,25 @@ class AiService {
       maxRetries: await retryCountFor(model),
       tag: 'ai request (${model.displayName})',
       delayBeforeRetry: retryDelay,
-      onRetry: onRetry,
-      attempt: (_) => sendOnce(
-        systemPrompt: systemPrompt,
-        contents: contents,
-        model: model,
-        apiKey: apiKey,
-        promptParameters: promptParameters,
-        chatRoomId: chatRoomId,
-        characterId: characterId,
-        logType: logType,
-      ),
+      wait: request.wait,
+      shouldRetry: (e) => !request.cancelled && e is! RequestCancelled,
+      onRetry: (i) {
+        request.retrying(i);
+        onRetry?.call(i);
+      },
+      attempt: (_) {
+        request.beginAttempt();
+        return sendOnce(
+          systemPrompt: systemPrompt,
+          contents: contents,
+          model: model,
+          apiKey: apiKey,
+          promptParameters: promptParameters,
+          chatRoomId: chatRoomId,
+          characterId: characterId,
+          logType: logType,
+        );
+      },
     );
   }
 
@@ -385,7 +420,7 @@ class AiService {
     );
 
     try {
-      final response = await http.post(
+      final response = await AiRequest.post(
         url,
         headers: reqHeaders,
         body: requestJson,
@@ -406,6 +441,7 @@ class AiService {
         await _saveChatLog(
           request: fullRequest,
           response: LogRedaction.clean(response.body, secret: apiKey),
+          usage: usageMetadata,
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -423,6 +459,8 @@ class AiService {
       await _saveChatLog(
         request: fullRequest,
         response: LogRedaction.clean(response.body, secret: apiKey),
+        usage: usageMetadata,
+        success: true,
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -433,6 +471,7 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      if (e is RequestCancelled) rethrow;
       final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: fullRequest,
@@ -597,7 +636,7 @@ class AiService {
       };
       fullRequest = LogRedaction.request(url, reqHeaders, logJson);
 
-      final response = await http.post(
+      final response = await AiRequest.post(
         url,
         headers: reqHeaders,
         body: requestJson,
@@ -618,6 +657,7 @@ class AiService {
         await _saveChatLog(
           request: fullRequest,
           response: LogRedaction.clean(response.body, secret: accessToken),
+          usage: usageMetadata,
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -635,6 +675,8 @@ class AiService {
       await _saveChatLog(
         request: fullRequest,
         response: LogRedaction.clean(response.body, secret: accessToken),
+        usage: usageMetadata,
+        success: true,
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -645,6 +687,7 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      if (e is RequestCancelled) rethrow;
       final diagnostic = LogRedaction.clean(e.toString(), secret: accessToken);
       await _saveChatLog(
         request: fullRequest,
@@ -717,7 +760,7 @@ class AiService {
     );
 
     try {
-      final response = await http.post(
+      final response = await AiRequest.post(
         url,
         headers: reqHeaders,
         body: requestJson,
@@ -738,6 +781,7 @@ class AiService {
         await _saveChatLog(
           request: fullRequest,
           response: LogRedaction.clean(response.body, secret: apiKey),
+          usage: usageMetadata,
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -750,6 +794,8 @@ class AiService {
       await _saveChatLog(
         request: fullRequest,
         response: LogRedaction.clean(response.body, secret: apiKey),
+        usage: usageMetadata,
+        success: true,
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -760,6 +806,7 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      if (e is RequestCancelled) rethrow;
       final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: fullRequest,
@@ -797,6 +844,9 @@ class AiService {
         promptTokenCount: promptTokens,
         candidatesTokenCount: completionTokens,
         totalTokenCount: totalTokens,
+        cachedContentTokenCount: usage['prompt_tokens_details'] is Map
+            ? usage['prompt_tokens_details']['cached_tokens'] as int?
+            : null,
       );
     } catch (e) {
       return null;
@@ -883,7 +933,7 @@ class AiService {
     );
 
     try {
-      final response = await http.post(
+      final response = await AiRequest.post(
         url,
         headers: reqHeaders,
         body: requestJson,
@@ -904,6 +954,7 @@ class AiService {
         await _saveChatLog(
           request: fullRequest,
           response: LogRedaction.clean(response.body, secret: apiKey),
+          usage: usageMetadata,
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -916,6 +967,8 @@ class AiService {
       await _saveChatLog(
         request: fullRequest,
         response: LogRedaction.clean(response.body, secret: apiKey),
+        usage: usageMetadata,
+        success: true,
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -926,6 +979,7 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      if (e is RequestCancelled) rethrow;
       final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: fullRequest,
@@ -962,10 +1016,13 @@ class AiService {
     try {
       final usage = response['usage'] as Map<String, dynamic>?;
       if (usage == null) return null;
-      final inputTokens = usage['input_tokens'] as int? ?? 0;
+      final cached = usage['cache_read_input_tokens'] as int? ?? 0;
+      final written = usage['cache_creation_input_tokens'] as int? ?? 0;
+      final inputTokens = (usage['input_tokens'] as int? ?? 0) + cached + written;
       final outputTokens = usage['output_tokens'] as int? ?? 0;
       return UsageMetadata(
         promptTokenCount: inputTokens,
+        cachedContentTokenCount: cached,
         candidatesTokenCount: outputTokens,
         totalTokenCount: inputTokens + outputTokens,
       );
@@ -977,6 +1034,8 @@ class AiService {
   // ── Chat log ──
 
   Future<void> _saveChatLog({
+    UsageMetadata? usage,
+    bool success = false,
     required String request,
     required String response,
     required DateTime timestamp,
@@ -995,7 +1054,8 @@ class AiService {
         characterId: characterId,
         modelName: modelName,
       );
-      await _db.createChatLog(log);
+      await _db.createChatLog(log,
+          measurement: AiRequests.current?.measure(usage, success));
     } catch (e) {
       // Log save failure is non-critical
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
@@ -41,6 +42,7 @@ class NewsScreen extends StatefulWidget {
 class _NewsScreenState extends State<NewsScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final AiService _aiService = AiService();
+  int _requestNumber = 0;
 
   Character? _character;
   ChatRoom? _chatRoom;
@@ -160,6 +162,8 @@ class _NewsScreenState extends State<NewsScreen> {
     _newArticleIds.clear();
     setState(() => _isGenerating = true);
 
+    final requestNumber = ++_requestNumber;
+    var savedResult = false;
     try {
       final worldNow = DateFormatter.parseMetadataDateTime(
             _latestMetadata?.date,
@@ -218,15 +222,18 @@ class _NewsScreenState extends State<NewsScreen> {
       if (!mounted) return;
       final ids=await CommunityStore(widget.chatRoomId).publishNews(
         _pending.values.expand((items)=>items).toList());
+      savedResult = true;
       _pending.clear();
       _newArticleIds.addAll(ids);
       if (!mounted) return;
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).communityGenerateFailed(e.toString()))),
-      );
+      showRequestError(context, e,
+          AppLocalizations.of(context).communityGenerateFailed(e.toString()),
+          retry: savedResult ? null : () {
+            if (requestNumber == _requestNumber) _regenerate();
+          });
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
@@ -275,7 +282,7 @@ class _NewsScreenState extends State<NewsScreen> {
         promptParameters: prompt.generation.parameters(),
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
-        logType: 'news',
+        logType: 'news_event',
       );
 
       if (!mounted) return;
@@ -320,6 +327,7 @@ class _NewsScreenState extends State<NewsScreen> {
           style: TextStyle(color: onSecondary),
         ),
         actions: [
+          RequestStop(owner: _aiService),
           if (kIsWeb || defaultTargetPlatform == TargetPlatform.windows)
             IconButton(
               icon: Icon(Icons.refresh, color: onSecondary),

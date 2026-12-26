@@ -11,6 +11,7 @@ import '../../screens/settings/auxiliary_preview_screen.dart';
 import '../../screens/settings/auxiliary_history_screen.dart';
 import '../../services/prompt_translation_service.dart';
 import '../../utils/common_dialog.dart';
+import '../common/request_controls.dart';
 import '../../utils/file_transfer.dart';
 import '../../services/auxiliary_preset_transfer.dart';
 
@@ -57,6 +58,7 @@ class AuxiliaryPromptEditor extends StatefulWidget {
 
 class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
     with AutomaticKeepAliveClientMixin {
+  final _translator = PromptTranslationService();
   final _service = AuxiliaryPromptService.instance;
   final _scroll = ScrollController();
   final _drafts = <_MessageDraft>[];
@@ -368,9 +370,7 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
     FocusScope.of(context).unfocus();
     setState(() => _translating = draft);
     try {
-      final english = await PromptTranslationService().translateToEnglish(
-        native,
-      );
+      final english = await _translator.translateToEnglish(native);
       if (!mounted) return;
       setState(() {
         draft.english.text = english;
@@ -383,10 +383,7 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
       );
     } catch (e) {
       if (!mounted) return;
-      CommonDialog.showSnackBar(
-        context: context,
-        message: l10n.auxTranslateFailed(e.toString()),
-      );
+      showRequestError(context, e, l10n.auxTranslateFailed(e.toString()));
     } finally {
       if (mounted) setState(() => _translating = null);
     }
@@ -611,14 +608,17 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: l10n.auxTranslateButton,
-                onPressed: _busy ? null : () => _translate(draft),
-                icon:
-                    _translating == draft
-                        ? _spinner
-                        : const Icon(Icons.translate),
-              ),
+              if (_translating == draft)
+                RequestStop(owner: _translator.requestOwner)
+              else
+                IconButton(
+                  tooltip: l10n.auxTranslateButton,
+                  onPressed: _busy ? null : () => _translate(draft),
+                  icon:
+                      _translating == draft
+                          ? _spinner
+                          : const Icon(Icons.translate),
+                ),
               if (_drafts.length > 1)
                 PopupMenuButton<_Action>(
                   key: ValueKey('aux-actions-$index'),

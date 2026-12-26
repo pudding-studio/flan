@@ -23,6 +23,7 @@ import '../models/prompt/auxiliary_history.dart';
 import '../models/chat/chat_room.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_log.dart';
+import '../models/chat/request_usage.dart';
 import '../models/chat/chat_message_metadata.dart';
 import '../models/chat/agent_entry.dart';
 import '../models/chat/auto_summary_settings.dart';
@@ -36,7 +37,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 67;
+  static const schemaVersion = 68;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -520,6 +521,11 @@ class DatabaseHelper {
         chat_room_id INTEGER,
         character_id INTEGER,
         model_name TEXT,
+        request_ok INTEGER,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        estimated_cost REAL,
         FOREIGN KEY (chat_room_id) REFERENCES chat_rooms (id) ON DELETE CASCADE,
         FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
       )
@@ -1718,6 +1724,12 @@ class DatabaseHelper {
     if (oldVersion < 67) {
       await _ensureColumn(db, 'auxiliary_prompts', 'revisions',
           "TEXT NOT NULL DEFAULT '{}'");
+    }
+    if (oldVersion < 68) {
+      for (final column in ['request_ok', 'elapsed_ms', 'input_tokens', 'output_tokens']) {
+        await _ensureColumn(db, 'chat_logs', column, 'INTEGER');
+      }
+      await _ensureColumn(db, 'chat_logs', 'estimated_cost', 'REAL');
     }
   }
 
@@ -2978,9 +2990,23 @@ class DatabaseHelper {
 
   // ==================== 채팅 로그 CRUD ====================
 
-  Future<int> createChatLog(ChatLog log) async {
+  Future<List<RequestUsage>> requestUsage() async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT type, COUNT(*) AS attempts, SUM(1-request_ok) AS failures,
+        SUM(input_tokens) AS input, SUM(output_tokens) AS output,
+        AVG(elapsed_ms) AS mean, SUM(estimated_cost) AS cost,
+        COUNT(estimated_cost) AS priced
+      FROM chat_logs WHERE request_ok IS NOT NULL
+      GROUP BY type ORDER BY MAX(timestamp) DESC, type
+    ''');
+    return rows.map(RequestUsage.fromRow).toList();
+  }
+
+  Future<int> createChatLog(ChatLog log, {RequestMeasurement? measurement}) async {
     final db = await database;
     final map = log.toMap();
+    if (measurement != null) map.addAll(measurement.toMap());
     map.remove('id');
     return await db.insert('chat_logs', map);
   }

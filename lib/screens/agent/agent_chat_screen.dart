@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -213,12 +214,7 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
       await _reloadMessages();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).agentChatErrorPrefix(e.toString())),
-            duration: const Duration(seconds: 3),
-          ),
-        );
+        showRequestError(context, e, AppLocalizations.of(context).agentChatErrorPrefix(e.toString()));
       }
     } finally {
       if (mounted) setState(() => _isSending = false);
@@ -309,6 +305,7 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
       appBar: CommonAppBar(
         title: 'Flan Agent',
         actions: [
+          RequestStop(owner: _agentService.requestOwner),
           CommonAppBarIconButton(
             icon: Icons.delete_outline,
             onPressed: _messages.isEmpty ? null : _clearChat,

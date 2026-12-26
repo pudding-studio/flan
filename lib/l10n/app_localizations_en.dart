@@ -420,6 +420,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get auxVersionRemoved => 'Message absent';
 
   @override
+  String get aiRequests => 'AI requests';
+
+  @override
+  String get aiRequestsHelp => 'Stop active requests and view usage by feature';
+
+  @override
+  String get aiRequestStop => 'Stop generation';
+
+  @override
+  String get aiRequestStopped => 'Generation stopped.';
+
+  @override
+  String get aiRequestsRunning => 'In progress';
+
+  @override
+  String get aiRequestsEmpty => 'No active requests.';
+
+  @override
+  String get aiRequestsUsage => 'Usage by feature';
+
+  @override
+  String get aiRequestsCount => 'Requests';
+
+  @override
+  String get aiRequestsMean => 'Average response time';
+
+  @override
+  String get aiRequestsNote =>
+      'Based on retained request logs. Output includes reasoning tokens. Cost uses configured model prices. Missing values are excluded.';
+
+  @override
+  String get aiRequestFailures => 'Failed';
+
+  @override
+  String get aiRequestsPartial => 'Partial data';
+
+  @override
+  String get aiRequestStopNote =>
+      'A provider may still charge for a stopped request.';
+
+  @override
   String get auxLanguageNative => 'Native';
 
   @override

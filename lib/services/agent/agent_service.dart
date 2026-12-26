@@ -25,6 +25,7 @@ class AgentMessage {
 class AgentService {
   static const int maxToolIterations = 5;
 
+  Object get requestOwner => _aiService;
   final AiService _aiService = AiService();
   final AgentExecutor _executor;
 

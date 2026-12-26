@@ -409,6 +409,46 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auxVersionRemoved => 'メッセージなし';
 
   @override
+  String get aiRequests => 'AIリクエスト管理';
+
+  @override
+  String get aiRequestsHelp => 'リクエストの停止と機能別の使用状況';
+
+  @override
+  String get aiRequestStop => '生成を停止';
+
+  @override
+  String get aiRequestStopped => '生成を停止しました。';
+
+  @override
+  String get aiRequestsRunning => '進行中';
+
+  @override
+  String get aiRequestsEmpty => '進行中のリクエストはありません。';
+
+  @override
+  String get aiRequestsUsage => '機能別の使用状況';
+
+  @override
+  String get aiRequestsCount => 'リクエスト数';
+
+  @override
+  String get aiRequestsMean => '平均応答時間';
+
+  @override
+  String get aiRequestsNote =>
+      '端末に残っているリクエスト記録に基づきます。出力には推論トークンを含みます。登録単価で費用を推定し、不明な値を除外します。';
+
+  @override
+  String get aiRequestFailures => '失敗';
+
+  @override
+  String get aiRequestsPartial => '一部のデータのみ';
+
+  @override
+  String get aiRequestStopNote => '停止したリクエストにも料金が発生する場合があります。';
+
+  @override
   String get auxLanguageNative => '自国語';
 
   @override

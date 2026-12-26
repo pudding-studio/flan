@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
@@ -41,6 +42,7 @@ class DiaryScreen extends StatefulWidget {
 class _DiaryScreenState extends State<DiaryScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final AiService _aiService = AiService();
+  int _requestNumber = 0;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   Character? _character;
@@ -188,6 +190,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
     final l10n = AppLocalizations.of(context);
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
     setState(() => _generatingDate = date);
+    final requestNumber = ++_requestNumber;
+    var savedResult = false;
     try {
       // Get chat messages for the target date
       final allMessages = await _db.readChatMessagesByChatRoom(widget.chatRoomId);
@@ -263,6 +267,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         entries: entries,
       );
       if (!mounted) return;
+      savedResult = true;
       if (!saved) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.diaryChangedWhileGenerating)),
@@ -274,9 +279,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
       await _reloadDayEntries(date);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).diaryGenerateFailed(e.toString()))),
-      );
+      showRequestError(context, e,
+          AppLocalizations.of(context).diaryGenerateFailed(e.toString()),
+          retry: savedResult ? null : () {
+            if (requestNumber == _requestNumber) _generateDiary(date, previous: previous);
+          });
     } finally {
       if (mounted) setState(() => _generatingDate = null);
     }
@@ -416,6 +423,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         iconTheme: IconThemeData(color: onSecondary),
         title: Text('Diary', style: TextStyle(color: onSecondary)),
         actions: [
+          RequestStop(owner: _aiService),
           IconButton(
             icon: Icon(Icons.menu, color: onSecondary),
             tooltip: AppLocalizations.of(context).diarySettingsTooltip,
