@@ -1,5 +1,8 @@
 class ChatRoom {
   final int? id;
+  final int? branchParentId;
+  final int? branchMessageId;
+  final int? branchPosition;
   final int characterId;
   final String name;
   final int? selectedChatPromptId;
@@ -18,6 +21,9 @@ class ChatRoom {
 
   ChatRoom({
     this.id,
+    this.branchParentId,
+    this.branchMessageId,
+    this.branchPosition,
     required this.characterId,
     required this.name,
     this.selectedChatPromptId,
@@ -39,6 +45,9 @@ class ChatRoom {
   factory ChatRoom.fromMap(Map<String, dynamic> map) {
     return ChatRoom(
       id: map['id'] as int?,
+      branchParentId: map['branch_parent_id'] as int?,
+      branchMessageId: map['branch_message_id'] as int?,
+      branchPosition: map['branch_position'] as int?,
       characterId: map['character_id'] as int,
       name: map['name'] as String,
       selectedChatPromptId: map['selected_chat_prompt_id'] as int?,
@@ -60,6 +69,9 @@ class ChatRoom {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'branch_parent_id': branchParentId,
+      'branch_message_id': branchMessageId,
+      'branch_position': branchPosition,
       'character_id': characterId,
       'name': name,
       'selected_chat_prompt_id': selectedChatPromptId,
@@ -82,9 +94,9 @@ class ChatRoom {
     int? id,
     int? characterId,
     String? name,
-    int? selectedChatPromptId,
-    int? selectedPersonaId,
-    int? selectedStartScenarioId,
+    Object? selectedChatPromptId = _sentinel,
+    Object? selectedPersonaId = _sentinel,
+    Object? selectedStartScenarioId = _sentinel,
     Object? selectedConditionPresetId = _sentinel,
     int? totalTokenCount,
     String? memo,
@@ -98,11 +110,20 @@ class ChatRoom {
   }) {
     return ChatRoom(
       id: id ?? this.id,
+      branchParentId: branchParentId,
+      branchMessageId: branchMessageId,
+      branchPosition: branchPosition,
       characterId: characterId ?? this.characterId,
       name: name ?? this.name,
-      selectedChatPromptId: selectedChatPromptId ?? this.selectedChatPromptId,
-      selectedPersonaId: selectedPersonaId ?? this.selectedPersonaId,
-      selectedStartScenarioId: selectedStartScenarioId ?? this.selectedStartScenarioId,
+      selectedChatPromptId: selectedChatPromptId == _sentinel
+          ? this.selectedChatPromptId
+          : selectedChatPromptId as int?,
+      selectedPersonaId: selectedPersonaId == _sentinel
+          ? this.selectedPersonaId
+          : selectedPersonaId as int?,
+      selectedStartScenarioId: selectedStartScenarioId == _sentinel
+          ? this.selectedStartScenarioId
+          : selectedStartScenarioId as int?,
       selectedConditionPresetId: selectedConditionPresetId == _sentinel
           ? this.selectedConditionPresetId
           : selectedConditionPresetId as int?,

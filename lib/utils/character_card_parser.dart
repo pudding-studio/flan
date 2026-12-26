@@ -727,9 +727,13 @@ class CharacterCardParser {
     if (_isPng(bytes)) return 'image/png';
     if (_isJpeg(bytes)) return 'image/jpeg';
     if (bytes.length >= 4 && bytes[0] == 0x52 && bytes[1] == 0x49 &&
-        bytes[2] == 0x46 && bytes[3] == 0x46) return 'image/webp';
+        bytes[2] == 0x46 && bytes[3] == 0x46) {
+      return 'image/webp';
+    }
     if (bytes.length >= 4 && bytes[0] == 0x47 && bytes[1] == 0x49 &&
-        bytes[2] == 0x46 && bytes[3] == 0x38) return 'image/gif';
+        bytes[2] == 0x46 && bytes[3] == 0x38) {
+      return 'image/gif';
+    }
     return 'application/octet-stream';
   }
 

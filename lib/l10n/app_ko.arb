@@ -1,6 +1,8 @@
 {
   "@@locale": "ko",
 
+  "startupStorageError": "저장된 데이터를 열 수 없습니다. 저장 공간과 앱의 접근 권한을 확인한 뒤 다시 시도해 주세요.",
+
   "navCharacter": "캐릭터",
   "navChat": "채팅",
   "navSettings": "설정",
@@ -63,7 +65,7 @@
   "settingsTokenizer": "토크나이저",
   "settingsChatPrompt": "채팅 프롬프트",
   "settingsAuxiliaryPrompts": "보조 프롬프트",
-  "settingsAuxiliaryPromptsSubtitle": "에이전트/요약/SNS 등 기능별 시스템 프롬프트 편집",
+  "settingsAuxiliaryPromptsSubtitle": "에이전트, 요약, SNS 등의 메시지 역할과 본문 편집",
   "settingsAutoSummary": "자동 요약",
   "settingsAutoSummarySubtitle": "전역 자동 요약 설정",
   "auxSectionCharacter": "캐릭터 생성 및 관리",
@@ -71,7 +73,7 @@
   "auxSectionAutoSummary": "자동 요약",
   "auxSectionChatContent": "채팅 보조 컨텐츠",
   "auxPromptFlanAgentTitle": "Flan 에이전트 프롬프트",
-  "auxPromptFlanAgentSubtitle": "캐릭터 탭의 캐릭터 생성용 시스템 프롬프트",
+  "auxPromptFlanAgentSubtitle": "캐릭터 탭의 캐릭터 생성용 프롬프트",
   "auxPromptChatTranslationTitle": "채팅 프롬프트 번역",
   "auxPromptChatTranslationSubtitle": "채팅 프롬프트 자국어 → 영어 번역 시 사용되는 지시",
   "auxPromptDefaultSummaryTitle": "기본 요약",
@@ -89,6 +91,78 @@
   "auxTabSnsCommentReplies": "댓글의 댓글",
   "auxTabNewsGenerate": "기사",
   "auxTabNewsEventGenerate": "이벤트",
+  "auxAddMessage": "메시지 추가",
+  "auxMessageHelp": "System은 하나의 지시문으로 합쳐집니다. User와 Assistant는 작성한 순서대로 실제 입력 앞에 붙습니다.",
+  "auxMoveUp": "위로 이동",
+  "auxMoveDown": "아래로 이동",
+  "auxDeleteMessageConfirm": "이 메시지의 자국어와 영어 내용을 모두 삭제할까요?",
+  "auxPromptLoadError": "프롬프트를 불러오지 못했습니다.",
+  "nextInvalidGeneration": "응답에서 저장할 내용을 찾지 못했습니다.",
+  "snsDraftFailed": "임시 저장에 실패했습니다.",
+  "newsPending": "저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.",
+  "auxPreview": "전송 미리보기",
+  "auxPreviewHelp": "현재 편집본과 아래 예시 입력을 조합합니다. 테스트를 누르면 선택한 모델에 요청이 전송되며 비용이 발생할 수 있습니다. 실제 대화와 생성 결과에는 반영하지 않습니다.",
+  "auxPreviewInput": "예시 입력",
+  "auxPreviewRun": "테스트 실행",
+  "auxPreviewResult": "테스트 응답",
+  "auxPreviewTokens": "예상 토큰",
+  "auxPreviewBlank": "빈 메시지 제외",
+  "auxPreviewUnknown": "값이 없거나 지원하지 않는 변수",
+  "auxPreviewMissing": "사용할 모델을 확인하세요.",
+  "auxPreviewFailed": "요청에 실패했습니다. 모델과 API 설정을 확인하세요.",
+  "auxPreviewNative": "영어가 비어 자국어 사용",
+  "auxPreviewMood": "커뮤니티 분위기",
+  "auxPreset": "프리셋",
+  "auxBase": "기본 프롬프트",
+  "auxPresetSaveAs": "편집본을 새 프리셋으로 저장",
+  "auxPresetSelect": "모두에게 적용",
+  "auxPresetCharacters": "캐릭터별 지정",
+  "auxPresetInherit": "공통 설정 따르기",
+  "auxPresetRename": "이름 바꾸기",
+  "auxPresetNameError": "이름이 비어 있거나 중복됩니다.",
+  "auxPresetNoCharacter": "등록된 캐릭터가 없습니다.",
+  "auxPresetGeneration": "생성 설정",
+  "auxPresetTemperature": "온도 (0~2)",
+  "auxPresetLimit": "최대 출력 토큰",
+  "auxPresetModel": "모델",
+  "auxPresetInvalid": "온도는 0~2, 출력 토큰은 양의 정수로 입력하세요.",
+  "auxPresetImport": "JSON에서 새 프리셋 가져오기",
+  "auxPresetExport": "편집본을 JSON으로 내보내기",
+  "auxPresetBadFile": "이 기능에 맞는 프리셋 파일인지 확인하세요.",
+  "auxPresetInherited": "기능 설정 사용",
+  "auxPresetAssignmentHelp": "지정하지 않으면 공통 프리셋을 사용합니다.",
+  "auxHistory": "버전 기록 및 비교",
+  "auxBuiltin": "내장 기본값",
+  "auxRevision": "비교할 버전",
+  "auxCurrent": "현재 편집본",
+  "auxRestore": "이 버전 복원",
+  "auxRestoreConfirm": "편집본을 선택한 버전으로 교체하고 저장합니다. 저장된 이전 내용은 기록에 남고, 저장하지 않은 변경은 사라집니다.",
+  "auxNoDifference": "차이가 없습니다.",
+  "auxHistoryHint": "내용이 변경된 최근 30개 버전을 프리셋별로 보관합니다.",
+  "auxVersionRemoved": "해당 메시지 없음",
+  "aiRequests": "AI 요청 관리",
+  "aiRequestsHelp": "실행 중인 요청 중지 및 기능별 사용량",
+  "aiRequestStop": "생성 중지",
+  "aiRequestStopped": "생성을 중지했습니다.",
+  "aiRequestsRunning": "진행 중",
+  "aiRequestsEmpty": "진행 중인 요청이 없습니다.",
+  "aiRequestsUsage": "기능별 사용량",
+  "aiRequestsCount": "요청 수",
+  "aiRequestsMean": "평균 응답 시간",
+  "aiRequestsNote": "현재 기기에 남아 있는 요청 기록 기준입니다. 출력에는 추론 토큰을 포함합니다. 비용은 모델별 등록 단가로 추정하며 집계할 수 없는 항목은 제외합니다.",
+  "aiRequestFailures": "실패",
+  "aiRequestsPartial": "일부만 집계",
+  "aiRequestStopNote": "중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.",
+  "branchTree": "채팅 분기 트리",
+  "branchRoot": "시작 방",
+  "branchCurrent": "현재 방",
+  "branchFrom": "분기 지점",
+  "branchSourceGone": "원본 메시지 삭제됨",
+  "branchDetached": "원본 방 없음",
+  "branchLeave": "현재 입력한 메시지를 지우고 다른 방으로 이동할까요?",
+  "branchExpand": "하위 분기 펼치기",
+  "branchCollapse": "하위 분기 접기",
+  "branchDepth": "단계",
   "auxLanguageNative": "자국어",
   "auxLanguageEnglish": "영어",
   "auxUseEnglish": "영어 프롬프트 사용",
@@ -264,6 +338,8 @@
     }
   },
 
+  "tutorialSaveAndNext": "저장 후 다음",
+  "tutorialSetupFailed": "설정을 저장하지 못했습니다. 다시 시도해 주세요.",
   "tutorialPrevious": "이전",
   "tutorialNext": "다음",
   "tutorialStart": "시작하기",
@@ -558,6 +634,8 @@
       "timestamp": { "type": "String" }
     }
   },
+  "characterEditDraftConflictHint": "초안을 저장하면 같은 항목에 나중에 반영된 변경 사항을 덮어쓸 수 있습니다.",
+  "characterEditDiscardDraft": "초안 삭제",
   "characterEditDraftLoad": "불러오기",
   "characterEditJustNow": "방금 전",
   "characterEditMinutesAgo": "{minutes}분 전",
@@ -756,6 +834,7 @@
   "customModelEditProvider": "제조사 수정",
   "customModelDeleteProviderTitle": "제조사 삭제",
   "customModelDeleteModelTitle": "모델 삭제",
+  "customModelKeysExcluded": "API 키는 파일에 포함되지 않습니다.",
   "customModelNoExportable": "내보낼 커스텀 모델이 없습니다",
   "customModelSaveFailed": "저장에 실패했습니다",
   "customModelExportFailed": "내보내기 실패: {error}",
@@ -785,6 +864,7 @@
   "customModelProviderNameHint": "예: OpenRouter",
   "customModelProviderNameRequired": "제조사 이름을 입력해주세요",
   "customModelEndpointHint": "예: https://openrouter.ai/api",
+  "customModelInvalidEndpoint": "http:// 또는 https://로 시작하는 서버 주소를 입력해 주세요.",
   "customModelRetrySection": "실패 시 재전송",
   "customModelRetryCount": "재전송 횟수",
   "customModelEdit": "수정",
@@ -839,6 +919,12 @@
   "promptEditTabPrompt": "프롬프트",
   "promptEditTabRegex": "정규식",
   "promptEditTabOther": "기타설정",
+  "promptTemplateSystem": "시스템",
+  "promptTemplateCharacter": "시스템 프롬프트",
+  "promptTemplateUser": "사용자 정보",
+  "promptTemplateSummary": "요약 기록",
+  "promptTemplateHistory": "채팅 기록",
+  "promptTemplateInstruction": "시스템 지시",
   "promptEditNameLabel": "프롬프트 이름",
   "promptEditNameHint": "예: 친근한 도우미, 전문가 모드",
   "promptEditNameRequired": "프롬프트 이름을 입력해주세요",
@@ -869,6 +955,31 @@
   "chatModelJsonAdd": "JSON 추가",
   "chatModelKeyAdd": "키 추가",
   "chatModelNoApiKey": "등록된 API 키가 없습니다",
+  "apiKeyDeleted": "API 키를 삭제했습니다.",
+  "apiKeyDeleteFailed": "API 키를 삭제하지 못했습니다. {error}",
+  "@apiKeyDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "apiKeyActivated": "{number}번 API 키를 사용합니다.",
+  "@apiKeyActivated": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKeyNumber": "키 {number}",
+  "@apiKeyNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "apiKeyMultiInfo": "각 제공사별로 여러 개의 API 키를 등록할 수 있습니다.",
   "apiKeyRetryDescription": "요청이 오류로 실패하면 이 제공사의 모든 요청(채팅·요약·SNS 등)을 설정한 횟수만큼 자동으로 다시 보냅니다.",
 
@@ -1001,6 +1112,8 @@
       "error": { "type": "String" }
     }
   },
+  "diaryIncompleteResponse": "일기 본문이 비어 있어 저장하지 않았습니다. 다시 시도해 주세요.",
+  "diaryChangedWhileGenerating": "생성 중에 일기가 변경되어 새 내용으로 덮어쓰지 않았습니다.",
   "diaryGenerateTitle": "일기 생성",
   "diaryGenerateContent": "{date}의 일기를 생성할까요?",
   "@diaryGenerateContent": {
@@ -1011,7 +1124,7 @@
   "diaryDeleteTitle": "일기 삭제",
   "diaryDeleteContent": "이 일기를 삭제할까요?",
   "diaryRegenerateTitle": "일기 재생성",
-  "diaryRegenerateContent": "{date}의 일기를 모두 삭제하고 다시 생성할까요?",
+  "diaryRegenerateContent": "{date}의 일기를 다시 생성할까요? 새 일기가 완성되면 기존 일기를 교체합니다.",
   "@diaryRegenerateContent": {
     "placeholders": {
       "date": { "type": "String" }
@@ -1181,11 +1294,14 @@
 
   "backupTitle": "백업 및 복구",
   "backupSectionTitle": "백업 생성",
-  "backupSectionDesc": "캐릭터(이미지 포함), 채팅 기록, 프롬프트, 커스텀 모델, 설정 등 모든 데이터를 하나의 백업 파일로 내보냅니다.",
+  "backupWebSectionDesc": "캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 JSON 파일로 저장합니다. 웹 백업에는 API 키가 포함되지 않습니다.",
+  "backupWebRestoreDesc": "Flan 웹에서 만든 .json 파일을 선택하세요. 복원 후 필요한 API 키를 다시 입력하세요.",
+  "backupWebInvalidFile": "Flan 웹 백업 .json 파일을 선택해주세요.",
+  "backupSectionDesc": "캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 ZIP 파일로 저장합니다. 저장된 API 키가 포함될 수 있으므로 파일을 안전하게 보관하세요.",
   "backupCreateButton": "백업 파일 생성",
   "backupRestoreTitle": "백업 복구",
   "backupRestoreDesc": "백업 .zip 파일을 선택하여 데이터를 복원합니다. (기존 .db 파일도 지원)",
-  "backupRestoreWarning": "주의: 기존 데이터가 모두 삭제됩니다. 복구 후 앱 재시작이 필요합니다.",
+  "backupRestoreWarning": "주의: 현재 데이터가 백업 내용으로 대체됩니다.",
   "backupRestoreButton": "백업 파일 선택",
   "backupProcessing": "처리 중...",
   "backupProgressDb": "데이터베이스 준비 중...",
@@ -1236,7 +1352,7 @@
   },
   "backupRestoreConfirmButton": "복구",
   "backupRestoreSuccessTitle": "복구 완료",
-  "backupRestoreSuccessContent": "백업 데이터가 복구되었습니다.\n변경사항을 완전히 적용하려면 앱을 재시작해주세요.",
+  "backupRestoreSuccessContent": "백업 복구를 마쳤습니다. 확인을 누르면 복구한 데이터로 첫 화면을 다시 엽니다.",
   "backupRestoreFailed": "복구 실패: {error}",
   "@backupRestoreFailed": {
     "placeholders": {

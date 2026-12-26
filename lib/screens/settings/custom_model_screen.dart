@@ -1,9 +1,4 @@
-import 'dart:convert';
-import 'package:universal_io/io.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/chat/chat_model.dart';
@@ -11,6 +6,10 @@ import '../../models/chat/custom_model.dart';
 import '../../models/chat/custom_provider.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../utils/common_dialog.dart';
+import '../../utils/file_transfer.dart';
+import '../../services/custom_model_transfer.dart';
+import '../../services/provider_retry_settings.dart';
+import '../../widgets/settings/provider_retry_setting.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../widgets/common/common_button.dart';
 import '../../widgets/common/common_custom_text_field.dart';
@@ -178,56 +177,15 @@ class CustomModelScreen extends StatelessWidget {
     }
 
     try {
-      final exportData = providers.map((cp) {
-        final childModels = models
-            .where((m) => m.providerId == cp.id)
-            .map((m) => {
-                  'displayName': m.displayName,
-                  'modelId': m.modelId,
-                  'pricing': m.pricing.toJson(),
-                })
-            .toList();
-        return {
-          'name': cp.name,
-          'baseUrl': cp.baseUrl,
-          'apiKey': cp.apiKey,
-          'apiFormat': cp.apiFormat.name,
-          'retryCount': cp.retryCount,
-          'models': childModels,
-        };
-      }).toList();
-
-      final jsonString =
-          const JsonEncoder.withIndent('  ').convert(exportData);
-      const fileName = 'custom_models.json';
-
-      if (Platform.isAndroid) {
-        const platform = MethodChannel('com.flanapp.flan/file_saver');
-        final result = await platform.invokeMethod('saveToDownloads', {
-          'fileName': fileName,
-          'content': jsonString,
-        });
-
-        if (context.mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: result == true
-                ? l10n.characterExportSuccessAndroid(fileName)
-                : l10n.customModelSaveFailed,
-          );
-        }
-      } else if (Platform.isIOS) {
-        final directory = await getApplicationDocumentsDirectory();
-        final filePath = '${directory.path}/$fileName';
-        final file = File(filePath);
-        await file.writeAsString(jsonString);
-
-        if (context.mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: l10n.characterExportSuccessIos(filePath),
-          );
-        }
+      final target = await FileTransfer.save(
+        'custom_models.json',
+        CustomModelTransfer.encode(providers, models),
+      );
+      if (target != null && context.mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: '${l10n.characterExportSuccessIos(target)}\n${l10n.customModelKeysExcluded}',
+        );
       }
     } catch (e) {
       if (context.mounted) {
@@ -242,58 +200,14 @@ class CustomModelScreen extends StatelessWidget {
   Future<void> _importFromJson(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-      if (result == null || result.files.single.path == null) return;
-
-      final file = File(result.files.single.path!);
-      final jsonString = await file.readAsString();
-      final List<dynamic> importData = jsonDecode(jsonString);
-
       final provider = context.read<ChatModelSettingsProvider>();
-      int providerCount = 0;
-      int modelCount = 0;
-
-      for (final entry in importData) {
-        final map = entry as Map<String, dynamic>;
-        final cp = CustomProvider(
-          id: DateTime.now().microsecondsSinceEpoch.toString(),
-          name: map['name'] as String,
-          baseUrl: map['baseUrl'] as String? ?? '',
-          apiKey: map['apiKey'] as String? ?? '',
-          apiFormat: ApiFormat.values.firstWhere(
-            (f) => f.name == map['apiFormat'],
-            orElse: () => ApiFormat.openai,
-          ),
-          retryCount: map['retryCount'] as int? ?? 0,
-        );
-        await provider.addCustomProvider(cp);
-        providerCount++;
-
-        final models = map['models'] as List<dynamic>? ?? [];
-        for (final mEntry in models) {
-          final mMap = mEntry as Map<String, dynamic>;
-          final model = CustomModel(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            displayName: mMap['displayName'] as String,
-            modelId: mMap['modelId'] as String,
-            providerId: cp.id,
-            pricing: mMap['pricing'] != null
-                ? ModelPricing.fromJson(
-                    mMap['pricing'] as Map<String, dynamic>)
-                : const ModelPricing.zero(),
-          );
-          await provider.addCustomModel(model);
-          modelCount++;
-        }
-      }
-
+      final file = await FileTransfer.pick(json: true);
+      if (file == null || !context.mounted) return;
+      final result = await CustomModelTransfer.importBytes(file.bytes, provider);
       if (context.mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: l10n.customModelImportSuccess(providerCount, modelCount),
+          message: l10n.customModelImportSuccess(result.providers, result.models),
         );
       }
     } catch (e) {
@@ -423,7 +337,7 @@ class _CustomProviderEditorScreenState
   late TextEditingController _nameController;
   late TextEditingController _baseUrlController;
   late TextEditingController _apiKeyController;
-  late TextEditingController _retryCountController;
+  late int _retryCount;
   ApiFormat _apiFormat = ApiFormat.openai;
 
   bool get _isEditing => widget.provider != null;
@@ -435,9 +349,7 @@ class _CustomProviderEditorScreenState
     _nameController = TextEditingController(text: p?.name ?? '');
     _baseUrlController = TextEditingController(text: p?.baseUrl ?? '');
     _apiKeyController = TextEditingController(text: p?.apiKey ?? '');
-    _retryCountController = TextEditingController(
-      text: p != null && p.retryCount > 0 ? p.retryCount.toString() : '',
-    );
+    _retryCount = (p?.retryCount ?? 0).clamp(0, ProviderRetrySettings.maxRetries);
     _apiFormat = p?.apiFormat ?? ApiFormat.openai;
   }
 
@@ -446,7 +358,6 @@ class _CustomProviderEditorScreenState
     _nameController.dispose();
     _baseUrlController.dispose();
     _apiKeyController.dispose();
-    _retryCountController.dispose();
     super.dispose();
   }
 
@@ -455,9 +366,6 @@ class _CustomProviderEditorScreenState
 
     final settingsProvider = context.read<ChatModelSettingsProvider>();
 
-    final retryCount =
-        int.tryParse(_retryCountController.text.trim()) ?? 0;
-
     final provider = CustomProvider(
       id: widget.provider?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
@@ -465,7 +373,7 @@ class _CustomProviderEditorScreenState
       baseUrl: _baseUrlController.text.trim(),
       apiKey: _apiKeyController.text.trim(),
       apiFormat: _apiFormat,
-      retryCount: retryCount,
+      retryCount: _retryCount,
     );
 
     if (_isEditing) {
@@ -514,11 +422,13 @@ class _CustomProviderEditorScreenState
               CommonCustomTextField(
                 controller: _baseUrlController,
                 label: 'Base URL',
-                hintText: l10n.customModelEndpointHint,
+                hintText: _apiFormat == ApiFormat.gemini
+                    ? 'https://example.com/v1beta'
+                    : l10n.customModelEndpointHint,
                 maxLines: 1,
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Base URL required';
+                  if (CustomProvider.parseBaseUrl(value) == null) {
+                    return l10n.customModelInvalidEndpoint;
                   }
                   return null;
                 },
@@ -532,7 +442,7 @@ class _CustomProviderEditorScreenState
                 obscureText: true,
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
-                    return 'API Key required';
+                    return l10n.tutorialApiKeyEmpty;
                   }
                   return null;
                 },
@@ -543,7 +453,7 @@ class _CustomProviderEditorScreenState
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [ApiFormat.openai, ApiFormat.claude].map((format) {
+                children: [ApiFormat.openai, ApiFormat.claude, ApiFormat.gemini].map((format) {
                   return CommonFilterChip(
                     label: format.displayName,
                     selected: _apiFormat == format,
@@ -554,16 +464,12 @@ class _CustomProviderEditorScreenState
                 }).toList(),
               ),
               const SizedBox(height: 24),
-              CommonTitleMedium(text: l10n.customModelRetrySection),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: 120,
-                child: CommonCustomTextField(
-                  controller: _retryCountController,
-                  label: l10n.customModelRetryCount,
-                  hintText: '0',
-                  maxLines: 1,
-                ),
+              ProviderRetrySetting(
+                count: _retryCount,
+                onStep: (step) => setState(() {
+                  _retryCount = (_retryCount + step)
+                      .clamp(0, ProviderRetrySettings.maxRetries);
+                }),
               ),
               const SizedBox(height: 32),
               CommonButton.filled(

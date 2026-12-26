@@ -1,23 +1,19 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../database/database_helper.dart';
 import '../models/character/persona.dart';
 import '../models/character/start_scenario.dart';
 import '../models/chat/auto_summary_settings.dart';
-import '../models/chat/chat_model.dart';
 import '../models/chat/chat_summary.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_message_metadata.dart';
 import '../models/chat/summary_prompt_item.dart';
-import '../models/chat/custom_model.dart';
-import '../models/chat/custom_provider.dart';
-import '../models/chat/unified_model.dart';
 import '../models/prompt/prompt_parameters.dart';
 import '../utils/character_book_lore.dart';
 import '../utils/prompt_builder.dart';
 import 'agent_summary_service.dart';
 import 'ai_service.dart';
+import 'chat_model_resolver.dart';
 
 class AutoSummaryService {
   final DatabaseHelper _db;
@@ -352,8 +348,8 @@ class AutoSummaryService {
     }
 
     final summaryModel = settings.useSubModel
-        ? await _resolveSubModel()
-        : await _resolveModel(settings.summaryModel);
+        ? await ChatModelResolver.loadSecondary()
+        : await ChatModelResolver.loadStored(settings.summaryModel);
     final response = await _aiService.sendMessage(
       systemPrompt: systemPrompt,
       contents: contents,
@@ -565,32 +561,6 @@ class AutoSummaryService {
 
   String _stripMetadataTags(String text) {
     return text.replaceAll(RegExp(r'【[^】]*】'), '').trim();
-  }
-
-  Future<UnifiedModel> _resolveModel(String storedValue) async {
-    if (storedValue.startsWith('custom:')) {
-      final customId = storedValue.replaceFirst('custom:', '');
-      final customModels = await CustomModelRepository.loadAll();
-      final custom = customModels.where((m) => m.id == customId).firstOrNull;
-      if (custom != null) {
-        final providers = await CustomProviderRepository.loadAll();
-        final cp = custom.providerId != null
-            ? providers.where((p) => p.id == custom.providerId).firstOrNull
-            : null;
-        return UnifiedModel.fromCustomModel(custom, provider: cp);
-      }
-    }
-    final resolved = ChatModel.resolveFromStoredValue(storedValue);
-    return UnifiedModel.fromChatModel(resolved);
-  }
-
-  Future<UnifiedModel> _resolveSubModel() async {
-    final prefs = await SharedPreferences.getInstance();
-    final subModelString = prefs.getString('sub_model');
-    if (subModelString != null) {
-      return _resolveModel(subModelString);
-    }
-    return UnifiedModel.fromChatModel(ChatModel.geminiFlash25);
   }
 
   Future<List<ChatMessageMetadata>> getChatMessageMetadataList(

@@ -15,6 +15,15 @@ Google Gemini API를 활용한 자연스러운 롤플레이 대화 경험을 제
 - **씬 핀** — 대화 내 위치·날짜·시간 핀을 자동 감지해 씬 구분 삽입
 - **포맷 변환** — 외부 캐릭터 카드 형식 가져오기/내보내기
 
+### 보조 프롬프트의 메시지 역할
+
+**설정 → 보조 프롬프트 → SNS**에서 생성, 게시글 댓글, 댓글의 댓글 탭을 각각 편집하고 저장할 수 있습니다. 일기, 뉴스 기사와 이벤트, Flan 에이전트, 채팅 프롬프트 번역, 에이전트 요약에서도 같은 편집기를 사용합니다.
+
+1. 본문 위의 역할을 눌러 **System**, **User**, **Assistant** 중 하나를 고릅니다. 이전에 저장한 본문은 System으로 열립니다.
+2. **메시지 추가**로 예시 질문과 답변을 이어서 작성합니다. 각 메시지 옆의 메뉴에서 순서를 바꾸거나 삭제할 수 있습니다.
+3. 자국어와 영어 본문은 같은 역할을 사용합니다. **영어 프롬프트 사용**을 켰을 때 영어가 비어 있는 메시지는 자국어 본문을 사용합니다.
+4. 편집한 탭마다 **저장**을 누릅니다. System 본문은 하나의 지시문으로 합쳐지고, User와 Assistant는 목록 순서대로 실제 입력 앞에 들어갑니다.
+
 ## 기술 스택
 
 | 항목 | 내용 |
@@ -44,9 +53,10 @@ assets/
 
 ### 필수 조건
 
-- Flutter SDK ^3.7.2
+- Flutter SDK 3.38.10과 Dart 3.10.9에서 테스트했습니다.
 - Android Studio 또는 VS Code
 - Google Gemini API 키 (또는 Gemini Enterprise / 구 Vertex AI 설정)
+- iOS 빌드는 현재 Firebase 플러그인에 맞춰 iOS 15 이상을 대상으로 합니다. Apple 플랫폼의 빌드 검증 범위는 [점검표](docs/BUGFIX_CHECKLIST.md#검증-기록)에 기록했습니다.
 
 ### 실행
 
@@ -54,6 +64,28 @@ assets/
 flutter pub get
 flutter run
 ```
+
+### 웹에서 실행
+
+웹에서는 SQLite를 실행할 워커와 WebAssembly 파일이 필요합니다. 처음 내려받은 작업 폴더에서는 다음 명령으로 두 파일을 생성한 뒤 실행하세요.
+
+```bash
+flutter pub get
+dart run tool/setup_web_db.dart
+flutter run -d chrome
+```
+
+### 테스트
+
+```bash
+flutter analyze --no-pub
+flutter test --no-pub
+dart run tool/test_web.dart
+```
+
+마지막 명령은 Chrome에서 실행할 수 있는 테스트를 모아 실행합니다. PDF 검증에 쓰는 앱 글꼴은 테스트 중에만 임시 폴더에 복사합니다.
+
+[오류 및 사용성 점검표](docs/BUGFIX_CHECKLIST.md)에서 위험도별 수정 내용과 검증 범위를 확인할 수 있습니다.
 
 ### 릴리즈 빌드 (AAB)
 

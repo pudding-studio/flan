@@ -12,6 +12,7 @@ import '../../models/character/character.dart';
 import '../../models/character/cover_image.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/character_exporter.dart';
+import '../../services/character_bundle.dart';
 import '../../utils/character_importer.dart';
 import 'character_edit_screen.dart';
 import 'character_view_screen.dart';
@@ -76,6 +77,7 @@ class _CharacterScreenState extends State<CharacterScreen> {
         (e) => e.name == sortMethodString,
         orElse: () => SortMethod.createdAtDesc,
       );
+      _sortCharacters();
     });
   }
 
@@ -184,21 +186,20 @@ class _CharacterScreenState extends State<CharacterScreen> {
   }
 
   Future<void> _reorderCharacters(int oldIndex, int newIndex) async {
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
+    if (oldIndex == newIndex ||
+        oldIndex < 0 || oldIndex >= _characters.length ||
+        newIndex < 0 || newIndex >= _characters.length) {
+      return;
     }
-
-    setState(() {
-      final character = _characters.removeAt(oldIndex);
-      _characters.insert(newIndex, character);
-    });
+    final ordered = List<Character>.of(_characters);
+    ordered.insert(newIndex, ordered.removeAt(oldIndex));
+    for (var i = 0; i < ordered.length; i++) {
+      ordered[i] = ordered[i].copyWith(sortOrder: i);
+    }
+    setState(() => _characters = ordered);
 
     try {
-      for (int i = 0; i < _characters.length; i++) {
-        final updatedCharacter = _characters[i].copyWith(sortOrder: i);
-        await _db.updateCharacter(updatedCharacter);
-        _characters[i] = updatedCharacter;
-      }
+      await _db.updateCharacterOrder(ordered.map((character) => character.id!));
     } catch (e) {
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -253,62 +254,8 @@ class _CharacterScreenState extends State<CharacterScreen> {
   Future<void> _duplicateCharacter(int characterId) async {
     final l10n = AppLocalizations.of(context);
     try {
-      final character = await _db.readCharacter(characterId);
-      if (character == null) throw Exception('Character not found');
-
-      final personas = await _db.readPersonas(characterId);
-      final startScenarios = await _db.readStartScenarios(characterId);
-      final characterBookFolders = await _db.readCharacterBookFolders(characterId);
-      final standaloneCharacterBooks = await _db.readCharacterBooks(characterId);
-      final coverImages = [
-        ...await _db.readCoverImages(characterId),
-        ...await _db.readEmotionImages(characterId),
-      ];
-
-      for (final folder in characterBookFolders) {
-        folder.characterBooks.addAll(await _db.readCharacterBooksByFolder(folder.id!));
-      }
-
-      final newCharacterId = await _db.createCharacter(
-        Character(
-          name: l10n.characterCopyName(character.name),
-          nickname: character.nickname,
-          creatorNotes: character.creatorNotes,
-          tags: List<String>.from(character.tags),
-          description: character.description,
-          isDraft: character.isDraft,
-          emotionMode: character.emotionMode,
-          emotionInstructions: character.emotionInstructions,
-        ),
-      );
-
-      for (final persona in personas) {
-        await _db.createPersona(persona.copyWith(id: null, characterId: newCharacterId));
-      }
-
-      for (final scenario in startScenarios) {
-        await _db.createStartScenario(scenario.copyWith(id: null, characterId: newCharacterId));
-      }
-
-      for (final folder in characterBookFolders) {
-        final newFolderId = await _db.createCharacterBookFolder(
-          folder.copyWith(id: null, characterId: newCharacterId),
-        );
-        for (final book in folder.characterBooks) {
-          await _db.createCharacterBook(
-            book.copyWith(id: null, characterId: newCharacterId, folderId: newFolderId),
-          );
-        }
-      }
-
-      for (final book in standaloneCharacterBooks) {
-        await _db.createCharacterBook(book.copyWith(id: null, characterId: newCharacterId));
-      }
-
-      for (final image in coverImages) {
-        await _db.createCoverImage(image.copyWith(id: null, characterId: newCharacterId));
-      }
-
+      final bundle = await CharacterBundle.load(characterId);
+      await bundle.insert(copyName: l10n.characterCopyName(bundle.character.name));
       await _loadCharacters();
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -360,14 +307,14 @@ class _CharacterScreenState extends State<CharacterScreen> {
   // ─── Export: format selection dialog ───────────────────────────────────────
 
   Future<void> _exportCharacter(int characterId) async {
-    await CharacterExporter.export(context, characterId, _db);
+    await CharacterExporter.export(context, characterId);
   }
 
 
 
 
   Future<void> _importCharacter() async {
-    final success = await CharacterImporter.import(context, _db);
+    final success = await CharacterImporter.import(context);
     if (success) _loadCharacters();
   }
 
@@ -898,7 +845,8 @@ class _CharacterScreenState extends State<CharacterScreen> {
       return ReorderableListView.builder(
         padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16.0),
         itemCount: _characters.length,
-        onReorder: _reorderCharacters,
+        // The list reports a slot before removal. The grid reports the final index.
+        onReorder: (from, to) => _reorderCharacters(from, from < to ? to - 1 : to),
         itemBuilder: (context, index) {
           return Padding(
             key: ValueKey(_characters[index].id),

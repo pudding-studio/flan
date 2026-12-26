@@ -100,6 +100,12 @@ abstract class AppLocalizations {
     Locale('ko'),
   ];
 
+  /// No description provided for @startupStorageError.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장된 데이터를 열 수 없습니다. 저장 공간과 앱의 접근 권한을 확인한 뒤 다시 시도해 주세요.'**
+  String get startupStorageError;
+
   /// No description provided for @navCharacter.
   ///
   /// In ko, this message translates to:
@@ -433,7 +439,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAuxiliaryPromptsSubtitle.
   ///
   /// In ko, this message translates to:
-  /// **'에이전트/요약/SNS 등 기능별 시스템 프롬프트 편집'**
+  /// **'에이전트, 요약, SNS 등의 메시지 역할과 본문 편집'**
   String get settingsAuxiliaryPromptsSubtitle;
 
   /// No description provided for @settingsAutoSummary.
@@ -481,7 +487,7 @@ abstract class AppLocalizations {
   /// No description provided for @auxPromptFlanAgentSubtitle.
   ///
   /// In ko, this message translates to:
-  /// **'캐릭터 탭의 캐릭터 생성용 시스템 프롬프트'**
+  /// **'캐릭터 탭의 캐릭터 생성용 프롬프트'**
   String get auxPromptFlanAgentSubtitle;
 
   /// No description provided for @auxPromptChatTranslationTitle.
@@ -585,6 +591,438 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'이벤트'**
   String get auxTabNewsEventGenerate;
+
+  /// No description provided for @auxAddMessage.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지 추가'**
+  String get auxAddMessage;
+
+  /// No description provided for @auxMessageHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'System은 하나의 지시문으로 합쳐집니다. User와 Assistant는 작성한 순서대로 실제 입력 앞에 붙습니다.'**
+  String get auxMessageHelp;
+
+  /// No description provided for @auxMoveUp.
+  ///
+  /// In ko, this message translates to:
+  /// **'위로 이동'**
+  String get auxMoveUp;
+
+  /// No description provided for @auxMoveDown.
+  ///
+  /// In ko, this message translates to:
+  /// **'아래로 이동'**
+  String get auxMoveDown;
+
+  /// No description provided for @auxDeleteMessageConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 메시지의 자국어와 영어 내용을 모두 삭제할까요?'**
+  String get auxDeleteMessageConfirm;
+
+  /// No description provided for @auxPromptLoadError.
+  ///
+  /// In ko, this message translates to:
+  /// **'프롬프트를 불러오지 못했습니다.'**
+  String get auxPromptLoadError;
+
+  /// No description provided for @nextInvalidGeneration.
+  ///
+  /// In ko, this message translates to:
+  /// **'응답에서 저장할 내용을 찾지 못했습니다.'**
+  String get nextInvalidGeneration;
+
+  /// No description provided for @snsDraftFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'임시 저장에 실패했습니다.'**
+  String get snsDraftFailed;
+
+  /// No description provided for @newsPending.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.'**
+  String get newsPending;
+
+  /// No description provided for @auxPreview.
+  ///
+  /// In ko, this message translates to:
+  /// **'전송 미리보기'**
+  String get auxPreview;
+
+  /// No description provided for @auxPreviewHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 편집본과 아래 예시 입력을 조합합니다. 테스트를 누르면 선택한 모델에 요청이 전송되며 비용이 발생할 수 있습니다. 실제 대화와 생성 결과에는 반영하지 않습니다.'**
+  String get auxPreviewHelp;
+
+  /// No description provided for @auxPreviewInput.
+  ///
+  /// In ko, this message translates to:
+  /// **'예시 입력'**
+  String get auxPreviewInput;
+
+  /// No description provided for @auxPreviewRun.
+  ///
+  /// In ko, this message translates to:
+  /// **'테스트 실행'**
+  String get auxPreviewRun;
+
+  /// No description provided for @auxPreviewResult.
+  ///
+  /// In ko, this message translates to:
+  /// **'테스트 응답'**
+  String get auxPreviewResult;
+
+  /// No description provided for @auxPreviewTokens.
+  ///
+  /// In ko, this message translates to:
+  /// **'예상 토큰'**
+  String get auxPreviewTokens;
+
+  /// No description provided for @auxPreviewBlank.
+  ///
+  /// In ko, this message translates to:
+  /// **'빈 메시지 제외'**
+  String get auxPreviewBlank;
+
+  /// No description provided for @auxPreviewUnknown.
+  ///
+  /// In ko, this message translates to:
+  /// **'값이 없거나 지원하지 않는 변수'**
+  String get auxPreviewUnknown;
+
+  /// No description provided for @auxPreviewMissing.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용할 모델을 확인하세요.'**
+  String get auxPreviewMissing;
+
+  /// No description provided for @auxPreviewFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청에 실패했습니다. 모델과 API 설정을 확인하세요.'**
+  String get auxPreviewFailed;
+
+  /// No description provided for @auxPreviewNative.
+  ///
+  /// In ko, this message translates to:
+  /// **'영어가 비어 자국어 사용'**
+  String get auxPreviewNative;
+
+  /// No description provided for @auxPreviewMood.
+  ///
+  /// In ko, this message translates to:
+  /// **'커뮤니티 분위기'**
+  String get auxPreviewMood;
+
+  /// No description provided for @auxPreset.
+  ///
+  /// In ko, this message translates to:
+  /// **'프리셋'**
+  String get auxPreset;
+
+  /// No description provided for @auxBase.
+  ///
+  /// In ko, this message translates to:
+  /// **'기본 프롬프트'**
+  String get auxBase;
+
+  /// No description provided for @auxPresetSaveAs.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집본을 새 프리셋으로 저장'**
+  String get auxPresetSaveAs;
+
+  /// No description provided for @auxPresetSelect.
+  ///
+  /// In ko, this message translates to:
+  /// **'모두에게 적용'**
+  String get auxPresetSelect;
+
+  /// No description provided for @auxPresetCharacters.
+  ///
+  /// In ko, this message translates to:
+  /// **'캐릭터별 지정'**
+  String get auxPresetCharacters;
+
+  /// No description provided for @auxPresetInherit.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 설정 따르기'**
+  String get auxPresetInherit;
+
+  /// No description provided for @auxPresetRename.
+  ///
+  /// In ko, this message translates to:
+  /// **'이름 바꾸기'**
+  String get auxPresetRename;
+
+  /// No description provided for @auxPresetNameError.
+  ///
+  /// In ko, this message translates to:
+  /// **'이름이 비어 있거나 중복됩니다.'**
+  String get auxPresetNameError;
+
+  /// No description provided for @auxPresetNoCharacter.
+  ///
+  /// In ko, this message translates to:
+  /// **'등록된 캐릭터가 없습니다.'**
+  String get auxPresetNoCharacter;
+
+  /// No description provided for @auxPresetGeneration.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성 설정'**
+  String get auxPresetGeneration;
+
+  /// No description provided for @auxPresetTemperature.
+  ///
+  /// In ko, this message translates to:
+  /// **'온도 (0~2)'**
+  String get auxPresetTemperature;
+
+  /// No description provided for @auxPresetLimit.
+  ///
+  /// In ko, this message translates to:
+  /// **'최대 출력 토큰'**
+  String get auxPresetLimit;
+
+  /// No description provided for @auxPresetModel.
+  ///
+  /// In ko, this message translates to:
+  /// **'모델'**
+  String get auxPresetModel;
+
+  /// No description provided for @auxPresetInvalid.
+  ///
+  /// In ko, this message translates to:
+  /// **'온도는 0~2, 출력 토큰은 양의 정수로 입력하세요.'**
+  String get auxPresetInvalid;
+
+  /// No description provided for @auxPresetImport.
+  ///
+  /// In ko, this message translates to:
+  /// **'JSON에서 새 프리셋 가져오기'**
+  String get auxPresetImport;
+
+  /// No description provided for @auxPresetExport.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집본을 JSON으로 내보내기'**
+  String get auxPresetExport;
+
+  /// No description provided for @auxPresetBadFile.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기능에 맞는 프리셋 파일인지 확인하세요.'**
+  String get auxPresetBadFile;
+
+  /// No description provided for @auxPresetInherited.
+  ///
+  /// In ko, this message translates to:
+  /// **'기능 설정 사용'**
+  String get auxPresetInherited;
+
+  /// No description provided for @auxPresetAssignmentHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'지정하지 않으면 공통 프리셋을 사용합니다.'**
+  String get auxPresetAssignmentHelp;
+
+  /// No description provided for @auxHistory.
+  ///
+  /// In ko, this message translates to:
+  /// **'버전 기록 및 비교'**
+  String get auxHistory;
+
+  /// No description provided for @auxBuiltin.
+  ///
+  /// In ko, this message translates to:
+  /// **'내장 기본값'**
+  String get auxBuiltin;
+
+  /// No description provided for @auxRevision.
+  ///
+  /// In ko, this message translates to:
+  /// **'비교할 버전'**
+  String get auxRevision;
+
+  /// No description provided for @auxCurrent.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 편집본'**
+  String get auxCurrent;
+
+  /// No description provided for @auxRestore.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 버전 복원'**
+  String get auxRestore;
+
+  /// No description provided for @auxRestoreConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집본을 선택한 버전으로 교체하고 저장합니다. 저장된 이전 내용은 기록에 남고, 저장하지 않은 변경은 사라집니다.'**
+  String get auxRestoreConfirm;
+
+  /// No description provided for @auxNoDifference.
+  ///
+  /// In ko, this message translates to:
+  /// **'차이가 없습니다.'**
+  String get auxNoDifference;
+
+  /// No description provided for @auxHistoryHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'내용이 변경된 최근 30개 버전을 프리셋별로 보관합니다.'**
+  String get auxHistoryHint;
+
+  /// No description provided for @auxVersionRemoved.
+  ///
+  /// In ko, this message translates to:
+  /// **'해당 메시지 없음'**
+  String get auxVersionRemoved;
+
+  /// No description provided for @aiRequests.
+  ///
+  /// In ko, this message translates to:
+  /// **'AI 요청 관리'**
+  String get aiRequests;
+
+  /// No description provided for @aiRequestsHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'실행 중인 요청 중지 및 기능별 사용량'**
+  String get aiRequestsHelp;
+
+  /// No description provided for @aiRequestStop.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성 중지'**
+  String get aiRequestStop;
+
+  /// No description provided for @aiRequestStopped.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성을 중지했습니다.'**
+  String get aiRequestStopped;
+
+  /// No description provided for @aiRequestsRunning.
+  ///
+  /// In ko, this message translates to:
+  /// **'진행 중'**
+  String get aiRequestsRunning;
+
+  /// No description provided for @aiRequestsEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'진행 중인 요청이 없습니다.'**
+  String get aiRequestsEmpty;
+
+  /// No description provided for @aiRequestsUsage.
+  ///
+  /// In ko, this message translates to:
+  /// **'기능별 사용량'**
+  String get aiRequestsUsage;
+
+  /// No description provided for @aiRequestsCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청 수'**
+  String get aiRequestsCount;
+
+  /// No description provided for @aiRequestsMean.
+  ///
+  /// In ko, this message translates to:
+  /// **'평균 응답 시간'**
+  String get aiRequestsMean;
+
+  /// No description provided for @aiRequestsNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 기기에 남아 있는 요청 기록 기준입니다. 출력에는 추론 토큰을 포함합니다. 비용은 모델별 등록 단가로 추정하며 집계할 수 없는 항목은 제외합니다.'**
+  String get aiRequestsNote;
+
+  /// No description provided for @aiRequestFailures.
+  ///
+  /// In ko, this message translates to:
+  /// **'실패'**
+  String get aiRequestFailures;
+
+  /// No description provided for @aiRequestsPartial.
+  ///
+  /// In ko, this message translates to:
+  /// **'일부만 집계'**
+  String get aiRequestsPartial;
+
+  /// No description provided for @aiRequestStopNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.'**
+  String get aiRequestStopNote;
+
+  /// No description provided for @branchTree.
+  ///
+  /// In ko, this message translates to:
+  /// **'채팅 분기 트리'**
+  String get branchTree;
+
+  /// No description provided for @branchRoot.
+  ///
+  /// In ko, this message translates to:
+  /// **'시작 방'**
+  String get branchRoot;
+
+  /// No description provided for @branchCurrent.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 방'**
+  String get branchCurrent;
+
+  /// No description provided for @branchFrom.
+  ///
+  /// In ko, this message translates to:
+  /// **'분기 지점'**
+  String get branchFrom;
+
+  /// No description provided for @branchSourceGone.
+  ///
+  /// In ko, this message translates to:
+  /// **'원본 메시지 삭제됨'**
+  String get branchSourceGone;
+
+  /// No description provided for @branchDetached.
+  ///
+  /// In ko, this message translates to:
+  /// **'원본 방 없음'**
+  String get branchDetached;
+
+  /// No description provided for @branchLeave.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 입력한 메시지를 지우고 다른 방으로 이동할까요?'**
+  String get branchLeave;
+
+  /// No description provided for @branchExpand.
+  ///
+  /// In ko, this message translates to:
+  /// **'하위 분기 펼치기'**
+  String get branchExpand;
+
+  /// No description provided for @branchCollapse.
+  ///
+  /// In ko, this message translates to:
+  /// **'하위 분기 접기'**
+  String get branchCollapse;
+
+  /// No description provided for @branchDepth.
+  ///
+  /// In ko, this message translates to:
+  /// **'단계'**
+  String get branchDepth;
 
   /// No description provided for @auxLanguageNative.
   ///
@@ -1101,6 +1539,18 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'{years}년 전'**
   String chatDateYearsAgo(int years);
+
+  /// No description provided for @tutorialSaveAndNext.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장 후 다음'**
+  String get tutorialSaveAndNext;
+
+  /// No description provided for @tutorialSetupFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'설정을 저장하지 못했습니다. 다시 시도해 주세요.'**
+  String get tutorialSetupFailed;
 
   /// No description provided for @tutorialPrevious.
   ///
@@ -2206,6 +2656,18 @@ abstract class AppLocalizations {
   /// **'저장되지 않은 작성 중인 데이터가 있습니다.\n마지막 작성 시간: {timestamp}\n\n불러오시겠습니까?'**
   String characterEditDraftFoundContent(String timestamp);
 
+  /// No description provided for @characterEditDraftConflictHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'초안을 저장하면 같은 항목에 나중에 반영된 변경 사항을 덮어쓸 수 있습니다.'**
+  String get characterEditDraftConflictHint;
+
+  /// No description provided for @characterEditDiscardDraft.
+  ///
+  /// In ko, this message translates to:
+  /// **'초안 삭제'**
+  String get characterEditDiscardDraft;
+
   /// No description provided for @characterEditDraftLoad.
   ///
   /// In ko, this message translates to:
@@ -2944,6 +3406,12 @@ abstract class AppLocalizations {
   /// **'모델 삭제'**
   String get customModelDeleteModelTitle;
 
+  /// No description provided for @customModelKeysExcluded.
+  ///
+  /// In ko, this message translates to:
+  /// **'API 키는 파일에 포함되지 않습니다.'**
+  String get customModelKeysExcluded;
+
   /// No description provided for @customModelNoExportable.
   ///
   /// In ko, this message translates to:
@@ -3021,6 +3489,12 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'예: https://openrouter.ai/api'**
   String get customModelEndpointHint;
+
+  /// No description provided for @customModelInvalidEndpoint.
+  ///
+  /// In ko, this message translates to:
+  /// **'http:// 또는 https://로 시작하는 서버 주소를 입력해 주세요.'**
+  String get customModelInvalidEndpoint;
 
   /// No description provided for @customModelRetrySection.
   ///
@@ -3213,6 +3687,42 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'기타설정'**
   String get promptEditTabOther;
+
+  /// No description provided for @promptTemplateSystem.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템'**
+  String get promptTemplateSystem;
+
+  /// No description provided for @promptTemplateCharacter.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템 프롬프트'**
+  String get promptTemplateCharacter;
+
+  /// No description provided for @promptTemplateUser.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용자 정보'**
+  String get promptTemplateUser;
+
+  /// No description provided for @promptTemplateSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'요약 기록'**
+  String get promptTemplateSummary;
+
+  /// No description provided for @promptTemplateHistory.
+  ///
+  /// In ko, this message translates to:
+  /// **'채팅 기록'**
+  String get promptTemplateHistory;
+
+  /// No description provided for @promptTemplateInstruction.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템 지시'**
+  String get promptTemplateInstruction;
 
   /// No description provided for @promptEditNameLabel.
   ///
@@ -3447,6 +3957,30 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'등록된 API 키가 없습니다'**
   String get chatModelNoApiKey;
+
+  /// No description provided for @apiKeyDeleted.
+  ///
+  /// In ko, this message translates to:
+  /// **'API 키를 삭제했습니다.'**
+  String get apiKeyDeleted;
+
+  /// No description provided for @apiKeyDeleteFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'API 키를 삭제하지 못했습니다. {error}'**
+  String apiKeyDeleteFailed(String error);
+
+  /// No description provided for @apiKeyActivated.
+  ///
+  /// In ko, this message translates to:
+  /// **'{number}번 API 키를 사용합니다.'**
+  String apiKeyActivated(int number);
+
+  /// No description provided for @apiKeyNumber.
+  ///
+  /// In ko, this message translates to:
+  /// **'키 {number}'**
+  String apiKeyNumber(int number);
 
   /// No description provided for @apiKeyMultiInfo.
   ///
@@ -3910,6 +4444,18 @@ abstract class AppLocalizations {
   /// **'일기 생성 실패: {error}'**
   String diaryGenerateFailed(String error);
 
+  /// No description provided for @diaryIncompleteResponse.
+  ///
+  /// In ko, this message translates to:
+  /// **'일기 본문이 비어 있어 저장하지 않았습니다. 다시 시도해 주세요.'**
+  String get diaryIncompleteResponse;
+
+  /// No description provided for @diaryChangedWhileGenerating.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성 중에 일기가 변경되어 새 내용으로 덮어쓰지 않았습니다.'**
+  String get diaryChangedWhileGenerating;
+
   /// No description provided for @diaryGenerateTitle.
   ///
   /// In ko, this message translates to:
@@ -3943,7 +4489,7 @@ abstract class AppLocalizations {
   /// No description provided for @diaryRegenerateContent.
   ///
   /// In ko, this message translates to:
-  /// **'{date}의 일기를 모두 삭제하고 다시 생성할까요?'**
+  /// **'{date}의 일기를 다시 생성할까요? 새 일기가 완성되면 기존 일기를 교체합니다.'**
   String diaryRegenerateContent(String date);
 
   /// No description provided for @diarySettingsTooltip.
@@ -4792,10 +5338,28 @@ abstract class AppLocalizations {
   /// **'백업 생성'**
   String get backupSectionTitle;
 
+  /// No description provided for @backupWebSectionDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 JSON 파일로 저장합니다. 웹 백업에는 API 키가 포함되지 않습니다.'**
+  String get backupWebSectionDesc;
+
+  /// No description provided for @backupWebRestoreDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'Flan 웹에서 만든 .json 파일을 선택하세요. 복원 후 필요한 API 키를 다시 입력하세요.'**
+  String get backupWebRestoreDesc;
+
+  /// No description provided for @backupWebInvalidFile.
+  ///
+  /// In ko, this message translates to:
+  /// **'Flan 웹 백업 .json 파일을 선택해주세요.'**
+  String get backupWebInvalidFile;
+
   /// No description provided for @backupSectionDesc.
   ///
   /// In ko, this message translates to:
-  /// **'캐릭터(이미지 포함), 채팅 기록, 프롬프트, 커스텀 모델, 설정 등 모든 데이터를 하나의 백업 파일로 내보냅니다.'**
+  /// **'캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 ZIP 파일로 저장합니다. 저장된 API 키가 포함될 수 있으므로 파일을 안전하게 보관하세요.'**
   String get backupSectionDesc;
 
   /// No description provided for @backupCreateButton.
@@ -4819,7 +5383,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupRestoreWarning.
   ///
   /// In ko, this message translates to:
-  /// **'주의: 기존 데이터가 모두 삭제됩니다. 복구 후 앱 재시작이 필요합니다.'**
+  /// **'주의: 현재 데이터가 백업 내용으로 대체됩니다.'**
   String get backupRestoreWarning;
 
   /// No description provided for @backupRestoreButton.
@@ -4933,7 +5497,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupRestoreSuccessContent.
   ///
   /// In ko, this message translates to:
-  /// **'백업 데이터가 복구되었습니다.\n변경사항을 완전히 적용하려면 앱을 재시작해주세요.'**
+  /// **'백업 복구를 마쳤습니다. 확인을 누르면 복구한 데이터로 첫 화면을 다시 엽니다.'**
   String get backupRestoreSuccessContent;
 
   /// No description provided for @backupRestoreFailed.

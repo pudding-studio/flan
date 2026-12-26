@@ -42,8 +42,6 @@ class _CharacterBookImagesSectionState
   final Map<int, TextEditingController> _editControllers = {};
   int? _editingImageId;
 
-  int _nextTempId = -1;
-  int _getNextTempId() => _nextTempId--;
 
   @override
   void dispose() {
@@ -82,7 +80,7 @@ class _CharacterBookImagesSectionState
 
       setState(() {
         widget.images.add(CoverImage(
-          id: _getNextTempId(),
+          id: CoverImage.nextTemporaryId(widget.images),
           characterId: -1,
           name: assignedName,
           order: widget.images.length,
@@ -122,11 +120,7 @@ class _CharacterBookImagesSectionState
       context: context,
       itemName: image.name,
     );
-    if (!confirmed) return;
-
-    if (image.path != null) {
-      await CharacterImageStorage.deleteImage(image.path!);
-    }
+    if (!confirmed || !mounted) return;
     setState(() => widget.images.remove(image));
     _notifyUpdate();
   }

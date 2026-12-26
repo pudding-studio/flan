@@ -22,6 +22,7 @@ import 'backup_screen.dart';
 import 'log_screen.dart';
 import 'legal_document_screen.dart';
 import 'statistics_screen.dart';
+import 'ai_requests_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -41,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadVersion() async {
     final packageInfo = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     setState(() {
       _version = packageInfo.version;
     });
@@ -399,6 +401,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 MaterialPageRoute(builder: (context) => const BackupScreen()),
               );
             },
+          ),
+          _buildListTile(
+            icon: Icons.pending_actions,
+            title: l10n.aiRequests,
+            subtitle: l10n.aiRequestsHelp,
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AiRequestsScreen())),
           ),
           _buildListTile(
             icon: Icons.bar_chart,

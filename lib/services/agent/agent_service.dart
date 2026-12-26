@@ -6,6 +6,7 @@ import '../../models/chat/unified_model.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../ai_service.dart';
 import '../auxiliary_prompt_service.dart';
+import '../chat_model_resolver.dart';
 import 'agent_executor.dart';
 import 'agent_tool.dart';
 
@@ -24,16 +25,13 @@ class AgentMessage {
 class AgentService {
   static const int maxToolIterations = 5;
 
+  Object get requestOwner => _aiService;
   final AiService _aiService = AiService();
   final AgentExecutor _executor;
 
   AgentService(DatabaseHelper db) : _executor = AgentExecutor(db);
 
-  Future<String> buildSystemPrompt(String outputLanguage) async {
-    final template = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.flanAgentSystem);
-
-    final toolDescriptions = _executor.toolSchemas.map((schema) {
+  String get toolDescriptions => _executor.toolSchemas.map((schema) {
       final params = (schema['parameters'] as List)
           .map((p) {
             final req = p['required'] == true ? ' (required)' : ' (optional)';
@@ -44,9 +42,11 @@ class AgentService {
       return '- ${schema['name']}: ${schema['description']}$paramSection';
     }).join('\n\n');
 
-    return template
-        .replaceAll('{{tools}}', toolDescriptions)
-        .replaceAll('{{output_language}}', outputLanguage);
+  Future<AuxiliaryPromptRequest> buildPrompt(String outputLanguage) {
+    return AuxiliaryPromptService.instance.prepare(
+      AuxiliaryPromptKey.flanAgentSystem,
+      variables: {'tools': toolDescriptions, 'output_language': outputLanguage},
+    );
   }
 
   Future<AgentMessage> sendMessage({
@@ -54,9 +54,13 @@ class AgentService {
     required List<ChatMessage> chatHistory,
     required UnifiedModel model,
     String outputLanguage = 'English',
+    AuxiliaryPromptRequest? prepared,
   }) async {
     final contents = _buildContents(chatHistory, userText);
-    return _executeLoop(contents, model, outputLanguage: outputLanguage);
+    final prompt = prepared ?? await buildPrompt(outputLanguage);
+    final id = prompt.generation.modelId;
+    return _executeLoop(contents, id != null && id != model.id ?
+      await ChatModelResolver.loadStored(id) : model, prompt);
   }
 
   List<Map<String, dynamic>> _buildContents(
@@ -83,18 +87,17 @@ class AgentService {
 
   Future<AgentMessage> _executeLoop(
     List<Map<String, dynamic>> contents,
-    UnifiedModel model, {
-    String outputLanguage = 'English',
-  }) async {
+    UnifiedModel model, AuxiliaryPromptRequest prompt,
+  ) async {
     final allToolResults = <AgentToolResult>[];
     UsageMetadata? lastUsage;
-    final systemPrompt = await buildSystemPrompt(outputLanguage);
 
     for (int i = 0; i < maxToolIterations; i++) {
       final response = await _aiService.sendMessage(
-        systemPrompt: systemPrompt,
-        contents: contents,
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withHistory(contents),
         model: model,
+        promptParameters: prompt.generation.parameters(),
         logType: 'agent',
       );
 

@@ -49,7 +49,7 @@ class ChatRoomDialogs {
         final updatedChatRoom = chatRoom.copyWith(
           name: result,
         );
-        await db.updateChatRoom(updatedChatRoom);
+        await db.updateChatRoom(updatedChatRoom, previous: chatRoom);
         onSuccess();
       }
     } catch (e) {

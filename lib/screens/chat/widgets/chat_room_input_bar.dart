@@ -21,6 +21,7 @@ class ChatRoomInputBar extends StatelessWidget {
   final SendingPhase sendingPhase;
   final int retryAttempt;
   final bool isMorePanelOpen;
+  final Widget? stopButton;
   final VoidCallback onSend;
   final VoidCallback onMoreToggle;
 
@@ -31,6 +32,7 @@ class ChatRoomInputBar extends StatelessWidget {
     required this.sendingPhase,
     required this.retryAttempt,
     required this.isMorePanelOpen,
+    this.stopButton,
     required this.onSend,
     required this.onMoreToggle,
   });
@@ -120,6 +122,7 @@ class ChatRoomInputBar extends StatelessWidget {
                   ),
                 ),
               ),
+              if (_isSending && stopButton != null) stopButton!,
             ],
           ),
         ),

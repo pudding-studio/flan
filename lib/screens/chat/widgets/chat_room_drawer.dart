@@ -1,3 +1,4 @@
+import '../../../utils/common_dialog.dart';
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
@@ -14,7 +15,7 @@ import '../../../models/prompt/prompt_condition.dart';
 import '../../../models/prompt/prompt_condition_option.dart';
 import '../../../models/prompt/prompt_condition_preset.dart';
 import '../../../models/prompt/prompt_condition_preset_value.dart';
-import '../../../models/chat/chat_model.dart';
+import '../../../widgets/chat/feature_model_selector.dart';
 import '../../../models/chat/model_preset.dart';
 import '../../../providers/chat_background_provider.dart';
 import '../../../providers/chat_model_provider.dart';
@@ -40,7 +41,8 @@ class ChatRoomDrawer extends StatefulWidget {
   final int? selectedPersonaId;
   final DrawerTab initialTab;
   final ValueChanged<DrawerTab> onTabChanged;
-  final VoidCallback onChatRoomUpdated;
+  final ValueChanged<String> onMemoSaved;
+  final ValueChanged<String> onDescriptionSaved;
   final List<ChatPrompt> chatPrompts;
   final List<Persona> personas;
   final ValueChanged<UnifiedModel> onModelChanged;
@@ -58,7 +60,8 @@ class ChatRoomDrawer extends StatefulWidget {
     this.selectedPersonaId,
     this.initialTab = DrawerTab.info,
     required this.onTabChanged,
-    required this.onChatRoomUpdated,
+    required this.onMemoSaved,
+    required this.onDescriptionSaved,
     required this.chatPrompts,
     required this.personas,
     required this.onModelChanged,
@@ -116,6 +119,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
   List<AgentEntry> _agentEntries = [];
 
   bool _isLoading = true;
+  bool _switchingPersona = false;
 
   @override
   void initState() {
@@ -129,6 +133,23 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       text: widget.chatRoom.autoPinByMessageCount?.toString() ?? '',
     );
     _loadData();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatRoomDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatRoom.selectedChatPromptId != widget.chatRoom.selectedChatPromptId) {
+      _presets = [];
+      _conditions = [];
+      _loadPresetsAndConditions();
+    }
+    if (oldWidget.chatRoom.selectedChatPromptId != widget.chatRoom.selectedChatPromptId ||
+        oldWidget.chatRoom.selectedConditionPresetId != widget.chatRoom.selectedConditionPresetId) {
+      for (final controller in _customValueControllers.values) {
+        controller.dispose();
+      }
+      _customValueControllers.clear();
+    }
   }
 
   @override
@@ -167,13 +188,14 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
 
   Future<void> _loadData() async {
     final characterId = widget.character.id!;
+    final roomId = widget.chatRoom.id!;
 
-    if (widget.selectedPersonaId != null) {
-      final persona = await _db.readPersona(widget.selectedPersonaId!);
-      if (persona != null) {
-        _persona = persona;
-        _personaNameController.text = persona.name;
-        _personaContentController.text = persona.content ?? '';
+    final initialId = widget.selectedPersonaId;
+    if (initialId != null) {
+      final persona = await _db.readPersona(initialId);
+      if (!mounted) return;
+      if (!_switchingPersona && widget.selectedPersonaId == initialId && persona != null) {
+        setState(() => _showPersona(persona));
       }
     }
 
@@ -192,12 +214,13 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       await _loadDrawerBookImages(book);
     }
 
-    final summaries = await _db.getChatSummaries(widget.chatRoom.id!);
+    final summaries = await _db.getChatSummaries(roomId);
 
     // Load agent settings and entries
     final summarySettings = await _db.getAutoSummarySettings(0);
-    final agentEntries = await _db.getAgentEntries(widget.chatRoom.id!);
+    final agentEntries = await _db.getAgentEntries(roomId);
 
+    if (!mounted) return;
     setState(() {
       _folders = folders;
       _standaloneBooks = standaloneBooks;
@@ -239,8 +262,11 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       condition.options.addAll(options);
     }
 
-    _presets = presets;
-    _conditions = conditions;
+    if (!mounted || widget.chatRoom.selectedChatPromptId != promptId) return;
+    setState(() {
+      _presets = presets;
+      _conditions = conditions;
+    });
   }
 
   PromptConditionPreset? get _selectedPreset {
@@ -289,11 +315,15 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
 
   Future<void> _savePresetValues(PromptConditionPreset preset) async {
     if (preset.id == null) return;
-    await _db.deletePromptConditionPresetValuesByPreset(preset.id!);
-    for (final value in preset.values) {
-      await _db.createPromptConditionPresetValue(
-        value.copyWith(presetId: preset.id),
+    try {
+      await _db.replacePromptConditionPresetValues(preset.id!, preset.values);
+    } catch (_) {
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).customModelSaveFailed,
       );
+      await _loadPresetsAndConditions();
     }
   }
 
@@ -310,20 +340,42 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       memo: _memoController.text,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
+    final onSaved = widget.onMemoSaved;
+    await _db.updateChatRoom(updated, previous: widget.chatRoom);
+    onSaved(updated.memo);
   }
 
-  Future<void> _savePersona() async {
-    if (_persona == null) return;
+  void _showPersona(Persona? persona) {
+    _persona = persona;
+    _personaNameController.text = persona?.name ?? '';
+    _personaContentController.text = persona?.content ?? '';
+  }
+
+  Future<bool> _savePersona() async {
+    final current = _persona;
+    if (current == null) return true;
     final name = _personaNameController.text.trim();
     final content = _personaContentController.text;
-
-    final updated = _persona!.copyWith(
-      name: name.isEmpty ? _persona!.name : name,
-      content: content,
+    final updated = current.copyWith(
+      name: name.isEmpty ? current.name : name,
+      content: content == (current.content ?? '') ? current.content : content,
     );
-    await _db.updatePersona(updated);
-    _persona = updated;
+    if (updated.name == current.name && updated.content == current.content) {
+      return true;
+    }
+    try {
+      await _db.updatePersona(updated, previous: current);
+      if (_persona?.id == updated.id) _persona = updated;
+      return true;
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).customModelSaveFailed,
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> _createNewPersona() async {
@@ -337,13 +389,9 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       content: '',
     );
     final newId = await _db.createPersona(newPersona);
-    _persona = newPersona.copyWith(id: newId);
-
-    _personaNameController.text = _persona!.name;
-    _personaContentController.text = '';
-
+    if (!mounted) return;
+    _showPersona(newPersona.copyWith(id: newId));
     widget.onPersonaChanged(newId);
-    if (mounted) setState(() {});
   }
 
   Future<void> _saveDescription() async {
@@ -352,7 +400,9 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       description: _descriptionController.text,
       updatedAt: DateTime.now(),
     );
-    await _db.updateCharacter(updated);
+    final onSaved = widget.onDescriptionSaved;
+    await _db.updateCharacter(updated, previous: widget.character);
+    onSaved(updated.description ?? '');
   }
 
   @override
@@ -508,24 +558,6 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     final l10n = AppLocalizations.of(context);
     final modelProvider = context.watch<ChatModelSettingsProvider>();
     final currentPreset = ModelPreset.fromString(widget.chatRoom.modelPreset);
-    final providerOptions = ProviderOption.buildOptions(modelProvider.customProviders);
-
-    // Determine current provider option for custom mode
-    ProviderOption? currentProviderOption;
-    if (currentPreset == ModelPreset.custom) {
-      if (modelProvider.selectedProvider == ChatModelProvider.custom &&
-          modelProvider.selectedCustomProviderId != null) {
-        currentProviderOption = providerOptions.where(
-          (o) => o.customProviderId == modelProvider.selectedCustomProviderId,
-        ).firstOrNull;
-      } else {
-        currentProviderOption = providerOptions.where(
-          (o) => o.builtInProvider == modelProvider.selectedProvider,
-        ).firstOrNull;
-      }
-      currentProviderOption ??= providerOptions.firstOrNull;
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -565,38 +597,11 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
         ],
         if (currentPreset == ModelPreset.custom) ...[
           const SizedBox(height: 8),
-          _buildVerticalSettingRow(
-            label: l10n.drawerProvider,
-            child: CommonDropdownButton<ProviderOption>(
-              value: currentProviderOption,
-              items: providerOptions,
-              onChanged: (option) async {
-                if (option == null) return;
-                final settingsProvider = context.read<ChatModelSettingsProvider>();
-                if (option.isCustom) {
-                  await settingsProvider.setCustomProviderSelection(option.customProviderId!);
-                } else {
-                  await settingsProvider.setProvider(option.builtInProvider!);
-                }
-                if (!mounted) return;
-                widget.onModelChanged(settingsProvider.selectedModel);
-              },
-              labelBuilder: (option) => option.displayName,
-              size: CommonDropdownButtonSize.xsmall,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildVerticalSettingRow(
-            label: l10n.drawerChatModel,
-            child: CommonDropdownButton<UnifiedModel>(
-              value: modelProvider.selectedModel,
-              items: modelProvider.availableModels,
-              onChanged: (model) {
-                if (model != null) widget.onModelChanged(model);
-              },
-              labelBuilder: (model) => model.displayName,
-              size: CommonDropdownButtonSize.xsmall,
-            ),
+          FeatureModelSelector(
+            modelId: widget.chatRoom.selectedModelId,
+            providerLabel: l10n.drawerProvider,
+            modelLabel: l10n.drawerChatModel,
+            onChanged: widget.onModelChanged,
           ),
         ],
         const SizedBox(height: 8),
@@ -604,6 +609,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
           label: l10n.drawerChatPrompt,
           child: CommonDropdownButton<int?>(
             value: widget.chatRoom.selectedChatPromptId,
+            hintText: l10n.drawerNone,
             items: [...widget.chatPrompts.map((p) => p.id), null],
             onChanged: (id) => widget.onPromptChanged(id),
             labelBuilder: (id) {
@@ -633,15 +639,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
         CommonDropdownButton<int?>(
           value: selectedPreset?.id,
           items: _presets.map((p) => p.id).toList(),
-          onChanged: (id) {
-            widget.onPresetChanged(id);
-            // Reset custom value controllers when preset changes
-            for (final c in _customValueControllers.values) {
-              c.dispose();
-            }
-            _customValueControllers.clear();
-            setState(() {});
-          },
+          onChanged: widget.onPresetChanged,
           labelBuilder: (id) {
             if (id == null) return l10n.drawerNone;
             try {
@@ -895,27 +893,28 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
   static const int _createNewPersonaId = -1;
 
   Future<void> _onPersonaDropdownChanged(int? id) async {
-    if (id == _createNewPersonaId) {
-      await _createNewPersona();
-      return;
-    }
-
-    await _savePersona();
-    widget.onPersonaChanged(id);
-
-    if (id == null) {
-      _persona = null;
-      _personaNameController.text = '';
-      _personaContentController.text = '';
-    } else {
-      final persona = await _db.readPersona(id);
-      if (persona != null) {
-        _persona = persona;
-        _personaNameController.text = persona.name;
-        _personaContentController.text = persona.content ?? '';
+    if (_switchingPersona || id == widget.selectedPersonaId) return;
+    setState(() => _switchingPersona = true);
+    try {
+      if (!await _savePersona() || !mounted) return;
+      if (id == _createNewPersonaId) {
+        await _createNewPersona();
+        return;
       }
+      final persona = id == null ? null : await _db.readPersona(id);
+      if (!mounted) return;
+      _showPersona(persona);
+      widget.onPersonaChanged(persona?.id);
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).customModelSaveFailed,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _switchingPersona = false);
     }
-    if (mounted) setState(() {});
   }
 
   // ==================== 페르소나 탭 ====================
@@ -935,8 +934,9 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                 labelSpacing: 8,
                 child: CommonDropdownButton<int?>(
                   value: widget.chatRoom.selectedPersonaId,
+                  hintText: l10n.drawerNone,
                   items: [null, ...widget.personas.map((p) => p.id), _createNewPersonaId],
-                  onChanged: _onPersonaDropdownChanged,
+                  onChanged: _switchingPersona ? null : _onPersonaDropdownChanged,
                   labelBuilder: (id) {
                     if (id == null) return l10n.drawerNone;
                     if (id == _createNewPersonaId) return l10n.drawerCreateNewPersona;
@@ -952,6 +952,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                   labelSpacing: 8,
                   child: CommonEditText(
                     controller: _personaNameController,
+                    enabled: !_switchingPersona,
                     hintText: l10n.drawerPersonaName,
                     size: CommonEditTextSize.small,
                   ),
@@ -963,6 +964,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                   bottomSpacing: 0,
                   child: CommonEditText(
                     controller: _personaContentController,
+                    enabled: !_switchingPersona,
                     hintText: l10n.drawerPersonaDescriptionHint,
                     maxLines: null,
                     minLines: 10,

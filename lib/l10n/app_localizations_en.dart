@@ -9,6 +9,10 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get startupStorageError =>
+      'Could not open saved data. Check available storage and app permissions, then try again.';
+
+  @override
   String get navCharacter => 'Characters';
 
   @override
@@ -178,7 +182,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAuxiliaryPromptsSubtitle =>
-      'Edit per-feature system prompts (agent, summary, SNS, etc.)';
+      'Edit message roles and text for agents, summaries, SNS and more';
 
   @override
   String get settingsAutoSummary => 'Auto Summary';
@@ -203,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get auxPromptFlanAgentSubtitle =>
-      'System prompt for character generation in the Character tab';
+      'Prompt for character generation in the Character tab';
 
   @override
   String get auxPromptChatTranslationTitle => 'Chat Prompt Translation';
@@ -258,6 +262,233 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get auxTabNewsEventGenerate => 'Event';
+
+  @override
+  String get auxAddMessage => 'Add message';
+
+  @override
+  String get auxMessageHelp =>
+      'System messages are combined into one instruction. User and Assistant messages appear in order before the actual input.';
+
+  @override
+  String get auxMoveUp => 'Move up';
+
+  @override
+  String get auxMoveDown => 'Move down';
+
+  @override
+  String get auxDeleteMessageConfirm =>
+      'Delete this message in both languages?';
+
+  @override
+  String get auxPromptLoadError => 'Could not load this prompt.';
+
+  @override
+  String get nextInvalidGeneration => 'No usable content was returned.';
+
+  @override
+  String get snsDraftFailed => 'Draft could not be saved.';
+
+  @override
+  String get newsPending => 'Articles are pending. Retry from the failed step.';
+
+  @override
+  String get auxPreview => 'Preview request';
+
+  @override
+  String get auxPreviewHelp =>
+      'Combines this draft with the sample input below. Running the test sends a request to the selected model and may incur charges. It does not publish content or change chats.';
+
+  @override
+  String get auxPreviewInput => 'Sample input';
+
+  @override
+  String get auxPreviewRun => 'Run test';
+
+  @override
+  String get auxPreviewResult => 'Test response';
+
+  @override
+  String get auxPreviewTokens => 'Estimated tokens';
+
+  @override
+  String get auxPreviewBlank => 'Empty message skipped';
+
+  @override
+  String get auxPreviewUnknown => 'Missing or unsupported variable';
+
+  @override
+  String get auxPreviewMissing => 'Check the selected model.';
+
+  @override
+  String get auxPreviewFailed =>
+      'Request failed. Check the model and API settings.';
+
+  @override
+  String get auxPreviewNative => 'Using native text for missing English';
+
+  @override
+  String get auxPreviewMood => 'Community mood';
+
+  @override
+  String get auxPreset => 'Preset';
+
+  @override
+  String get auxBase => 'Base prompt';
+
+  @override
+  String get auxPresetSaveAs => 'Save draft as new preset';
+
+  @override
+  String get auxPresetSelect => 'Use as global default';
+
+  @override
+  String get auxPresetCharacters => 'Assign to characters';
+
+  @override
+  String get auxPresetInherit => 'Follow global setting';
+
+  @override
+  String get auxPresetRename => 'Rename';
+
+  @override
+  String get auxPresetNameError => 'Enter a unique, non-empty name.';
+
+  @override
+  String get auxPresetNoCharacter => 'No characters yet.';
+
+  @override
+  String get auxPresetGeneration => 'Generation settings';
+
+  @override
+  String get auxPresetTemperature => 'Temperature (0–2)';
+
+  @override
+  String get auxPresetLimit => 'Maximum output tokens';
+
+  @override
+  String get auxPresetModel => 'Model';
+
+  @override
+  String get auxPresetInvalid =>
+      'Enter a temperature from 0 to 2 and a positive integer token limit.';
+
+  @override
+  String get auxPresetImport => 'Import new preset from JSON';
+
+  @override
+  String get auxPresetExport => 'Export draft to JSON';
+
+  @override
+  String get auxPresetBadFile =>
+      'Check that the file is a valid preset for this feature.';
+
+  @override
+  String get auxPresetInherited => 'Use feature settings';
+
+  @override
+  String get auxPresetAssignmentHelp =>
+      'Unassigned characters use the global default.';
+
+  @override
+  String get auxHistory => 'Version history and comparison';
+
+  @override
+  String get auxBuiltin => 'Built-in default';
+
+  @override
+  String get auxRevision => 'Compare with';
+
+  @override
+  String get auxCurrent => 'Current draft';
+
+  @override
+  String get auxRestore => 'Restore this version';
+
+  @override
+  String get auxRestoreConfirm =>
+      'Replace and save this draft. The last saved version stays in history. Unsaved changes will be discarded.';
+
+  @override
+  String get auxNoDifference => 'No differences.';
+
+  @override
+  String get auxHistoryHint =>
+      'Each preset keeps its last 30 changed versions.';
+
+  @override
+  String get auxVersionRemoved => 'Message absent';
+
+  @override
+  String get aiRequests => 'AI requests';
+
+  @override
+  String get aiRequestsHelp => 'Stop active requests and view usage by feature';
+
+  @override
+  String get aiRequestStop => 'Stop generation';
+
+  @override
+  String get aiRequestStopped => 'Generation stopped.';
+
+  @override
+  String get aiRequestsRunning => 'In progress';
+
+  @override
+  String get aiRequestsEmpty => 'No active requests.';
+
+  @override
+  String get aiRequestsUsage => 'Usage by feature';
+
+  @override
+  String get aiRequestsCount => 'Requests';
+
+  @override
+  String get aiRequestsMean => 'Average response time';
+
+  @override
+  String get aiRequestsNote =>
+      'Based on retained request logs. Output includes reasoning tokens. Cost uses configured model prices. Missing values are excluded.';
+
+  @override
+  String get aiRequestFailures => 'Failed';
+
+  @override
+  String get aiRequestsPartial => 'Partial data';
+
+  @override
+  String get aiRequestStopNote =>
+      'A provider may still charge for a stopped request.';
+
+  @override
+  String get branchTree => 'Chat branches';
+
+  @override
+  String get branchRoot => 'Root chat';
+
+  @override
+  String get branchCurrent => 'Current chat';
+
+  @override
+  String get branchFrom => 'Branched at';
+
+  @override
+  String get branchSourceGone => 'Source message removed';
+
+  @override
+  String get branchDetached => 'Source chat unavailable';
+
+  @override
+  String get branchLeave => 'Discard this unsent message and switch chats?';
+
+  @override
+  String get branchExpand => 'Expand branches';
+
+  @override
+  String get branchCollapse => 'Collapse branches';
+
+  @override
+  String get branchDepth => 'Depth';
 
   @override
   String get auxLanguageNative => 'Native';
@@ -558,6 +789,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatDateYearsAgo(int years) {
     return '${years}y ago';
   }
+
+  @override
+  String get tutorialSaveAndNext => 'Save and continue';
+
+  @override
+  String get tutorialSetupFailed =>
+      'Could not save settings. Please try again.';
 
   @override
   String get tutorialPrevious => 'Back';
@@ -1172,6 +1410,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get characterEditDraftConflictHint =>
+      'Saving the restored draft may overwrite newer changes to the same fields.';
+
+  @override
+  String get characterEditDiscardDraft => 'Discard draft';
+
+  @override
   String get characterEditDraftLoad => 'Restore';
 
   @override
@@ -1589,6 +1834,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customModelDeleteModelTitle => 'Delete Model';
 
   @override
+  String get customModelKeysExcluded => 'API keys are excluded from the file.';
+
+  @override
   String get customModelNoExportable => 'No custom models to export';
 
   @override
@@ -1632,6 +1880,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customModelEndpointHint => 'e.g. https://openrouter.ai/api';
+
+  @override
+  String get customModelInvalidEndpoint =>
+      'Enter a server URL starting with http:// or https://.';
 
   @override
   String get customModelRetrySection => 'Retry on Failure';
@@ -1736,6 +1988,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promptEditTabOther => 'Other';
+
+  @override
+  String get promptTemplateSystem => 'System';
+
+  @override
+  String get promptTemplateCharacter => 'System prompt';
+
+  @override
+  String get promptTemplateUser => 'User information';
+
+  @override
+  String get promptTemplateSummary => 'Summaries';
+
+  @override
+  String get promptTemplateHistory => 'Chat history';
+
+  @override
+  String get promptTemplateInstruction => 'System instruction';
 
   @override
   String get promptEditNameLabel => 'Prompt Name';
@@ -1855,6 +2125,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatModelNoApiKey => 'No API keys registered';
+
+  @override
+  String get apiKeyDeleted => 'API key deleted.';
+
+  @override
+  String apiKeyDeleteFailed(String error) {
+    return 'Could not delete the API key. $error';
+  }
+
+  @override
+  String apiKeyActivated(int number) {
+    return 'API key $number is now active.';
+  }
+
+  @override
+  String apiKeyNumber(int number) {
+    return 'Key $number';
+  }
 
   @override
   String get apiKeyMultiInfo =>
@@ -2116,6 +2404,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get diaryIncompleteResponse =>
+      'The response contained no diary text. Please try again.';
+
+  @override
+  String get diaryChangedWhileGenerating =>
+      'The diary changed during generation. Your edits have been kept.';
+
+  @override
   String get diaryGenerateTitle => 'Generate Diary';
 
   @override
@@ -2134,7 +2430,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String diaryRegenerateContent(String date) {
-    return 'Delete and regenerate the diary for $date?';
+    return 'Regenerate the diary for $date? The new entries will replace the existing ones when ready.';
   }
 
   @override
@@ -2582,8 +2878,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupSectionTitle => 'Create Backup';
 
   @override
+  String get backupWebSectionDesc =>
+      'Save characters, images, chats, prompts, custom models and settings to a JSON file. Web backups exclude API keys.';
+
+  @override
+  String get backupWebRestoreDesc =>
+      'Choose a .json file created by Flan on the web. Re-enter any missing API keys after restoring.';
+
+  @override
+  String get backupWebInvalidFile =>
+      'Choose a Flan web backup with the .json extension.';
+
+  @override
   String get backupSectionDesc =>
-      'Export all data — characters (with images), chat history, prompts, custom models, and settings — into a single backup file.';
+      'Save characters, images, chats, prompts, custom models and settings to a ZIP file. Keep it private because it may contain saved API keys.';
 
   @override
   String get backupCreateButton => 'Create Backup File';
@@ -2597,7 +2905,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupRestoreWarning =>
-      'Warning: All existing data will be erased. The app must be restarted after restore.';
+      'Warning: The backup will replace your current data.';
 
   @override
   String get backupRestoreButton => 'Select Backup File';
@@ -2667,7 +2975,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupRestoreSuccessContent =>
-      'Backup data restored.\nPlease restart the app to apply changes.';
+      'Backup restored. Select OK to return to the home screen with your restored data.';
 
   @override
   String backupRestoreFailed(String error) {

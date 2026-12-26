@@ -6,7 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/database_helper.dart';
-import '../models/prompt/chat_prompt.dart';
+import '../database/prompt_persistence.dart';
 import '../models/character/character.dart';
 import '../models/character/persona.dart';
 import '../models/character/start_scenario.dart';
@@ -39,29 +39,24 @@ class DefaultSeederService {
     }
   }
 
-  Future<void> seedDefaultChatPrompts() async {
-    // Check if user already has a non-default prompt selected
-    final selectedPrompt = await _db.readSelectedChatPrompt();
-    final hasUserSelection = selectedPrompt != null && !selectedPrompt.isDefault;
-
-    // Delete and re-seed defaults
-    if (await _db.hasDefaultChatPrompts()) {
-      await _db.deleteDefaultChatPrompts();
+  Future<void> seedDefaultChatPrompts({bool resetEdits = false}) async {
+    final assets = await _resolveLocalizedChatPromptAssets();
+    final defaults = <Map<String, dynamic>>[];
+    for (final path in assets) {
+      final jsonData = jsonDecode(await rootBundle.loadString(path)) as Map<String, dynamic>;
+      await _mergeEnglishContent(jsonData, path);
+      if (path.contains('gemini_flan')) {
+        defaults.insert(0, jsonData);
+      } else {
+        defaults.add(jsonData);
+      }
     }
-
-    // Seed only the locale-matched default prompt (one preset, not four).
-    final assetPaths = await _resolveLocalizedChatPromptAssets();
-
-    for (final assetPath in assetPaths) {
-      final jsonString = await rootBundle.loadString(assetPath);
-      final jsonData = jsonDecode(jsonString) as Map<String, dynamic>;
-      // Merge English content so the use_english_prompt toggle actually
-      // swaps to English text instead of falling back to the native body.
-      await _mergeEnglishContent(jsonData, assetPath);
-      final isDefaultSelected =
-          !hasUserSelection && assetPath.contains('gemini_flan');
-      await _seedSingleChatPrompt(jsonData, isDefaultSelected);
-    }
+    // Read every asset before replacing any data. A failed load must leave
+    // the user's existing prompt selection and room presets untouched.
+    await PromptPersistence(await _db.database).refreshDefaults(
+      defaults,
+      resetEdits: resetEdits,
+    );
   }
 
   /// Injects each item's English-variant `content` (looked up by id in the
@@ -163,17 +158,6 @@ class DefaultSeederService {
       resolved.add(pick);
     }
     return resolved;
-  }
-
-  Future<void> _seedSingleChatPrompt(
-    Map<String, dynamic> jsonData,
-    bool autoSelect,
-  ) async {
-    final prompt = ChatPrompt.fromJson(jsonData).copyWith(
-      isDefault: true,
-      isSelected: autoSelect,
-    );
-    await _db.insertChatPromptFromJson(prompt, jsonData);
   }
 
   Future<void> seedDefaultCharacters() async {

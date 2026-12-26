@@ -1,3 +1,5 @@
+import '../../utils/log_redaction.dart';
+
 class ChatLog {
   final int? id;
   final DateTime timestamp;
@@ -24,8 +26,8 @@ class ChatLog {
       'id': id,
       'timestamp': timestamp.toIso8601String(),
       'type': type,
-      'request': request,
-      'response': response,
+      'request': LogRedaction.clean(request),
+      'response': LogRedaction.clean(response),
       'chat_room_id': chatRoomId,
       'character_id': characterId,
       'model_name': modelName,
@@ -37,8 +39,8 @@ class ChatLog {
       id: map['id'] as int?,
       timestamp: DateTime.parse(map['timestamp'] as String),
       type: map['type'] as String,
-      request: (map['request'] as String?) ?? '',
-      response: (map['response'] as String?) ?? '',
+      request: LogRedaction.clean((map['request'] as String?) ?? ''),
+      response: LogRedaction.clean((map['response'] as String?) ?? ''),
       chatRoomId: map['chat_room_id'] as int?,
       characterId: map['character_id'] as int?,
       modelName: map['model_name'] as String?,

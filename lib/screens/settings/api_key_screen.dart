@@ -12,6 +12,7 @@ import '../../widgets/common/common_settings.dart';
 import '../../widgets/common/common_title_medium.dart';
 import '../../services/ai_service.dart';
 import '../../services/provider_retry_settings.dart';
+import '../../widgets/settings/provider_retry_setting.dart';
 import '../../services/vertex_auth_service.dart';
 
 enum ApiKeyType {
@@ -19,7 +20,6 @@ enum ApiKeyType {
   vertexAi('Gemini Enterprise', 'vertex_ai'),
   openai('OpenAI', 'openai'),
   anthropic('Anthropic', 'anthropic');
-  // openRouter('OpenRouter', 'openrouter');
 
   final String displayName;
   final String prefsKey;
@@ -38,10 +38,72 @@ class ApiKeyScreen extends StatefulWidget {
 }
 
 class _ApiKeyScreenState extends State<ApiKeyScreen> {
+  ApiKeyType _selectedApiKeyType = ApiKeyType.googleAiStudio;
+
+  Widget _buildApiKeyTypeSelector(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children:
+            ApiKeyType.values.map((type) {
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: CommonFilterChip(
+                  label: type.displayName,
+                  selected: _selectedApiKeyType == type,
+                  onSelected: (selected) {
+                    if (selected) setState(() => _selectedApiKeyType = type);
+                  },
+                ),
+              );
+            }).toList(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: CommonAppBar(title: l10n.settingsApiKey),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CommonSettingsInfoCard(
+              title: l10n.settingsApiKey,
+              description: l10n.apiKeyMultiInfo,
+            ),
+            const SizedBox(height: 24),
+            _buildApiKeyTypeSelector(context),
+            const SizedBox(height: 16),
+            ApiKeySection(type: _selectedApiKeyType, showRetry: true),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A separate state per provider keeps pending validations and edits scoped
+/// to the provider that started them, including when switching model tabs.
+class ApiKeySection extends StatefulWidget {
+  final ApiKeyType type;
+  final bool showRetry;
+
+  ApiKeySection({required this.type, this.showRetry = false})
+    : super(key: ValueKey(type));
+
+  @override
+  State<ApiKeySection> createState() => _ApiKeySectionState();
+}
+
+class _ApiKeySectionState extends State<ApiKeySection> {
   final _formKey = GlobalKey<FormState>();
   final _apiKeyController = TextEditingController();
   bool _isLoading = false;
-  ApiKeyType _selectedApiKeyType = ApiKeyType.googleAiStudio;
+  ApiKeyType get _selectedApiKeyType => widget.type;
   List<String> _keys = [];
   int _activeIndex = 0;
   int? _editingIndex;
@@ -81,13 +143,16 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
           final singleKey = prefs.getString(type.storageKey);
           if (singleKey != null && singleKey.isNotEmpty) {
             await prefs.setString(
-                type.multiStorageKey, jsonEncode([singleKey]));
+              type.multiStorageKey,
+              jsonEncode([singleKey]),
+            );
             await prefs.setInt(type.activeIndexKey, 0);
           }
         }
       }
 
-      _loadKeysForType(_selectedApiKeyType);
+      if (!mounted) return;
+      await _loadKeysForType(_selectedApiKeyType);
     } catch (e) {
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -104,6 +169,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
 
   Future<void> _loadKeysForType(ApiKeyType type) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final multiKeys = prefs.getString(type.multiStorageKey);
     final activeIdx = prefs.getInt(type.activeIndexKey) ?? 0;
 
@@ -117,39 +183,31 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
     _activeIndex = _keys.isEmpty ? 0 : activeIdx.clamp(0, _keys.length - 1);
     _editingIndex = null;
     _apiKeyController.clear();
-    _retryCount = await ProviderRetrySettings.read(type.prefsKey);
+    if (widget.showRetry) {
+      _retryCount = await ProviderRetrySettings.read(type.prefsKey);
+    }
 
     if (mounted) setState(() {});
   }
 
-  Future<void> _syncActiveKey() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (_keys.isNotEmpty) {
-      final activeKey = _keys[_activeIndex];
-      await prefs.setString(_selectedApiKeyType.storageKey, activeKey);
-
-      if (_selectedApiKeyType == ApiKeyType.googleAiStudio) {
-        await prefs.setString('api_key', activeKey);
-      }
-    } else {
-      await prefs.remove(_selectedApiKeyType.storageKey);
-      if (_selectedApiKeyType == ApiKeyType.googleAiStudio) {
-        await prefs.remove('api_key');
-      }
-    }
-  }
-
   Future<void> _saveKeys() async {
+    final type = _selectedApiKeyType;
+    final keys = List<String>.of(_keys);
+    final active = _activeIndex;
     final prefs = await SharedPreferences.getInstance();
-    if (_keys.isEmpty) {
-      await prefs.remove(_selectedApiKeyType.multiStorageKey);
-      await prefs.remove(_selectedApiKeyType.activeIndexKey);
+    if (keys.isEmpty) {
+      await prefs.remove(type.multiStorageKey);
+      await prefs.remove(type.activeIndexKey);
+      await prefs.remove(type.storageKey);
+      if (type == ApiKeyType.googleAiStudio) await prefs.remove('api_key');
     } else {
-      await prefs.setString(
-          _selectedApiKeyType.multiStorageKey, jsonEncode(_keys));
-      await prefs.setInt(_selectedApiKeyType.activeIndexKey, _activeIndex);
+      await prefs.setString(type.multiStorageKey, jsonEncode(keys));
+      await prefs.setInt(type.activeIndexKey, active);
+      await prefs.setString(type.storageKey, keys[active]);
+      if (type == ApiKeyType.googleAiStudio) {
+        await prefs.setString('api_key', keys[active]);
+      }
     }
-    await _syncActiveKey();
   }
 
   Future<void> _saveOrUpdateKey() async {
@@ -170,7 +228,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
           if (mounted) {
             await CommonDialog.showInfo(
               context: context,
-              title: 'API key validation failed',
+              title: AppLocalizations.of(context).apiKeyValidationFailed,
               content: validationError,
             );
           }
@@ -178,6 +236,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
         }
       }
 
+      if (!mounted) return;
       if (_editingIndex != null) {
         _keys[_editingIndex!] = key;
         if (_keys.length == 1) _activeIndex = 0;
@@ -187,6 +246,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       }
 
       await _saveKeys();
+      if (!mounted) return;
 
       _editingIndex = null;
       _apiKeyController.clear();
@@ -194,7 +254,9 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       if (mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: AppLocalizations.of(context).tutorialApiKeySaved(_selectedApiKeyType.displayName),
+          message: AppLocalizations.of(
+            context,
+          ).tutorialApiKeySaved(_selectedApiKeyType.displayName),
         );
         setState(() {});
       }
@@ -202,7 +264,9 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       if (mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: AppLocalizations.of(context).tutorialApiKeySaveFailed(e.toString()),
+          message: AppLocalizations.of(
+            context,
+          ).tutorialApiKeySaveFailed(e.toString()),
         );
       }
     } finally {
@@ -216,24 +280,22 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
     final l10n = AppLocalizations.of(context);
     final confirmed = await CommonDialog.showConfirmation(
       context: context,
-      title: 'API key',
+      title: l10n.commonDeleteConfirmTitle,
       content: l10n.chatModelApiKeyDeleteContent,
       confirmText: l10n.commonDelete,
       isDestructive: true,
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     setState(() => _isLoading = true);
     try {
       _keys.removeAt(index);
 
-      if (_keys.isEmpty) {
-        _activeIndex = 0;
-      } else {
-        if (_activeIndex >= _keys.length) {
-          _activeIndex = _keys.length - 1;
-        }
+      if (index < _activeIndex) {
+        _activeIndex--;
+      } else if (index == _activeIndex && _activeIndex >= _keys.length) {
+        _activeIndex = _keys.isEmpty ? 0 : _keys.length - 1;
       }
 
       if (_editingIndex == index) {
@@ -248,7 +310,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       if (mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: 'API key deleted',
+          message: l10n.apiKeyDeleted,
         );
         setState(() {});
       }
@@ -256,7 +318,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       if (mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: 'API key delete failed: $e',
+          message: l10n.apiKeyDeleteFailed(e.toString()),
         );
       }
     } finally {
@@ -267,18 +329,22 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
   }
 
   Future<void> _setActiveKey(int index) async {
-    if (_keys.length <= 1) return;
+    if (_keys.length <= 1 || _isLoading || index == _activeIndex) return;
 
     setState(() {
       _activeIndex = index;
+      _isLoading = true;
     });
-
-    await _saveKeys();
+    try {
+      await _saveKeys();
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
 
     if (mounted) {
       CommonDialog.showSnackBar(
         context: context,
-        message: 'API key ${index + 1} activated',
+        message: AppLocalizations.of(context).apiKeyActivated(index + 1),
       );
     }
   }
@@ -302,7 +368,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       type: FileType.any,
       withData: true,
     );
-    if (result == null || result.files.single.bytes == null) return;
+    if (!mounted || result == null || result.files.single.bytes == null) return;
 
     setState(() => _isLoading = true);
     try {
@@ -322,6 +388,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
         return;
       }
 
+      if (!mounted) return;
       if (_editingIndex != null) {
         _keys[_editingIndex!] = jsonString;
         if (_keys.length == 1) _activeIndex = 0;
@@ -331,6 +398,7 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       }
 
       await _saveKeys();
+      if (!mounted) return;
 
       _editingIndex = null;
       _apiKeyController.clear();
@@ -339,7 +407,8 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
         final email = VertexAuthService.extractClientEmail(jsonString) ?? '';
         CommonDialog.showSnackBar(
           context: context,
-          message: '${AppLocalizations.of(context).tutorialVertexSaved} ($email)',
+          message:
+              '${AppLocalizations.of(context).tutorialVertexSaved} ($email)',
         );
         setState(() {});
       }
@@ -347,7 +416,9 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
       if (mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: AppLocalizations.of(context).tutorialJsonReadFailed(e.toString()),
+          message: AppLocalizations.of(
+            context,
+          ).tutorialJsonReadFailed(e.toString()),
         );
       }
     } finally {
@@ -369,86 +440,10 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
     return '${key.substring(0, 4)}${'•' * (key.length - 8)}${key.substring(key.length - 4)}';
   }
 
-  Widget _buildApiKeyTypeSelector(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: ApiKeyType.values.map((type) {
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: CommonFilterChip(
-              label: type.displayName,
-              selected: _selectedApiKeyType == type,
-              onSelected: (selected) {
-                if (selected) {
-                  setState(() {
-                    _selectedApiKeyType = type;
-                    _editingIndex = null;
-                    _apiKeyController.clear();
-                  });
-                  _loadKeysForType(type);
-                }
-              },
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Future<void> _setRetryCount(int count) async {
+  Future<void> _adjustRetryCount(int step) async {
+    final count = (_retryCount + step).clamp(0, ProviderRetrySettings.maxRetries);
     setState(() => _retryCount = count);
     await ProviderRetrySettings.write(_selectedApiKeyType.prefsKey, count);
-  }
-
-  Widget _buildRetrySetting() {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CommonTitleMedium(text: l10n.customModelRetrySection),
-        const SizedBox(height: 4),
-        Text(
-          l10n.apiKeyRetryDescription,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(l10n.customModelRetryCount,
-                  style: theme.textTheme.bodyMedium),
-            ),
-            IconButton(
-              key: const ValueKey('retryCountDecrease'),
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: _retryCount > 0
-                  ? () => _setRetryCount(_retryCount - 1)
-                  : null,
-            ),
-            SizedBox(
-              width: 32,
-              child: Text(
-                '$_retryCount',
-                key: const ValueKey('retryCountValue'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('retryCountIncrease'),
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: _retryCount < ProviderRetrySettings.maxRetries
-                  ? () => _setRetryCount(_retryCount + 1)
-                  : null,
-            ),
-          ],
-        ),
-      ],
-    );
   }
 
   Widget _buildKeyList() {
@@ -458,8 +453,8 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
         child: Text(
           AppLocalizations.of(context).chatModelNoApiKey,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -470,9 +465,12 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
         final isEditing = _editingIndex == index;
 
         return Card(
-          color: isEditing
-              ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
-              : null,
+          color:
+              isEditing
+                  ? Theme.of(
+                    context,
+                  ).colorScheme.primaryContainer.withValues(alpha: 0.3)
+                  : null,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => _setActiveKey(index),
@@ -480,41 +478,50 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 children: [
-                  Radio<int>(
-                    value: index,
-                    groupValue: _activeIndex,
-                    onChanged: _keys.length <= 1
-                        ? null
-                        : (value) {
-                            if (value != null) _setActiveKey(value);
-                          },
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Semantics(
+                      checked: isActive,
+                      inMutuallyExclusiveGroup: true,
+                      child: Icon(
+                        isActive
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color:
+                            isActive
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Key ${index + 1}',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: isActive
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                  ),
+                          AppLocalizations.of(context).apiKeyNumber(index + 1),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.labelSmall?.copyWith(
+                            color:
+                                isActive
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         Text(
                           _isVertexAi
                               ? _vertexAiKeyLabel(_keys[index])
                               : _obscureKey(_keys[index]),
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontFamily: 'monospace',
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(
+                            fontFamily: 'monospace',
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                           overflow: TextOverflow.ellipsis,
                           maxLines: _isVertexAi ? 2 : 1,
                         ),
@@ -545,99 +552,84 @@ class _ApiKeyScreenState extends State<ApiKeyScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: CommonAppBar(
-        title: l10n.settingsApiKey,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CommonSettingsInfoCard(
-                      title: l10n.settingsApiKey,
-                      description: l10n.apiKeyMultiInfo,
-                    ),
-                    const SizedBox(height: 24),
-                    _buildApiKeyTypeSelector(context),
-                    const SizedBox(height: 16),
-                    _buildKeyList(),
-                    const SizedBox(height: 16),
-                    if (_isVertexAi) ...[
-                                      CommonButton.filled(
-                        onPressed:
-                            _isLoading ? null : _pickVertexAiJsonFile,
-                        icon: _editingIndex != null
-                            ? Icons.refresh
-                            : Icons.upload_file,
-                        label: _editingIndex != null
-                            ? l10n.tutorialReRegister
-                            : l10n.tutorialVertexImport,
-                      ),
-                      if (_editingIndex != null) ...[
-                        const SizedBox(height: 8),
-                        CommonButton.outlined(
-                          onPressed: _cancelEditing,
-                          icon: Icons.close,
-                          label: l10n.commonCancel,
-                        ),
-                      ],
-                    ] else ...[
-                      CommonCustomTextField(
-                        controller: _apiKeyController,
-                        label: _editingIndex != null
-                            ? 'Key ${_editingIndex! + 1}'
-                            : l10n.chatModelNewApiKey,
-                        hintText: l10n.tutorialApiKeyHint,
-                        maxLines: 1,
-                        obscureText: true,
-                        enableObscureToggle: true,
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return l10n.tutorialApiKeyEmpty;
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          if (_editingIndex != null) ...[
-                            Expanded(
-                              child: CommonButton.outlined(
-                                onPressed: _cancelEditing,
-                                icon: Icons.close,
-                                label: l10n.commonCancel,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                          ],
-                          Expanded(
-                            child: CommonButton.filled(
-                              onPressed:
-                                  _isLoading ? null : _saveOrUpdateKey,
-                              icon: _editingIndex != null
-                                  ? Icons.save
-                                  : Icons.add,
-                              label:
-                                  _editingIndex != null ? l10n.commonSave : l10n.chatModelKeyAdd,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    const Divider(),
-                    const SizedBox(height: 16),
-                    _buildRetrySetting(),
-                  ],
-                ),
-              ),
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!widget.showRetry) CommonTitleMedium(text: l10n.settingsApiKey),
+          _buildKeyList(),
+          const SizedBox(height: 16),
+          if (_isVertexAi) ...[
+            CommonButton.filled(
+              onPressed: _isLoading ? null : _pickVertexAiJsonFile,
+              icon: _editingIndex != null ? Icons.refresh : Icons.upload_file,
+              label:
+                  _editingIndex != null
+                      ? l10n.tutorialReRegister
+                      : l10n.tutorialVertexImport,
             ),
+            if (_editingIndex != null) ...[
+              const SizedBox(height: 8),
+              CommonButton.outlined(
+                onPressed: _cancelEditing,
+                icon: Icons.close,
+                label: l10n.commonCancel,
+              ),
+            ],
+          ] else ...[
+            CommonCustomTextField(
+              controller: _apiKeyController,
+              label:
+                  _editingIndex != null
+                      ? l10n.apiKeyNumber(_editingIndex! + 1)
+                      : l10n.chatModelNewApiKey,
+              hintText: l10n.tutorialApiKeyHint,
+              maxLines: 1,
+              obscureText: true,
+              enableObscureToggle: true,
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return l10n.tutorialApiKeyEmpty;
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                if (_editingIndex != null) ...[
+                  Expanded(
+                    child: CommonButton.outlined(
+                      onPressed: _cancelEditing,
+                      icon: Icons.close,
+                      label: l10n.commonCancel,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: CommonButton.filled(
+                    onPressed: _isLoading ? null : _saveOrUpdateKey,
+                    icon: _editingIndex != null ? Icons.save : Icons.add,
+                    label:
+                        _editingIndex != null
+                            ? l10n.commonSave
+                            : l10n.chatModelKeyAdd,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (widget.showRetry) ...[
+            const SizedBox(height: 24),
+            const Divider(),
+            const SizedBox(height: 16),
+            ProviderRetrySetting(count: _retryCount, onStep: _adjustRetryCount),
+          ],
+        ],
+      ),
     );
   }
 }

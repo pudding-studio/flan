@@ -475,9 +475,7 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
   }
 
   void _reassignMixedOrder({CharacterBook? movedItem, CharacterBookFolder? movedFolder, required int targetMixedIndex}) {
-    final entries = <Object>[];
-    for (final f in widget.folders) entries.add(f);
-    for (final i in widget.standaloneCharacterBooks) entries.add(i);
+    final entries = <Object>[...widget.folders, ...widget.standaloneCharacterBooks];
     entries.sort((a, b) {
       final orderA = a is CharacterBookFolder ? a.order : (a as CharacterBook).order;
       final orderB = b is CharacterBookFolder ? b.order : (b as CharacterBook).order;

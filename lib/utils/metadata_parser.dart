@@ -26,14 +26,20 @@ class MetadataParser {
   static final _charFieldSplitter = RegExp(r'\|(?=👔:|📝:)|(?=👔:|📝:)|\|');
 
   static List<CharacterTag> parseCharacterTags(String content) {
-    final matches = _characterPattern.allMatches(content);
-    return matches.map((m) {
+    final tags = <CharacterTag>[];
+    for (final m in _characterPattern.allMatches(content)) {
       final isMain = m.group(1) == '👤';
       final parts = m.group(2)!
           .split(_charFieldSplitter)
+          .map((p) => p.trim())
           .where((p) => p.isNotEmpty)
           .toList();
-      final name = parts[0];
+      // An incomplete AI response may contain an empty tag or just fields.
+      if (parts.isEmpty ||
+          parts.first.startsWith('👔:') ||
+          parts.first.startsWith('📝:')) {
+        continue;
+      }
       String? outfit;
       String? memo;
       for (var i = 1; i < parts.length; i++) {
@@ -44,8 +50,11 @@ class MetadataParser {
           memo = part.substring(3);
         }
       }
-      return CharacterTag(isMain: isMain, name: name, outfit: outfit, memo: memo);
-    }).toList();
+      tags.add(CharacterTag(
+        isMain: isMain, name: parts.first, outfit: outfit, memo: memo,
+      ));
+    }
+    return tags;
   }
 
   static ({String? location, String? date, String? time}) parse(String content) {

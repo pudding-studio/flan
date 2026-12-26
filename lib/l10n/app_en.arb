@@ -1,6 +1,8 @@
 {
   "@@locale": "en",
 
+  "startupStorageError": "Could not open saved data. Check available storage and app permissions, then try again.",
+
   "navCharacter": "Characters",
   "navChat": "Chats",
   "navSettings": "Settings",
@@ -63,7 +65,7 @@
   "settingsTokenizer": "Tokenizer",
   "settingsChatPrompt": "Chat Prompt",
   "settingsAuxiliaryPrompts": "Auxiliary Prompts",
-  "settingsAuxiliaryPromptsSubtitle": "Edit per-feature system prompts (agent, summary, SNS, etc.)",
+  "settingsAuxiliaryPromptsSubtitle": "Edit message roles and text for agents, summaries, SNS and more",
   "settingsAutoSummary": "Auto Summary",
   "settingsAutoSummarySubtitle": "Global auto summary settings",
   "auxSectionCharacter": "Character Creation & Management",
@@ -71,7 +73,7 @@
   "auxSectionAutoSummary": "Auto Summary",
   "auxSectionChatContent": "Chat Side Content",
   "auxPromptFlanAgentTitle": "Flan Agent Prompt",
-  "auxPromptFlanAgentSubtitle": "System prompt for character generation in the Character tab",
+  "auxPromptFlanAgentSubtitle": "Prompt for character generation in the Character tab",
   "auxPromptChatTranslationTitle": "Chat Prompt Translation",
   "auxPromptChatTranslationSubtitle": "Instructions used when translating chat prompts to English",
   "auxPromptDefaultSummaryTitle": "Default Summary",
@@ -89,6 +91,78 @@
   "auxTabSnsCommentReplies": "Comment Replies",
   "auxTabNewsGenerate": "Article",
   "auxTabNewsEventGenerate": "Event",
+  "auxAddMessage": "Add message",
+  "auxMessageHelp": "System messages are combined into one instruction. User and Assistant messages appear in order before the actual input.",
+  "auxMoveUp": "Move up",
+  "auxMoveDown": "Move down",
+  "auxDeleteMessageConfirm": "Delete this message in both languages?",
+  "auxPromptLoadError": "Could not load this prompt.",
+  "nextInvalidGeneration": "No usable content was returned.",
+  "snsDraftFailed": "Draft could not be saved.",
+  "newsPending": "Articles are pending. Retry from the failed step.",
+  "auxPreview": "Preview request",
+  "auxPreviewHelp": "Combines this draft with the sample input below. Running the test sends a request to the selected model and may incur charges. It does not publish content or change chats.",
+  "auxPreviewInput": "Sample input",
+  "auxPreviewRun": "Run test",
+  "auxPreviewResult": "Test response",
+  "auxPreviewTokens": "Estimated tokens",
+  "auxPreviewBlank": "Empty message skipped",
+  "auxPreviewUnknown": "Missing or unsupported variable",
+  "auxPreviewMissing": "Check the selected model.",
+  "auxPreviewFailed": "Request failed. Check the model and API settings.",
+  "auxPreviewNative": "Using native text for missing English",
+  "auxPreviewMood": "Community mood",
+  "auxPreset": "Preset",
+  "auxBase": "Base prompt",
+  "auxPresetSaveAs": "Save draft as new preset",
+  "auxPresetSelect": "Use as global default",
+  "auxPresetCharacters": "Assign to characters",
+  "auxPresetInherit": "Follow global setting",
+  "auxPresetRename": "Rename",
+  "auxPresetNameError": "Enter a unique, non-empty name.",
+  "auxPresetNoCharacter": "No characters yet.",
+  "auxPresetGeneration": "Generation settings",
+  "auxPresetTemperature": "Temperature (0–2)",
+  "auxPresetLimit": "Maximum output tokens",
+  "auxPresetModel": "Model",
+  "auxPresetInvalid": "Enter a temperature from 0 to 2 and a positive integer token limit.",
+  "auxPresetImport": "Import new preset from JSON",
+  "auxPresetExport": "Export draft to JSON",
+  "auxPresetBadFile": "Check that the file is a valid preset for this feature.",
+  "auxPresetInherited": "Use feature settings",
+  "auxPresetAssignmentHelp": "Unassigned characters use the global default.",
+  "auxHistory": "Version history and comparison",
+  "auxBuiltin": "Built-in default",
+  "auxRevision": "Compare with",
+  "auxCurrent": "Current draft",
+  "auxRestore": "Restore this version",
+  "auxRestoreConfirm": "Replace and save this draft. The last saved version stays in history. Unsaved changes will be discarded.",
+  "auxNoDifference": "No differences.",
+  "auxHistoryHint": "Each preset keeps its last 30 changed versions.",
+  "auxVersionRemoved": "Message absent",
+  "aiRequests": "AI requests",
+  "aiRequestsHelp": "Stop active requests and view usage by feature",
+  "aiRequestStop": "Stop generation",
+  "aiRequestStopped": "Generation stopped.",
+  "aiRequestsRunning": "In progress",
+  "aiRequestsEmpty": "No active requests.",
+  "aiRequestsUsage": "Usage by feature",
+  "aiRequestsCount": "Requests",
+  "aiRequestsMean": "Average response time",
+  "aiRequestsNote": "Based on retained request logs. Output includes reasoning tokens. Cost uses configured model prices. Missing values are excluded.",
+  "aiRequestFailures": "Failed",
+  "aiRequestsPartial": "Partial data",
+  "aiRequestStopNote": "A provider may still charge for a stopped request.",
+  "branchTree": "Chat branches",
+  "branchRoot": "Root chat",
+  "branchCurrent": "Current chat",
+  "branchFrom": "Branched at",
+  "branchSourceGone": "Source message removed",
+  "branchDetached": "Source chat unavailable",
+  "branchLeave": "Discard this unsent message and switch chats?",
+  "branchExpand": "Expand branches",
+  "branchCollapse": "Collapse branches",
+  "branchDepth": "Depth",
   "auxLanguageNative": "Native",
   "auxLanguageEnglish": "English",
   "auxUseEnglish": "Use English Prompt",
@@ -264,6 +338,8 @@
     }
   },
 
+  "tutorialSaveAndNext": "Save and continue",
+  "tutorialSetupFailed": "Could not save settings. Please try again.",
   "tutorialPrevious": "Back",
   "tutorialNext": "Next",
   "tutorialStart": "Get Started",
@@ -558,6 +634,8 @@
       "timestamp": { "type": "String" }
     }
   },
+  "characterEditDraftConflictHint": "Saving the restored draft may overwrite newer changes to the same fields.",
+  "characterEditDiscardDraft": "Discard draft",
   "characterEditDraftLoad": "Restore",
   "characterEditJustNow": "Just now",
   "characterEditMinutesAgo": "{minutes}m ago",
@@ -756,6 +834,7 @@
   "customModelEditProvider": "Edit Provider",
   "customModelDeleteProviderTitle": "Delete Provider",
   "customModelDeleteModelTitle": "Delete Model",
+  "customModelKeysExcluded": "API keys are excluded from the file.",
   "customModelNoExportable": "No custom models to export",
   "customModelSaveFailed": "Save failed",
   "customModelExportFailed": "Export failed: {error}",
@@ -785,6 +864,7 @@
   "customModelProviderNameHint": "e.g. OpenRouter",
   "customModelProviderNameRequired": "Please enter a provider name",
   "customModelEndpointHint": "e.g. https://openrouter.ai/api",
+  "customModelInvalidEndpoint": "Enter a server URL starting with http:// or https://.",
   "customModelRetrySection": "Retry on Failure",
   "customModelRetryCount": "Retry Count",
   "customModelEdit": "Edit",
@@ -839,6 +919,12 @@
   "promptEditTabPrompt": "Prompt",
   "promptEditTabRegex": "Regex",
   "promptEditTabOther": "Other",
+  "promptTemplateSystem": "System",
+  "promptTemplateCharacter": "System prompt",
+  "promptTemplateUser": "User information",
+  "promptTemplateSummary": "Summaries",
+  "promptTemplateHistory": "Chat history",
+  "promptTemplateInstruction": "System instruction",
   "promptEditNameLabel": "Prompt Name",
   "promptEditNameHint": "e.g. Friendly Helper, Expert Mode",
   "promptEditNameRequired": "Please enter a prompt name",
@@ -869,6 +955,31 @@
   "chatModelJsonAdd": "Add JSON",
   "chatModelKeyAdd": "Add Key",
   "chatModelNoApiKey": "No API keys registered",
+  "apiKeyDeleted": "API key deleted.",
+  "apiKeyDeleteFailed": "Could not delete the API key. {error}",
+  "@apiKeyDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "apiKeyActivated": "API key {number} is now active.",
+  "@apiKeyActivated": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKeyNumber": "Key {number}",
+  "@apiKeyNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "apiKeyMultiInfo": "You can register multiple API keys per provider.",
   "apiKeyRetryDescription": "When a request fails with an error, every request to this provider (chat, summaries, SNS, ...) is sent again automatically up to this many times.",
 
@@ -1001,6 +1112,8 @@
       "error": { "type": "String" }
     }
   },
+  "diaryIncompleteResponse": "The response contained no diary text. Please try again.",
+  "diaryChangedWhileGenerating": "The diary changed during generation. Your edits have been kept.",
   "diaryGenerateTitle": "Generate Diary",
   "diaryGenerateContent": "Generate a diary entry for {date}?",
   "@diaryGenerateContent": {
@@ -1011,7 +1124,7 @@
   "diaryDeleteTitle": "Delete Diary",
   "diaryDeleteContent": "Delete this diary entry?",
   "diaryRegenerateTitle": "Regenerate Diary",
-  "diaryRegenerateContent": "Delete and regenerate the diary for {date}?",
+  "diaryRegenerateContent": "Regenerate the diary for {date}? The new entries will replace the existing ones when ready.",
   "@diaryRegenerateContent": {
     "placeholders": {
       "date": { "type": "String" }
@@ -1181,11 +1294,14 @@
 
   "backupTitle": "Backup & Restore",
   "backupSectionTitle": "Create Backup",
-  "backupSectionDesc": "Export all data — characters (with images), chat history, prompts, custom models, and settings — into a single backup file.",
+  "backupWebSectionDesc": "Save characters, images, chats, prompts, custom models and settings to a JSON file. Web backups exclude API keys.",
+  "backupWebRestoreDesc": "Choose a .json file created by Flan on the web. Re-enter any missing API keys after restoring.",
+  "backupWebInvalidFile": "Choose a Flan web backup with the .json extension.",
+  "backupSectionDesc": "Save characters, images, chats, prompts, custom models and settings to a ZIP file. Keep it private because it may contain saved API keys.",
   "backupCreateButton": "Create Backup File",
   "backupRestoreTitle": "Restore Backup",
   "backupRestoreDesc": "Select a .zip backup file to restore your data. (Legacy .db files also supported)",
-  "backupRestoreWarning": "Warning: All existing data will be erased. The app must be restarted after restore.",
+  "backupRestoreWarning": "Warning: The backup will replace your current data.",
   "backupRestoreButton": "Select Backup File",
   "backupProcessing": "Processing...",
   "backupProgressDb": "Preparing database...",
@@ -1236,7 +1352,7 @@
   },
   "backupRestoreConfirmButton": "Restore",
   "backupRestoreSuccessTitle": "Restore Complete",
-  "backupRestoreSuccessContent": "Backup data restored.\nPlease restart the app to apply changes.",
+  "backupRestoreSuccessContent": "Backup restored. Select OK to return to the home screen with your restored data.",
   "backupRestoreFailed": "Restore failed: {error}",
   "@backupRestoreFailed": {
     "placeholders": {

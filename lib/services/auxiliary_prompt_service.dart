@@ -1,7 +1,8 @@
-import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import '../database/database_helper.dart';
 import '../models/prompt/auxiliary_prompt.dart';
+import '../models/prompt/auxiliary_catalog.dart';
+import '../providers/localization_provider.dart';
 
 /// Source metadata that tells the service how to seed a given prompt key
 /// from bundled defaults. Assets follow the `<base>_<lang>.<ext>` convention
@@ -31,19 +32,95 @@ const String _defaultTranslationSystemPrompt =
     '- Preserve all markdown, XML-like tags, line breaks, and whitespace structure.\n'
     '- If the input is already in English, return it unchanged.';
 
-/// Persists and restores auxiliary (non-chat) system prompts. Each prompt key
-/// corresponds to a single DB row; callers use [getEffectiveContent] to pull
-/// the ready-to-send prompt text (respecting the per-prompt English toggle)
-/// and [upsert] / [resetToDefaults] from the settings UI. Seeding from bundled
-/// assets happens lazily on first access.
+/// Prepared instructions and turns in the same internal format as chat.
+/// A feature always appends its own input after the editable messages.
+class AuxiliaryPromptRequest {
+  static final _placeholder = RegExp(r'\{\{([^{}\n]*)\}\}');
+  final String systemPrompt;
+  final AuxiliaryGeneration generation;
+  final List<Map<String, dynamic>> _turns;
+
+  const AuxiliaryPromptRequest.system(this.systemPrompt)
+    : generation = const AuxiliaryGeneration(),
+      _turns = const [];
+
+  AuxiliaryPromptRequest._(this.systemPrompt, this._turns, this.generation);
+
+  factory AuxiliaryPromptRequest.fromPrompt(
+    AuxiliaryPrompt prompt, {
+    Map<String, String> variables = const {},
+    String suffix = '',
+    String fallback = '',
+    void Function(int index)? onBlank,
+    void Function(String variable)? onUnresolved,
+  }) {
+    final system = <String>[];
+    final turns = <Map<String, dynamic>>[];
+    for (final (index, message) in prompt.messages.indexed) {
+      var text = message.text(prompt.useEnglish);
+      if (index == 0) text += suffix;
+      // Resolve the template once. User-provided values are literal text.
+      text = text.replaceAllMapped(_placeholder, (match) {
+        final key = match[1]!;
+        final value = variables[key];
+        if ((value == null || value.trim().isEmpty) &&
+            !(prompt.key == AuxiliaryPromptKey.chatTranslation &&
+                const {
+                  'name',
+                  'user',
+                  'char',
+                  'agent_context',
+                }.contains(key))) {
+          onUnresolved?.call(match[0]!);
+        }
+        return value ?? match[0]!;
+      });
+      if (text.trim().isEmpty) {
+        onBlank?.call(index + 1);
+        continue;
+      }
+      if (message.role == AuxiliaryPromptRole.system) {
+        system.add(text);
+      } else {
+        turns.add(
+          _turn(
+            message.role == AuxiliaryPromptRole.assistant ? 'model' : 'user',
+            text,
+          ),
+        );
+      }
+    }
+    if (system.isEmpty && turns.isEmpty) {
+      return AuxiliaryPromptRequest._(fallback, const [], prompt.generation);
+    }
+    return AuxiliaryPromptRequest._(
+      system.join('\n\n'),
+      turns,
+      prompt.generation,
+    );
+  }
+
+  static Map<String, dynamic> _turn(String role, String text) => {
+    'role': role,
+    'parts': [
+      {'text': text},
+    ],
+  };
+
+  List<Map<String, dynamic>> withUser(String text) => [
+    ..._turns,
+    _turn('user', text),
+  ];
+
+  List<Map<String, dynamic>> withHistory(List<Map<String, dynamic>> history) =>
+      [..._turns, ...history];
+}
+
 class AuxiliaryPromptService {
   static final AuxiliaryPromptService instance = AuxiliaryPromptService._();
   AuxiliaryPromptService._();
 
   final DatabaseHelper _db = DatabaseHelper.instance;
-
-  /// Cache of loaded prompts — invalidated after upsert/reset.
-  final Map<AuxiliaryPromptKey, AuxiliaryPrompt> _cache = {};
 
   static const Map<AuxiliaryPromptKey, _AuxiliaryPromptDefaults> _defaults = {
     AuxiliaryPromptKey.flanAgentSystem: _AuxiliaryPromptDefaults(
@@ -54,8 +131,7 @@ class AuxiliaryPromptService {
       fallbackEnglish: _defaultTranslationSystemPrompt,
     ),
     AuxiliaryPromptKey.agentSummary: _AuxiliaryPromptDefaults(
-      assetBasePath:
-          'assets/defaults/agent_summary_prompts/extraction_prompt',
+      assetBasePath: 'assets/defaults/agent_summary_prompts/extraction_prompt',
     ),
     AuxiliaryPromptKey.snsGenerate: _AuxiliaryPromptDefaults(
       assetBasePath: 'assets/defaults/community_prompts/community_generate',
@@ -78,70 +154,94 @@ class AuxiliaryPromptService {
   };
 
   /// Load the prompt for [key], seeding from defaults on first access.
-  Future<AuxiliaryPrompt> get(AuxiliaryPromptKey key) async {
-    final cached = _cache[key];
-    if (cached != null) return cached;
+  // Read on each request. Restoring a backup can replace all rows in place.
+  Future<AuxiliaryCatalog> catalog(AuxiliaryPromptKey key) async {
+    final existing = await _db.readCatalog(key);
+    if (existing != null) return existing;
+    await _db.seedAuxiliaryPrompt(await defaultPrompt(key));
+    return (await _db.readCatalog(key))!;
+  }
 
-    final existing = await _db.readAuxiliaryPromptByKey(key.storageKey);
-    if (existing != null) {
-      _cache[key] = existing;
-      return existing;
+  Future<AuxiliaryPrompt> get(
+    AuxiliaryPromptKey key, {
+    int? characterId,
+  }) async => (await catalog(key)).resolve(characterId);
+
+  Future<AuxiliaryCatalog> edit(
+    AuxiliaryPromptKey key,
+    void Function(AuxiliaryCatalog) change,
+  ) async {
+    await catalog(key);
+    return _db.updateCatalog(key, change);
+  }
+
+  Future<void> save(AuxiliaryPrompt prompt, {int presetId = 0}) async {
+    if (presetId == 0) {
+      await _db.upsertAuxiliaryPrompt(prompt);
+    } else {
+      await edit(prompt.key, (catalog) => catalog.replace(presetId, prompt));
     }
-
-    final seeded = await _seed(key);
-    _cache[key] = seeded;
-    return seeded;
   }
 
-  /// Convenience accessor for callers that only care about the active text
-  /// (native vs. english, based on the per-prompt toggle).
-  Future<String> getEffectiveContent(AuxiliaryPromptKey key) async {
-    final prompt = await get(key);
-    return prompt.effectiveContent;
-  }
+  Future<AuxiliaryPromptRequest> prepare(
+    AuxiliaryPromptKey key, {
+    int? characterId,
+    Map<String, String> variables = const {},
+    String suffix = '',
+    String fallback = '',
+  }) async => AuxiliaryPromptRequest.fromPrompt(
+    await get(key, characterId: characterId),
+    variables: variables,
+    suffix: suffix,
+    fallback: fallback,
+  );
 
-  /// Persist edits from the settings UI.
   Future<AuxiliaryPrompt> upsert({
     required AuxiliaryPromptKey key,
     required String contentNative,
     required String contentEnglish,
     required bool useEnglish,
+    AuxiliaryPromptRole role = AuxiliaryPromptRole.system,
+    List<AuxiliaryPromptMessage> additionalMessages = const [],
   }) async {
-    final now = DateTime.now();
     final prompt = AuxiliaryPrompt(
       key: key,
       contentNative: contentNative,
       contentEnglish: contentEnglish,
       useEnglish: useEnglish,
-      updatedAt: now,
+      role: role,
+      additionalMessages: additionalMessages,
+      updatedAt: DateTime.now(),
     );
-    await _db.upsertAuxiliaryPrompt(prompt);
-    final stored = await _db.readAuxiliaryPromptByKey(key.storageKey);
-    final result = stored ?? prompt;
-    _cache[key] = result;
-    return result;
+    final id = await _db.upsertAuxiliaryPrompt(prompt);
+    return prompt.copyWith(id: id);
   }
 
-  /// Wipe the stored row and re-seed from bundled defaults.
   Future<AuxiliaryPrompt> resetToDefaults(AuxiliaryPromptKey key) async {
-    await _db.deleteAuxiliaryPromptByKey(key.storageKey);
-    _cache.remove(key);
-    final seeded = await _seed(key);
-    _cache[key] = seeded;
-    return seeded;
+    final prompt = await defaultPrompt(key);
+    final id = await _db.upsertAuxiliaryPrompt(prompt);
+    return prompt.copyWith(id: id);
   }
 
-  /// Wipe every stored auxiliary prompt and re-seed all of them from bundled
-  /// defaults. Used by the "reset all" action in the Auxiliary Prompts hub.
   Future<void> resetAllToDefaults() async {
-    for (final key in AuxiliaryPromptKey.values) {
-      await _db.deleteAuxiliaryPromptByKey(key.storageKey);
+    final prompts = await Future.wait(
+      AuxiliaryPromptKey.values.map(defaultPrompt),
+    );
+    await _db.saveAuxiliaryPrompts(prompts, clearSelections: true);
+  }
+
+  Future<AuxiliaryPrompt> defaultPrompt(AuxiliaryPromptKey key) async {
+    final defaults = await loadDefaults(key);
+    if (defaults.native.isEmpty && defaults.english.isEmpty) {
+      throw StateError('Missing prompt asset: ${key.storageKey}');
     }
-    _cache.clear();
-    for (final key in AuxiliaryPromptKey.values) {
-      final seeded = await _seed(key);
-      _cache[key] = seeded;
-    }
+    return AuxiliaryPrompt(
+      key: key,
+      contentNative: defaults.native,
+      contentEnglish: defaults.english,
+      useEnglish: false,
+      updatedAt: DateTime.now(),
+    );
   }
 
   /// Load the default native/english bodies for [key] without touching the
@@ -155,28 +255,12 @@ class AuxiliaryPromptService {
     return (native: native, english: english);
   }
 
-  Future<AuxiliaryPrompt> _seed(AuxiliaryPromptKey key) async {
-    final defaults = _defaults[key]!;
-    final native = await _loadNativeDefault(defaults);
-    final english = await _loadEnglishDefault(defaults);
-
-    final prompt = AuxiliaryPrompt(
-      key: key,
-      contentNative: native,
-      contentEnglish: english,
-      useEnglish: false,
-      updatedAt: DateTime.now(),
-    );
-    await _db.upsertAuxiliaryPrompt(prompt);
-    final stored = await _db.readAuxiliaryPromptByKey(key.storageKey);
-    return stored ?? prompt;
-  }
-
   Future<String> _loadNativeDefault(_AuxiliaryPromptDefaults defaults) async {
     final base = defaults.assetBasePath;
     if (base == null) return defaults.fallbackNative;
 
-    final locale = ui.PlatformDispatcher.instance.locale.languageCode;
+    final locale =
+        (await LocalizationProvider.loadEffectiveLocale()).languageCode;
     final suffixes = <String>[];
     if (locale == 'ko') {
       suffixes.addAll(['_ko', '', '_en']);
@@ -185,21 +269,13 @@ class AuxiliaryPromptService {
     } else {
       suffixes.addAll(['_en', '']);
     }
-    return _loadFirstAvailable(
-      base,
-      suffixes,
-      defaults.fallbackNative,
-    );
+    return _loadFirstAvailable(base, suffixes, defaults.fallbackNative);
   }
 
   Future<String> _loadEnglishDefault(_AuxiliaryPromptDefaults defaults) async {
     final base = defaults.assetBasePath;
     if (base == null) return defaults.fallbackEnglish;
-    return _loadFirstAvailable(
-      base,
-      ['_en', ''],
-      defaults.fallbackEnglish,
-    );
+    return _loadFirstAvailable(base, ['_en', ''], defaults.fallbackEnglish);
   }
 
   Future<String> _loadFirstAvailable(
@@ -209,7 +285,10 @@ class AuxiliaryPromptService {
   ) async {
     for (final suffix in suffixes) {
       try {
-        return await rootBundle.loadString('$basePath$suffix.txt');
+        return await rootBundle.loadString(
+          '$basePath$suffix.txt',
+          cache: false,
+        );
       } catch (_) {
         continue;
       }

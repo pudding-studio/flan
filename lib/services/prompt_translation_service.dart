@@ -1,10 +1,6 @@
-import 'package:shared_preferences/shared_preferences.dart';
-import '../models/chat/chat_model.dart';
-import '../models/chat/custom_model.dart';
-import '../models/chat/custom_provider.dart';
-import '../models/chat/unified_model.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import 'ai_service.dart';
+import 'chat_model_resolver.dart';
 import 'auxiliary_prompt_service.dart';
 
 /// Translates prompt-item bodies into English using the user's auxiliary
@@ -16,29 +12,8 @@ import 'auxiliary_prompt_service.dart';
 /// everything into a single request) so that a long failing translation on
 /// one item doesn't invalidate the others.
 class PromptTranslationService {
+  Object get requestOwner => _aiService;
   final AiService _aiService = AiService();
-
-  Future<UnifiedModel> _resolveSubModel() async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString('sub_model');
-    if (stored != null) {
-      if (stored.startsWith('custom:')) {
-        final customId = stored.replaceFirst('custom:', '');
-        final customModels = await CustomModelRepository.loadAll();
-        final custom = customModels.where((m) => m.id == customId).firstOrNull;
-        if (custom != null) {
-          final providers = await CustomProviderRepository.loadAll();
-          final cp = custom.providerId != null
-              ? providers.where((p) => p.id == custom.providerId).firstOrNull
-              : null;
-          return UnifiedModel.fromCustomModel(custom, provider: cp);
-        }
-      }
-      final resolved = ChatModel.resolveFromStoredValue(stored);
-      return UnifiedModel.fromChatModel(resolved);
-    }
-    return UnifiedModel.fromChatModel(ChatModel.geminiFlash25);
-  }
 
   /// Translate [nativeContent] to English. Preserves placeholder tokens of
   /// the form `{{name}}` verbatim so prompt keyword substitution keeps
@@ -46,24 +21,16 @@ class PromptTranslationService {
   Future<String> translateToEnglish(String nativeContent) async {
     if (nativeContent.trim().isEmpty) return '';
 
-    final model = await _resolveSubModel();
-
-    final systemPrompt = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.chatTranslation);
-
-    final contents = [
-      {
-        'role': 'user',
-        'parts': [
-          {'text': nativeContent},
-        ],
-      },
-    ];
-
+    final prompt = await AuxiliaryPromptService.instance.prepare(
+      AuxiliaryPromptKey.chatTranslation,
+    );
     final response = await _aiService.sendMessage(
-      systemPrompt: systemPrompt,
-      contents: contents,
-      model: model,
+      systemPrompt: prompt.systemPrompt,
+      contents: prompt.withUser(nativeContent),
+      model: prompt.generation.modelId == null
+          ? await ChatModelResolver.loadSecondary()
+          : await ChatModelResolver.loadStored(prompt.generation.modelId!),
+      promptParameters: prompt.generation.parameters(),
       logType: 'prompt_translation',
     );
 

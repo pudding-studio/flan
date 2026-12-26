@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'custom_indicator_shape.dart';
 
 class AppTheme {
   static const Color seedColor = Color.fromARGB(255, 255, 191, 63);
+  static const _fontFamily = kIsWeb ? 'NotoSansKR' : null;
+  static const _fontFallback = kIsWeb ? ['NotoSansJPKanji'] : null;
 
   // Navigation Bar 설정값
   static const double navBarHeight = 44;
@@ -26,6 +29,8 @@ class AppTheme {
   }) {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: _fontFamily,
+      fontFamilyFallback: _fontFallback,
       colorScheme: ColorScheme.fromSeed(
         seedColor: seedColor,
         brightness: brightness,
@@ -36,6 +41,8 @@ class AppTheme {
         toolbarHeight: appBarHeight,
         titleSpacing: appBarTitleSpacing,
         titleTextStyle: TextStyle(
+          fontFamily: _fontFamily,
+          fontFamilyFallback: _fontFallback,
           fontSize: appBarTitleFontSize,
           fontWeight: appBarTitleFontWeight,
           color: brightness == Brightness.light ? Colors.black87 : Colors.white,
@@ -58,10 +65,13 @@ class AppTheme {
           return const IconThemeData(size: navBarIconSizeUnselected);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const TextStyle(fontSize: 10, fontWeight: FontWeight.bold);
-          }
-          return const TextStyle(fontSize: 9);
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: selected ? 10 : 9,
+            fontWeight: selected ? FontWeight.bold : null,
+          );
         }),
       ),
       cardTheme: CardThemeData(

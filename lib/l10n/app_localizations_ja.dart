@@ -9,6 +9,10 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get startupStorageError =>
+      '保存データを開けませんでした。空き容量とアプリのアクセス権限を確認してから、もう一度お試しください。';
+
+  @override
   String get navCharacter => 'キャラクター';
 
   @override
@@ -178,7 +182,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsAuxiliaryPromptsSubtitle =>
-      'エージェント／要約／SNS など機能別システムプロンプトの編集';
+      'エージェント、要約、SNS などのメッセージの役割と本文を編集';
 
   @override
   String get settingsAutoSummary => '自動要約';
@@ -202,7 +206,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auxPromptFlanAgentTitle => 'Flan エージェントプロンプト';
 
   @override
-  String get auxPromptFlanAgentSubtitle => 'キャラクタータブのキャラ生成用システムプロンプト';
+  String get auxPromptFlanAgentSubtitle => 'キャラクタータブのキャラ生成用プロンプト';
 
   @override
   String get auxPromptChatTranslationTitle => 'チャットプロンプト翻訳';
@@ -254,6 +258,225 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get auxTabNewsEventGenerate => 'イベント';
+
+  @override
+  String get auxAddMessage => 'メッセージを追加';
+
+  @override
+  String get auxMessageHelp =>
+      'System は一つの指示にまとめられます。User と Assistant は記載した順に実際の入力の前に追加されます。';
+
+  @override
+  String get auxMoveUp => '上へ移動';
+
+  @override
+  String get auxMoveDown => '下へ移動';
+
+  @override
+  String get auxDeleteMessageConfirm => 'このメッセージの自国語と英語の内容を両方削除しますか？';
+
+  @override
+  String get auxPromptLoadError => 'プロンプトを読み込めませんでした。';
+
+  @override
+  String get nextInvalidGeneration => '保存できる内容がありません。';
+
+  @override
+  String get snsDraftFailed => '下書きを保存できませんでした。';
+
+  @override
+  String get newsPending => '保存待ちの記事があります。失敗した段階から再試行してください。';
+
+  @override
+  String get auxPreview => '送信プレビュー';
+
+  @override
+  String get auxPreviewHelp =>
+      '編集中の内容と下の入力例を組み合わせます。テスト時は選択したモデルに送信され、料金が発生する場合があります。投稿や会話には反映しません。';
+
+  @override
+  String get auxPreviewInput => '入力例';
+
+  @override
+  String get auxPreviewRun => 'テスト実行';
+
+  @override
+  String get auxPreviewResult => 'テスト結果';
+
+  @override
+  String get auxPreviewTokens => '推定トークン数';
+
+  @override
+  String get auxPreviewBlank => '空のメッセージを除外';
+
+  @override
+  String get auxPreviewUnknown => '未設定または未対応の変数';
+
+  @override
+  String get auxPreviewMissing => '使用するモデルを確認してください。';
+
+  @override
+  String get auxPreviewFailed => 'リクエストに失敗しました。モデルと API 設定を確認してください。';
+
+  @override
+  String get auxPreviewNative => '英語が空のため自国語を使用';
+
+  @override
+  String get auxPreviewMood => 'コミュニティの雰囲気';
+
+  @override
+  String get auxPreset => 'プリセット';
+
+  @override
+  String get auxBase => '基本プロンプト';
+
+  @override
+  String get auxPresetSaveAs => '編集中の内容を新規保存';
+
+  @override
+  String get auxPresetSelect => '全体に適用';
+
+  @override
+  String get auxPresetCharacters => 'キャラクター別に設定';
+
+  @override
+  String get auxPresetInherit => '共通設定に従う';
+
+  @override
+  String get auxPresetRename => '名前を変更';
+
+  @override
+  String get auxPresetNameError => '空欄または重複する名前です。';
+
+  @override
+  String get auxPresetNoCharacter => 'キャラクターがありません。';
+
+  @override
+  String get auxPresetGeneration => '生成設定';
+
+  @override
+  String get auxPresetTemperature => '温度 (0～2)';
+
+  @override
+  String get auxPresetLimit => '最大出力トークン';
+
+  @override
+  String get auxPresetModel => 'モデル';
+
+  @override
+  String get auxPresetInvalid => '温度は0～2、トークン上限は正の整数を入力してください。';
+
+  @override
+  String get auxPresetImport => 'JSONから新規プリセットを読み込む';
+
+  @override
+  String get auxPresetExport => '編集中の内容をJSONで書き出す';
+
+  @override
+  String get auxPresetBadFile => 'この機能用のプリセットファイルか確認してください。';
+
+  @override
+  String get auxPresetInherited => '機能設定を使用';
+
+  @override
+  String get auxPresetAssignmentHelp => '未指定の場合は共通設定を使用します。';
+
+  @override
+  String get auxHistory => '履歴と比較';
+
+  @override
+  String get auxBuiltin => '組み込みの初期値';
+
+  @override
+  String get auxRevision => '比較対象';
+
+  @override
+  String get auxCurrent => '現在の編集内容';
+
+  @override
+  String get auxRestore => 'このバージョンを復元';
+
+  @override
+  String get auxRestoreConfirm => '選択した内容で保存します。保存済みの内容は履歴に残ります。未保存の変更は失われます。';
+
+  @override
+  String get auxNoDifference => '差分はありません。';
+
+  @override
+  String get auxHistoryHint => '各プリセットの変更履歴を直近30件まで保存します。';
+
+  @override
+  String get auxVersionRemoved => 'メッセージなし';
+
+  @override
+  String get aiRequests => 'AIリクエスト管理';
+
+  @override
+  String get aiRequestsHelp => 'リクエストの停止と機能別の使用状況';
+
+  @override
+  String get aiRequestStop => '生成を停止';
+
+  @override
+  String get aiRequestStopped => '生成を停止しました。';
+
+  @override
+  String get aiRequestsRunning => '進行中';
+
+  @override
+  String get aiRequestsEmpty => '進行中のリクエストはありません。';
+
+  @override
+  String get aiRequestsUsage => '機能別の使用状況';
+
+  @override
+  String get aiRequestsCount => 'リクエスト数';
+
+  @override
+  String get aiRequestsMean => '平均応答時間';
+
+  @override
+  String get aiRequestsNote =>
+      '端末に残っているリクエスト記録に基づきます。出力には推論トークンを含みます。登録単価で費用を推定し、不明な値を除外します。';
+
+  @override
+  String get aiRequestFailures => '失敗';
+
+  @override
+  String get aiRequestsPartial => '一部のデータのみ';
+
+  @override
+  String get aiRequestStopNote => '停止したリクエストにも料金が発生する場合があります。';
+
+  @override
+  String get branchTree => 'チャットの分岐ツリー';
+
+  @override
+  String get branchRoot => '開始チャット';
+
+  @override
+  String get branchCurrent => '現在のチャット';
+
+  @override
+  String get branchFrom => '分岐位置';
+
+  @override
+  String get branchSourceGone => '元のメッセージは削除済み';
+
+  @override
+  String get branchDetached => '元のチャットなし';
+
+  @override
+  String get branchLeave => '未送信の入力を破棄して移動しますか？';
+
+  @override
+  String get branchExpand => '分岐を展開';
+
+  @override
+  String get branchCollapse => '分岐を折りたたむ';
+
+  @override
+  String get branchDepth => '階層';
 
   @override
   String get auxLanguageNative => '自国語';
@@ -548,6 +771,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String chatDateYearsAgo(int years) {
     return '$years年前';
   }
+
+  @override
+  String get tutorialSaveAndNext => '保存して次へ';
+
+  @override
+  String get tutorialSetupFailed => '設定を保存できませんでした。もう一度お試しください。';
 
   @override
   String get tutorialPrevious => '戻る';
@@ -1149,6 +1378,13 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get characterEditDraftConflictHint =>
+      '復元した下書きを保存すると、同じ項目に加えた新しい変更が上書きされることがあります。';
+
+  @override
+  String get characterEditDiscardDraft => '下書きを削除';
+
+  @override
   String get characterEditDraftLoad => '復元';
 
   @override
@@ -1550,6 +1786,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customModelDeleteModelTitle => 'モデルを削除';
 
   @override
+  String get customModelKeysExcluded => 'ファイルにAPIキーは含まれません。';
+
+  @override
   String get customModelNoExportable => 'エクスポートできるカスタムモデルがありません';
 
   @override
@@ -1593,6 +1832,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get customModelEndpointHint => '例: https://openrouter.ai/api';
+
+  @override
+  String get customModelInvalidEndpoint =>
+      'http:// または https:// で始まるサーバーの URL を入力してください。';
 
   @override
   String get customModelRetrySection => '失敗時の再試行';
@@ -1697,6 +1940,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get promptEditTabOther => 'その他';
+
+  @override
+  String get promptTemplateSystem => 'システム';
+
+  @override
+  String get promptTemplateCharacter => 'システムプロンプト';
+
+  @override
+  String get promptTemplateUser => 'ユーザー情報';
+
+  @override
+  String get promptTemplateSummary => '要約履歴';
+
+  @override
+  String get promptTemplateHistory => 'チャット履歴';
+
+  @override
+  String get promptTemplateInstruction => 'システム指示';
 
   @override
   String get promptEditNameLabel => 'プロンプト名';
@@ -1815,6 +2076,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chatModelNoApiKey => '登録されたAPIキーがありません';
+
+  @override
+  String get apiKeyDeleted => 'API キーを削除しました。';
+
+  @override
+  String apiKeyDeleteFailed(String error) {
+    return 'API キーを削除できませんでした。$error';
+  }
+
+  @override
+  String apiKeyActivated(int number) {
+    return 'API キー $number を使用します。';
+  }
+
+  @override
+  String apiKeyNumber(int number) {
+    return 'キー $number';
+  }
 
   @override
   String get apiKeyMultiInfo => 'プロバイダーごとに複数のAPIキーを登録できます。';
@@ -2071,6 +2350,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get diaryIncompleteResponse => '日記の本文が空のため保存できませんでした。もう一度お試しください。';
+
+  @override
+  String get diaryChangedWhileGenerating => '生成中に日記が変更されたため、上書きしませんでした。';
+
+  @override
   String get diaryGenerateTitle => '日記を生成';
 
   @override
@@ -2089,7 +2374,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String diaryRegenerateContent(String date) {
-    return '$dateの日記をすべて削除して再生成しますか？';
+    return '$dateの日記を再生成しますか？ 新しい日記が完成したら既存の日記を置き換えます。';
   }
 
   @override
@@ -2530,8 +2815,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupSectionTitle => 'バックアップを作成';
 
   @override
+  String get backupWebSectionDesc =>
+      'キャラクター、画像、チャット、プロンプト、カスタムモデル、設定をJSONファイルに保存します。ウェブ版のバックアップにAPIキーは含まれません。';
+
+  @override
+  String get backupWebRestoreDesc =>
+      'Flanのウェブ版で作成した.jsonファイルを選択してください。復元後、必要なAPIキーを再入力してください。';
+
+  @override
+  String get backupWebInvalidFile => 'Flanのウェブ版で作成した.jsonファイルを選択してください。';
+
+  @override
   String get backupSectionDesc =>
-      'キャラクター(画像含む)、チャット履歴、プロンプト、カスタムモデル、設定など、すべてのデータを一つのファイルにエクスポートします。';
+      'キャラクター、画像、チャット、プロンプト、カスタムモデル、設定をZIPファイルに保存します。保存済みのAPIキーが含まれる場合があるため、安全に保管してください。';
 
   @override
   String get backupCreateButton => 'バックアップファイルを作成';
@@ -2543,7 +2839,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupRestoreDesc => 'バックアップの.zipファイルを選んでデータを復元します。(旧.dbファイルも対応)';
 
   @override
-  String get backupRestoreWarning => '注意: 既存のデータはすべて削除されます。復元後はアプリの再起動が必要です。';
+  String get backupRestoreWarning => '注意: 現在のデータはバックアップの内容に置き換えられます。';
 
   @override
   String get backupRestoreButton => 'バックアップファイルを選択';
@@ -2613,7 +2909,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupRestoreSuccessContent =>
-      'バックアップデータを復元しました。\n変更を完全に反映するにはアプリを再起動してください。';
+      '復元が完了しました。確認すると、復元したデータでホーム画面を開きます。';
 
   @override
   String backupRestoreFailed(String error) {

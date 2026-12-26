@@ -1,6 +1,8 @@
 {
   "@@locale": "ja",
 
+  "startupStorageError": "保存データを開けませんでした。空き容量とアプリのアクセス権限を確認してから、もう一度お試しください。",
+
   "navCharacter": "キャラクター",
   "navChat": "チャット",
   "navSettings": "設定",
@@ -63,7 +65,7 @@
   "settingsTokenizer": "トークナイザー",
   "settingsChatPrompt": "チャットプロンプト",
   "settingsAuxiliaryPrompts": "補助プロンプト",
-  "settingsAuxiliaryPromptsSubtitle": "エージェント／要約／SNS など機能別システムプロンプトの編集",
+  "settingsAuxiliaryPromptsSubtitle": "エージェント、要約、SNS などのメッセージの役割と本文を編集",
   "settingsAutoSummary": "自動要約",
   "settingsAutoSummarySubtitle": "グローバル自動要約設定",
   "auxSectionCharacter": "キャラクター生成と管理",
@@ -71,7 +73,7 @@
   "auxSectionAutoSummary": "自動要約",
   "auxSectionChatContent": "チャット補助コンテンツ",
   "auxPromptFlanAgentTitle": "Flan エージェントプロンプト",
-  "auxPromptFlanAgentSubtitle": "キャラクタータブのキャラ生成用システムプロンプト",
+  "auxPromptFlanAgentSubtitle": "キャラクタータブのキャラ生成用プロンプト",
   "auxPromptChatTranslationTitle": "チャットプロンプト翻訳",
   "auxPromptChatTranslationSubtitle": "チャットプロンプトを英語に翻訳する際の指示",
   "auxPromptDefaultSummaryTitle": "基本要約",
@@ -89,6 +91,78 @@
   "auxTabSnsCommentReplies": "コメント返信",
   "auxTabNewsGenerate": "記事",
   "auxTabNewsEventGenerate": "イベント",
+  "auxAddMessage": "メッセージを追加",
+  "auxMessageHelp": "System は一つの指示にまとめられます。User と Assistant は記載した順に実際の入力の前に追加されます。",
+  "auxMoveUp": "上へ移動",
+  "auxMoveDown": "下へ移動",
+  "auxDeleteMessageConfirm": "このメッセージの自国語と英語の内容を両方削除しますか？",
+  "auxPromptLoadError": "プロンプトを読み込めませんでした。",
+  "nextInvalidGeneration": "保存できる内容がありません。",
+  "snsDraftFailed": "下書きを保存できませんでした。",
+  "newsPending": "保存待ちの記事があります。失敗した段階から再試行してください。",
+  "auxPreview": "送信プレビュー",
+  "auxPreviewHelp": "編集中の内容と下の入力例を組み合わせます。テスト時は選択したモデルに送信され、料金が発生する場合があります。投稿や会話には反映しません。",
+  "auxPreviewInput": "入力例",
+  "auxPreviewRun": "テスト実行",
+  "auxPreviewResult": "テスト結果",
+  "auxPreviewTokens": "推定トークン数",
+  "auxPreviewBlank": "空のメッセージを除外",
+  "auxPreviewUnknown": "未設定または未対応の変数",
+  "auxPreviewMissing": "使用するモデルを確認してください。",
+  "auxPreviewFailed": "リクエストに失敗しました。モデルと API 設定を確認してください。",
+  "auxPreviewNative": "英語が空のため自国語を使用",
+  "auxPreviewMood": "コミュニティの雰囲気",
+  "auxPreset": "プリセット",
+  "auxBase": "基本プロンプト",
+  "auxPresetSaveAs": "編集中の内容を新規保存",
+  "auxPresetSelect": "全体に適用",
+  "auxPresetCharacters": "キャラクター別に設定",
+  "auxPresetInherit": "共通設定に従う",
+  "auxPresetRename": "名前を変更",
+  "auxPresetNameError": "空欄または重複する名前です。",
+  "auxPresetNoCharacter": "キャラクターがありません。",
+  "auxPresetGeneration": "生成設定",
+  "auxPresetTemperature": "温度 (0～2)",
+  "auxPresetLimit": "最大出力トークン",
+  "auxPresetModel": "モデル",
+  "auxPresetInvalid": "温度は0～2、トークン上限は正の整数を入力してください。",
+  "auxPresetImport": "JSONから新規プリセットを読み込む",
+  "auxPresetExport": "編集中の内容をJSONで書き出す",
+  "auxPresetBadFile": "この機能用のプリセットファイルか確認してください。",
+  "auxPresetInherited": "機能設定を使用",
+  "auxPresetAssignmentHelp": "未指定の場合は共通設定を使用します。",
+  "auxHistory": "履歴と比較",
+  "auxBuiltin": "組み込みの初期値",
+  "auxRevision": "比較対象",
+  "auxCurrent": "現在の編集内容",
+  "auxRestore": "このバージョンを復元",
+  "auxRestoreConfirm": "選択した内容で保存します。保存済みの内容は履歴に残ります。未保存の変更は失われます。",
+  "auxNoDifference": "差分はありません。",
+  "auxHistoryHint": "各プリセットの変更履歴を直近30件まで保存します。",
+  "auxVersionRemoved": "メッセージなし",
+  "aiRequests": "AIリクエスト管理",
+  "aiRequestsHelp": "リクエストの停止と機能別の使用状況",
+  "aiRequestStop": "生成を停止",
+  "aiRequestStopped": "生成を停止しました。",
+  "aiRequestsRunning": "進行中",
+  "aiRequestsEmpty": "進行中のリクエストはありません。",
+  "aiRequestsUsage": "機能別の使用状況",
+  "aiRequestsCount": "リクエスト数",
+  "aiRequestsMean": "平均応答時間",
+  "aiRequestsNote": "端末に残っているリクエスト記録に基づきます。出力には推論トークンを含みます。登録単価で費用を推定し、不明な値を除外します。",
+  "aiRequestFailures": "失敗",
+  "aiRequestsPartial": "一部のデータのみ",
+  "aiRequestStopNote": "停止したリクエストにも料金が発生する場合があります。",
+  "branchTree": "チャットの分岐ツリー",
+  "branchRoot": "開始チャット",
+  "branchCurrent": "現在のチャット",
+  "branchFrom": "分岐位置",
+  "branchSourceGone": "元のメッセージは削除済み",
+  "branchDetached": "元のチャットなし",
+  "branchLeave": "未送信の入力を破棄して移動しますか？",
+  "branchExpand": "分岐を展開",
+  "branchCollapse": "分岐を折りたたむ",
+  "branchDepth": "階層",
   "auxLanguageNative": "自国語",
   "auxLanguageEnglish": "英語",
   "auxUseEnglish": "英語プロンプトを使用",
@@ -264,6 +338,8 @@
     }
   },
 
+  "tutorialSaveAndNext": "保存して次へ",
+  "tutorialSetupFailed": "設定を保存できませんでした。もう一度お試しください。",
   "tutorialPrevious": "戻る",
   "tutorialNext": "次へ",
   "tutorialStart": "はじめる",
@@ -558,6 +634,8 @@
       "timestamp": { "type": "String" }
     }
   },
+  "characterEditDraftConflictHint": "復元した下書きを保存すると、同じ項目に加えた新しい変更が上書きされることがあります。",
+  "characterEditDiscardDraft": "下書きを削除",
   "characterEditDraftLoad": "復元",
   "characterEditJustNow": "たった今",
   "characterEditMinutesAgo": "{minutes}分前",
@@ -756,6 +834,7 @@
   "customModelEditProvider": "プロバイダーを編集",
   "customModelDeleteProviderTitle": "プロバイダーを削除",
   "customModelDeleteModelTitle": "モデルを削除",
+  "customModelKeysExcluded": "ファイルにAPIキーは含まれません。",
   "customModelNoExportable": "エクスポートできるカスタムモデルがありません",
   "customModelSaveFailed": "保存に失敗しました",
   "customModelExportFailed": "エクスポートに失敗しました: {error}",
@@ -785,6 +864,7 @@
   "customModelProviderNameHint": "例: OpenRouter",
   "customModelProviderNameRequired": "プロバイダー名を入力してください",
   "customModelEndpointHint": "例: https://openrouter.ai/api",
+  "customModelInvalidEndpoint": "http:// または https:// で始まるサーバーの URL を入力してください。",
   "customModelRetrySection": "失敗時の再試行",
   "customModelRetryCount": "再試行回数",
   "customModelEdit": "編集",
@@ -839,6 +919,12 @@
   "promptEditTabPrompt": "プロンプト",
   "promptEditTabRegex": "正規表現",
   "promptEditTabOther": "その他",
+  "promptTemplateSystem": "システム",
+  "promptTemplateCharacter": "システムプロンプト",
+  "promptTemplateUser": "ユーザー情報",
+  "promptTemplateSummary": "要約履歴",
+  "promptTemplateHistory": "チャット履歴",
+  "promptTemplateInstruction": "システム指示",
   "promptEditNameLabel": "プロンプト名",
   "promptEditNameHint": "例: フレンドリーアシスタント、専門家モード",
   "promptEditNameRequired": "プロンプト名を入力してください",
@@ -869,6 +955,31 @@
   "chatModelJsonAdd": "JSONを追加",
   "chatModelKeyAdd": "キーを追加",
   "chatModelNoApiKey": "登録されたAPIキーがありません",
+  "apiKeyDeleted": "API キーを削除しました。",
+  "apiKeyDeleteFailed": "API キーを削除できませんでした。{error}",
+  "@apiKeyDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "apiKeyActivated": "API キー {number} を使用します。",
+  "@apiKeyActivated": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKeyNumber": "キー {number}",
+  "@apiKeyNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "apiKeyMultiInfo": "プロバイダーごとに複数のAPIキーを登録できます。",
   "apiKeyRetryDescription": "リクエストがエラーで失敗した場合、このプロバイダーへのすべてのリクエスト(チャット・要約・SNSなど)を設定した回数まで自動で再送します。",
 
@@ -1001,6 +1112,8 @@
       "error": { "type": "String" }
     }
   },
+  "diaryIncompleteResponse": "日記の本文が空のため保存できませんでした。もう一度お試しください。",
+  "diaryChangedWhileGenerating": "生成中に日記が変更されたため、上書きしませんでした。",
   "diaryGenerateTitle": "日記を生成",
   "diaryGenerateContent": "{date}の日記を生成しますか？",
   "@diaryGenerateContent": {
@@ -1011,7 +1124,7 @@
   "diaryDeleteTitle": "日記を削除",
   "diaryDeleteContent": "この日記を削除しますか？",
   "diaryRegenerateTitle": "日記を再生成",
-  "diaryRegenerateContent": "{date}の日記をすべて削除して再生成しますか？",
+  "diaryRegenerateContent": "{date}の日記を再生成しますか？ 新しい日記が完成したら既存の日記を置き換えます。",
   "@diaryRegenerateContent": {
     "placeholders": {
       "date": { "type": "String" }
@@ -1181,11 +1294,14 @@
 
   "backupTitle": "バックアップと復元",
   "backupSectionTitle": "バックアップを作成",
-  "backupSectionDesc": "キャラクター(画像含む)、チャット履歴、プロンプト、カスタムモデル、設定など、すべてのデータを一つのファイルにエクスポートします。",
+  "backupWebSectionDesc": "キャラクター、画像、チャット、プロンプト、カスタムモデル、設定をJSONファイルに保存します。ウェブ版のバックアップにAPIキーは含まれません。",
+  "backupWebRestoreDesc": "Flanのウェブ版で作成した.jsonファイルを選択してください。復元後、必要なAPIキーを再入力してください。",
+  "backupWebInvalidFile": "Flanのウェブ版で作成した.jsonファイルを選択してください。",
+  "backupSectionDesc": "キャラクター、画像、チャット、プロンプト、カスタムモデル、設定をZIPファイルに保存します。保存済みのAPIキーが含まれる場合があるため、安全に保管してください。",
   "backupCreateButton": "バックアップファイルを作成",
   "backupRestoreTitle": "バックアップを復元",
   "backupRestoreDesc": "バックアップの.zipファイルを選んでデータを復元します。(旧.dbファイルも対応)",
-  "backupRestoreWarning": "注意: 既存のデータはすべて削除されます。復元後はアプリの再起動が必要です。",
+  "backupRestoreWarning": "注意: 現在のデータはバックアップの内容に置き換えられます。",
   "backupRestoreButton": "バックアップファイルを選択",
   "backupProcessing": "処理中...",
   "backupProgressDb": "データベース準備中...",
@@ -1236,7 +1352,7 @@
   },
   "backupRestoreConfirmButton": "復元",
   "backupRestoreSuccessTitle": "復元完了",
-  "backupRestoreSuccessContent": "バックアップデータを復元しました。\n変更を完全に反映するにはアプリを再起動してください。",
+  "backupRestoreSuccessContent": "復元が完了しました。確認すると、復元したデータでホーム画面を開きます。",
   "backupRestoreFailed": "復元に失敗しました: {error}",
   "@backupRestoreFailed": {
     "placeholders": {

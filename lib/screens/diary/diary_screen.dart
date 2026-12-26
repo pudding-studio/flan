@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
@@ -9,8 +10,9 @@ import '../../models/character/start_scenario.dart';
 import '../../models/chat/chat_message.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/chat_room.dart';
-import '../../models/chat/chat_model.dart';
+import '../../services/chat_model_resolver.dart';
 import '../../models/chat/model_preset.dart';
+import '../../widgets/chat/feature_model_selector.dart';
 import '../../models/chat/unified_model.dart';
 import '../../models/diary/diary_entry.dart';
 import '../../providers/chat_model_provider.dart';
@@ -40,13 +42,15 @@ class DiaryScreen extends StatefulWidget {
 class _DiaryScreenState extends State<DiaryScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final AiService _aiService = AiService();
+  int _requestNumber = 0;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   Character? _character;
   ChatRoom? _chatRoom;
   StartScenario? _selectedScenario;
   bool _isLoading = true;
-  bool _isGenerating = false;
+  String? _generatingDate;
+  bool get _isGenerating => _generatingDate != null;
 
   // Calendar state
   late DateTime _currentMonth;
@@ -149,14 +153,18 @@ class _DiaryScreenState extends State<DiaryScreen> {
     });
   }
 
-  Future<UnifiedModel> _getModel() async {
+  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
+    final override = prompt.generation.modelId;
+    if (override != null) return ChatModelResolver.loadStored(override);
     final diaryProvider = context.read<DiaryModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
-    return ModelPreset.resolveModel(
-      featureInitialized: diaryProvider.initialized,
+    final l10n = AppLocalizations.of(context);
+    await diaryProvider.initialized;
+    return ChatModelResolver.resolve(
+      provider: chatProvider,
       preset: diaryProvider.modelPreset,
-      customModel: diaryProvider.selectedModel,
-      chatProvider: chatProvider,
+      customModelId: diaryProvider.selectedModelId,
+      l10n: l10n,
     );
   }
 
@@ -174,9 +182,16 @@ class _DiaryScreenState extends State<DiaryScreen> {
     return parts.join('\n\n');
   }
 
-  Future<void> _generateDiary(String date) async {
+  Future<void> _generateDiary(
+    String date, {
+    List<DiaryEntry> previous = const [],
+  }) async {
+    if (_isGenerating) return;
+    final l10n = AppLocalizations.of(context);
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    setState(() => _isGenerating = true);
+    setState(() => _generatingDate = date);
+    final requestNumber = ++_requestNumber;
+    var savedResult = false;
     try {
       // Get chat messages for the target date
       final allMessages = await _db.readChatMessagesByChatRoom(widget.chatRoomId);
@@ -217,49 +232,60 @@ class _DiaryScreenState extends State<DiaryScreen> {
           : summaries;
       final summaryText = relevantSummaries.map((s) => s.summaryContent).join('\n\n');
 
-      final model = await _getModel();
-      final diaryTemplate = await AuxiliaryPromptService.instance
-          .getEffectiveContent(AuxiliaryPromptKey.diaryGenerate);
-      final systemPrompt = diaryTemplate.replaceAll(
-        '{{output_language}}',
-        outputLanguage,
+      final prompt = await AuxiliaryPromptService.instance.prepare(
+        AuxiliaryPromptKey.diaryGenerate,
+        characterId: widget.characterId,
+        variables: {'output_language': outputLanguage},
       );
-
       final userMessage = 'Target date: $date\n\n'
           '${worldview.isNotEmpty ? '$worldview\n\n' : ''}'
           '${summaryText.isNotEmpty ? '## Episode Summaries\n$summaryText\n\n' : ''}'
           '## Chat Messages on $date\n$messageText';
 
       final response = await _aiService.sendMessage(
-        systemPrompt: systemPrompt,
-        contents: [
-          {'role': 'user', 'parts': [{'text': userMessage}]}
-        ],
-        model: model,
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withUser(userMessage),
+        model: await _getModel(prompt),
+        promptParameters: prompt.generation.parameters(),
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
         logType: 'diary',
       );
 
       final entries = DiaryParser.parse(response.text, chatRoomId: widget.chatRoomId, date: date);
-      for (final entry in entries) {
-        await _db.createDiaryEntry(entry);
+      if (!mounted) return;
+      if (entries.isEmpty || entries.any((e) => e.content.trim().isEmpty)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.diaryIncompleteResponse)),
+        );
+        return;
+      }
+      final saved = await _db.replaceDiaryDay(
+        chatRoomId: widget.chatRoomId,
+        date: date,
+        expected: previous,
+        entries: entries,
+      );
+      if (!mounted) return;
+      savedResult = true;
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.diaryChangedWhileGenerating)),
+        );
+        await _reloadDayEntries(date);
+        return;
       }
 
-      _diaryDates.add(date);
-
-      // Reload entries for the selected date
-      if (_selectedDate == date) {
-        final updated = await _db.readDiaryEntriesByDate(widget.chatRoomId, date);
-        if (mounted) setState(() => _selectedDayEntries = updated);
-      }
+      await _reloadDayEntries(date);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).diaryGenerateFailed(e.toString()))),
-      );
+      showRequestError(context, e,
+          AppLocalizations.of(context).diaryGenerateFailed(e.toString()),
+          retry: savedResult ? null : () {
+            if (requestNumber == _requestNumber) _generateDiary(date, previous: previous);
+          });
     } finally {
-      if (mounted) setState(() => _isGenerating = false);
+      if (mounted) setState(() => _generatingDate = null);
     }
   }
 
@@ -269,6 +295,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
     final l10n = AppLocalizations.of(context);
 
     if (entries.isEmpty) {
+      if (_isGenerating) return;
       // Ask if user wants to generate
       final confirmed = await showDialog<bool>(
         context: context,
@@ -281,8 +308,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
           ],
         ),
       );
-      if (confirmed == true) {
-        setState(() => _selectedDate = date);
+      if (mounted && confirmed == true) {
+        setState(() {
+          _selectedDate = date;
+          _selectedDayEntries = [];
+        });
         await _generateDiary(date);
       }
     } else {
@@ -311,8 +341,15 @@ class _DiaryScreenState extends State<DiaryScreen> {
 
   Future<void> _reloadDayEntries(String date) async {
     final updated = await _db.readDiaryEntriesByDate(widget.chatRoomId, date);
-    if (!mounted || _selectedDate != date) return;
-    setState(() => _selectedDayEntries = updated);
+    if (!mounted) return;
+    setState(() {
+      if (updated.isEmpty) {
+        _diaryDates.remove(date);
+      } else {
+        _diaryDates.add(date);
+      }
+      if (_selectedDate == date) _selectedDayEntries = updated;
+    });
   }
 
   Future<void> _deleteDiaryEntry(DiaryEntry entry) async {
@@ -341,28 +378,23 @@ class _DiaryScreenState extends State<DiaryScreen> {
   }
 
   Future<void> _regenerateDiary() async {
-    if (_selectedDate == null || _isGenerating) return;
+    final date = _selectedDate;
+    if (date == null || _isGenerating) return;
+    final previous = List<DiaryEntry>.of(_selectedDayEntries);
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.diaryRegenerateTitle),
-        content: Text(l10n.diaryRegenerateContent(_selectedDate!)),
+        content: Text(l10n.diaryRegenerateContent(date)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.commonConfirm)),
         ],
       ),
     );
-    if (confirmed != true) return;
-
-    // Delete existing entries for this date
-    for (final entry in _selectedDayEntries) {
-      await _db.deleteDiaryEntry(entry.id!);
-    }
-    setState(() => _selectedDayEntries = []);
-
-    await _generateDiary(_selectedDate!);
+    if (!mounted || confirmed != true) return;
+    await _generateDiary(date, previous: previous);
   }
 
   // ── Calendar helpers ──
@@ -391,6 +423,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         iconTheme: IconThemeData(color: onSecondary),
         title: Text('Diary', style: TextStyle(color: onSecondary)),
         actions: [
+          RequestStop(owner: _aiService),
           IconButton(
             icon: Icon(Icons.menu, color: onSecondary),
             tooltip: AppLocalizations.of(context).diarySettingsTooltip,
@@ -585,7 +618,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
 
     if (_selectedDayEntries.isEmpty) {
       return Center(
-        child: _isGenerating
+        child: _generatingDate == _selectedDate
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -626,7 +659,12 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.refresh, size: 20),
+                  icon: _generatingDate == _selectedDate
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 20),
                   tooltip: l10n.diaryRegenerateTooltip,
                   onPressed: _isGenerating ? null : _regenerateDiary,
                 ),
@@ -722,16 +760,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
           child: Consumer<DiaryModelProvider>(
             builder: (context, provider, _) {
               final l10n = AppLocalizations.of(context);
-              final providerOptions = ProviderOption.buildOptions(provider.customProviders);
-
-              ProviderOption? currentProviderOption;
-              if (provider.modelPreset == ModelPreset.custom) {
-                currentProviderOption = providerOptions.where(
-                  (o) => o.builtInProvider == provider.selectedProvider,
-                ).firstOrNull;
-                currentProviderOption ??= providerOptions.firstOrNull;
-              }
-
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -770,33 +798,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   ],
                   if (provider.modelPreset == ModelPreset.custom) ...[
                     const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.diaryProvider,
-                      child: CommonDropdownButton<ProviderOption>(
-                        value: currentProviderOption,
-                        items: providerOptions,
-                        onChanged: (option) {
-                          if (option == null) return;
-                          if (option.isCustom) {
-                            provider.setProvider(ChatModelProvider.custom);
-                          } else {
-                            provider.setProvider(option.builtInProvider!);
-                          }
-                        },
-                        labelBuilder: (o) => o.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.diaryChatModel,
-                      child: CommonDropdownButton<UnifiedModel>(
-                        value: provider.selectedModel,
-                        items: provider.availableModels,
-                        onChanged: (m) { if (m != null) provider.setModel(m); },
-                        labelBuilder: (m) => m.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
+                    FeatureModelSelector(
+                      modelId: provider.selectedModelId,
+                      providerLabel: l10n.diaryProvider,
+                      modelLabel: l10n.diaryChatModel,
+                      onChanged: provider.setModel,
                     ),
                   ],
                   const SizedBox(height: 24),

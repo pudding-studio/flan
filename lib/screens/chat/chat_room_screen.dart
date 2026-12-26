@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:vibration/vibration.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../l10n/app_localizations.dart';
@@ -32,10 +33,12 @@ import '../../services/agent_summary_service.dart';
 import '../../services/auto_summary_service.dart';
 import '../../services/chat_api_data_builder.dart';
 import '../../services/chat_branch_service.dart';
+import 'branch_tree_screen.dart';
 import '../../services/chat_model_resolver.dart';
 import '../../services/emotion_service.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/unified_model.dart';
+import '../../models/chat/model_preset.dart';
 import '../../utils/metadata_parser.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../providers/chat_background_provider.dart';
@@ -74,6 +77,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   DrawerTab _drawerTab = DrawerTab.info;
   final DatabaseHelper _db = DatabaseHelper.instance;
   final AiService _aiService = AiService();
+  int _requestNumber = 0;
   final AutoSummaryService _autoSummaryService = AutoSummaryService();
   final EmotionService _emotionService = EmotionService();
   final AudioPlayer _notificationPlayer = AudioPlayer(
@@ -88,7 +92,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   StartScenario? _startScenario;
   List<ChatMessage> _messages = [];
   List<CoverImage> _coverImages = [];
-  List<CoverImage> _additionalImages = [];
   List<CoverImage> _backgroundImages = [];
   Map<String, String> _imagePathMap = {}; // image name → file path
   // Subset of _imagePathMap restricted to additional images. Used by the
@@ -118,15 +121,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   List<ChatPrompt> _chatPrompts = [];
   List<Persona> _personas = [];
   List<PromptRegexRule> _regexRules = [];
-  // Set when chatRoom.modelPreset == 'custom' and the saved selectedModelId
-  // is not present in the provider's available models. Send-time code
-  // re-checks this and aborts with a clear error rather than silently
-  // sending with whatever model the provider currently exposes.
-  String? _customModelLoadFailedId;
   final FocusNode _messageFocusNode = FocusNode();
 
+  int get _visibleMessageCount =>
+      (_messages.length - _hiddenNewMessageCount).clamp(0, _messages.length);
+
   late final ChatSearchController _searchController = ChatSearchController(
-    messagesProvider: () => _messages,
+    messagesProvider: () => _hiddenNewMessageCount == 0
+        ? _messages
+        : _messages.sublist(0, _visibleMessageCount),
     displayContentBuilder: _buildDisplayContent,
     itemScrollController: _itemScrollController,
     itemPositionsListener: _itemPositionsListener,
@@ -173,6 +176,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           _hiddenNewMessageCount = 0;
         }
       });
+      if (shouldReveal) _searchController.refresh();
     }
   }
 
@@ -324,32 +328,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (!mounted) return;
 
-      // Restore per-room model selection (only for custom preset).
-      // If the saved model is missing we record the failure instead of
-      // silently leaving the provider on its current default — send-time
-      // code will retry the lookup and surface a clear error if it
-      // still cannot be resolved.
-      String? customModelLoadFailedId;
-      if (chatRoom.modelPreset == 'custom' && chatRoom.selectedModelId != null) {
-        final modelProvider = context.read<ChatModelSettingsProvider>();
-        final savedId = chatRoom.selectedModelId!;
-        final available = modelProvider.availableModels;
-        final match = available.where((m) => m.id == savedId);
-        if (match.isNotEmpty) {
-          if (modelProvider.selectedModel.id != savedId) {
-            await modelProvider.setModel(match.first);
-          }
-        } else {
-          customModelLoadFailedId = savedId;
-        }
-      }
       setState(() {
         _chatRoom = chatRoom;
         _character = character;
         _startScenario = startScenario;
         _messages = messages;
         _coverImages = coverImages;
-        _additionalImages = additionalImages;
         _backgroundImages = backgroundImages;
         _imagePathMap = imagePathMap;
         _additionalImagePathMap = additionalImagePathMap;
@@ -360,9 +344,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _chatPrompts = chatPrompts;
         _personas = personas;
         _regexRules = regexRules;
-        _customModelLoadFailedId = customModelLoadFailedId;
         _isLoading = false;
       });
+      _searchController.refresh();
 
     } catch (e) {
       debugPrint('Error loading chat data: $e');
@@ -410,9 +394,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     setState(() => _sendingPhase = SendingPhase.preparing);
 
+    final requestNumber = ++_requestNumber;
+    var requesting = false;
     String? replyText;
     var pinCreated = false;
     try {
+      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
+      final model = await _resolveModel();
+      if (!mounted) return;
       // Fetch and prepend unused favorite community posts
       final favoritePosts = await _db.readUnusedFavoritePosts(widget.chatRoomId);
       String favoritePrefix = '';
@@ -427,8 +416,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         favoritePrefix = '【SNS|${parts.join('\n\n')}】';
       }
 
-      final tokenizerProvider = context.read<TokenizerProvider>();
-      final tokenizer = tokenizerProvider.selectedTokenizer;
       String combinedUserMessage;
       int excludeId;
 
@@ -481,14 +468,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         await _db.markFavoritePostsAsUsed(favoritePosts.map((p) => p.id!).toList());
       }
 
-      _messageController.clear();
-
-      // The model decides whether the context may go out as a PDF, so it is
-      // resolved before the request is assembled.
-      final modelProvider = context.read<ChatModelSettingsProvider>();
-      await modelProvider.initialized;
-      final model = await _resolveModel();
-
+      if (!mounted) return;
+      if (_messageController.text.trim() == text) _messageController.clear();
       final apiData = await _buildApiData(
         model: model,
         userMessage: combinedUserMessage,
@@ -497,6 +478,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
 
+      requesting = true;
       final aiResponse = await _aiService.sendMessage(
         systemPrompt: apiData.systemPrompt,
         contents: apiData.contents,
@@ -506,6 +488,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         characterId: _character?.id,
         onRetry: _showRetryAttempt,
       );
+      requesting = false;
 
       // Stage 3: Apply outputModify to AI response
       final responseText = RegexProcessor.apply(
@@ -529,8 +512,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       replyText = responseText;
 
       // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-      await _db.updateChatRoom(_chatRoom!.copyWith(updatedAt: DateTime.now()));
+      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId, markUpdated: true);
     } catch (e) {
       debugPrint('Error sending message: $e');
       if (mounted) {
@@ -538,9 +520,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
             ? e.toString()
             : l10n.chatRoomMessageSendFailed(e.toString());
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        showRequestError(context, e, message, retry: !requesting ? null : () {
+          if (_requestNumber == requestNumber) _resendLastUserMessage();
+        });
       }
     } finally {
       await _completeReply(replyText, pinCreated: pinCreated);
@@ -582,6 +564,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _hiddenNewMessageCount = 0;
       _hasNewMessage = false;
     });
+    _searchController.refresh();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_itemScrollController.isAttached) return;
       _itemScrollController.scrollTo(
@@ -664,10 +647,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (!confirmed) return;
 
     try {
-      await _db.deleteChatMessageMetadataByMessage(messageId);
       await _db.deleteChatMessage(messageId);
-      // Update chat room total token count
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
       await _loadChatData(showLoading: false);
       if (!mounted) return;
       CommonDialog.showSnackBar(
@@ -716,10 +696,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     try {
       final cleanedContent = rawContent;
 
+      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
       await _updateMetadataFromContent(message, rawContent);
 
-      final tokenizerProvider = context.read<TokenizerProvider>();
-      final tokenizer = tokenizerProvider.selectedTokenizer;
       final tokenCount = TokenCounter.estimateTokenCount(cleanedContent, tokenizer: tokenizer);
 
       final updatedMessage = message.copyWith(
@@ -730,6 +709,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       await _db.updateChatMessage(updatedMessage);
       await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
+      if (!mounted) return;
       _editController.cancel();
       await _loadChatData(showLoading: false);
       if (!mounted) return;
@@ -900,7 +880,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void _pickEmotion(int messageId, String reply) {
     final character = _character;
     if (character == null) return;
-    final model = context.read<ChatModelSettingsProvider>().subModel;
+    if (!mounted) return;
+    final provider = context.read<ChatModelSettingsProvider>();
+    if (provider.hasSubLoadFailed) return;
+    final model = provider.subModel;
     final history = List<ChatMessage>.of(_messages);
     unawaited(_emotionService
         .pickForReply(
@@ -968,6 +951,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     // message. ScrollablePositionedList leaves the previous index-0 pinned
     // to its physical position on insertion, so without this nudge the new
     // message would land just below the viewport.
+    if (wasScrolledUp && delta > 0) _searchController.refresh();
     if (!wasScrolledUp && delta > 0 && _messages.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_itemScrollController.isAttached) return;
@@ -980,60 +964,63 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  /// Resolves the model to use for the next API call. Unlike a simple
-  /// getter, this verifies that the saved choice (primary, sub, or this
-  /// chat room's per-room custom model) actually resolves to an available
-  /// model. If the saved choice is missing it retries once after
-  /// refreshing the catalog from disk, and only throws if the model is
-  /// still unavailable. Throwing is intentional: it prevents send paths
-  /// from silently substituting a default (e.g. Google AIS Gemini Pro)
-  /// when the user's chosen model can't be found.
-  Future<UnifiedModel> _resolveModel() async {
-    final provider = context.read<ChatModelSettingsProvider>();
-    final l10n = AppLocalizations.of(context);
-    final resolution = await ChatModelResolver.resolve(
-      provider: provider,
-      chatRoom: _chatRoom,
-      customModelLoadFailedId: _customModelLoadFailedId,
-      subModelLoadFailedMessage: l10n.chatRoomSubModelLoadFailed,
-      primaryModelLoadFailedMessage: l10n.chatRoomMainModelLoadFailed,
-      customModelLoadFailedMessage: l10n.chatRoomCustomModelLoadFailed,
-    );
-    if (resolution.clearCustomLoadFailedFlag && mounted) {
-      setState(() => _customModelLoadFailedId = null);
+  Future<UnifiedModel> _resolveModel() => ChatModelResolver.resolve(
+    provider: context.read<ChatModelSettingsProvider>(),
+    preset: ModelPreset.fromString(_chatRoom?.modelPreset),
+    customModelId: _chatRoom?.selectedModelId,
+    l10n: AppLocalizations.of(context),
+  );
+
+  Future<void> _saveRoomSettings(ChatRoom updated) async {
+    final previous = _chatRoom!;
+    setState(() => _chatRoom = updated);
+    try {
+      await _db.updateChatRoom(updated, previous: previous);
+    } catch (_) {
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).customModelSaveFailed,
+      );
+      await _loadChatData(showLoading: false);
     }
-    return resolution.model;
   }
 
   Future<void> _onModelPresetChanged(String preset) async {
     if (_chatRoom == null) return;
+    final provider = context.read<ChatModelSettingsProvider>();
+    await provider.initialized;
+    if (!mounted || _chatRoom == null) return;
     final updated = _chatRoom!.copyWith(
+      selectedModelId: _chatRoom!.selectedModelId ??
+          (preset == ModelPreset.custom.name && !provider.hasPrimaryLoadFailed
+              ? provider.selectedModel.id
+              : null),
       modelPreset: preset,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onModelChanged(UnifiedModel model) async {
-    final provider = context.read<ChatModelSettingsProvider>();
-    await provider.setModel(model);
-
-    if (_chatRoom != null) {
-      final updated = _chatRoom!.copyWith(selectedModelId: model.id);
-      await _db.updateChatRoom(updated);
-      _chatRoom = updated;
-    }
+    if (_chatRoom == null) return;
+    final updated = _chatRoom!.copyWith(selectedModelId: model.id);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onPromptChanged(int? promptId) async {
-    if (_chatRoom == null) return;
-    final updated = _chatRoom!.copyWith(
+    if (_chatRoom == null || promptId == _chatRoom!.selectedChatPromptId) return;
+    _regexRules = [];
+    await _saveRoomSettings(_chatRoom!.copyWith(
       selectedChatPromptId: promptId,
+      selectedConditionPresetId: null,
       updatedAt: DateTime.now(),
-    );
-    await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    ));
+    if (promptId == null || !mounted) return;
+    final rules = await _db.readPromptRegexRules(promptId);
+    if (!mounted || _chatRoom?.selectedChatPromptId != promptId) return;
+    setState(() => _regexRules = rules);
+    _searchController.refresh();
   }
 
   Future<void> _onPresetChanged(int? presetId) async {
@@ -1042,8 +1029,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       selectedConditionPresetId: presetId,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onShowImagesChanged(bool value) async {
@@ -1052,8 +1038,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       showImages: value,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onPersonaChanged(int? personaId) async {
@@ -1062,12 +1047,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       selectedPersonaId: personaId,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    final personas = await _db.readPersonas(_chatRoom!.characterId);
-    setState(() {
-      _chatRoom = updated;
-      _personas = personas;
-    });
+    await _saveRoomSettings(updated);
+    final personas = await _db.readPersonas(updated.characterId);
+    if (mounted) setState(() => _personas = personas);
   }
 
   Future<void> _onAutoPinMessageCountChanged(int? count) async {
@@ -1076,8 +1058,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       autoPinByMessageCount: count,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _resendLastUserMessage() async {
@@ -1088,6 +1069,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     setState(() => _sendingPhase = SendingPhase.preparing);
 
+    final requestNumber = ++_requestNumber;
+    var requesting = false;
     String? replyText;
     var pinCreated = false;
     try {
@@ -1104,6 +1087,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
 
+      requesting = true;
       final aiResponse2 = await _aiService.sendMessage(
         systemPrompt: apiData.systemPrompt,
         contents: apiData.contents,
@@ -1113,6 +1097,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         characterId: _character?.id,
         onRetry: _showRetryAttempt,
       );
+      requesting = false;
 
       // Stage 3: Apply outputModify to AI response
       final responseText2 = RegexProcessor.apply(
@@ -1138,8 +1123,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       replyText = responseText2;
 
       // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-      await _db.updateChatRoom(_chatRoom!.copyWith(updatedAt: DateTime.now()));
+      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId, markUpdated: true);
     } catch (e) {
       debugPrint('Error resending message: $e');
       if (!mounted) return;
@@ -1147,9 +1131,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
           ? e.toString()
           : l10n.chatRoomMessageRetryFailed(e.toString());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      showRequestError(context, e, message, retry: !requesting ? null : () {
+          if (_requestNumber == requestNumber) _resendLastUserMessage();
+        });
     } finally {
       await _completeReply(replyText, pinCreated: pinCreated);
     }
@@ -1196,11 +1180,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  Future<void> _showBranches() async {
+    if (_isSending) return;
+    FocusScope.of(context).unfocus();
+    final room = await BranchTreeScreen.choose(context,
+        currentId: widget.chatRoomId, characterId: _character!.id);
+    if (!mounted || room == null || room == widget.chatRoomId || _isSending) return;
+    if (_messageController.text.isNotEmpty) {
+      final l = AppLocalizations.of(context);
+      final discard = await CommonDialog.showConfirmation(
+        context: context, title: l.branchTree, content: l.branchLeave,
+        confirmText: l.auxDiscardChanges, isDestructive: true,
+      );
+      if (!mounted || discard != true) return;
+    }
+    Navigator.pushReplacement(context, MaterialPageRoute(
+      builder: (_) => ChatRoomScreen(chatRoomId: room),
+    ));
+  }
+
   Future<void> _regenerateMessage(int messageId) async {
     if (_isSending) return;
 
     setState(() => _sendingPhase = SendingPhase.preparing);
 
+    final requestNumber = ++_requestNumber;
+    var requesting = false;
     String? replyText;
     var pinCreated = false;
     try {
@@ -1225,6 +1230,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
 
+      requesting = true;
       final aiResponse3 = await _aiService.sendMessage(
         systemPrompt: apiData.systemPrompt,
         contents: apiData.contents,
@@ -1234,6 +1240,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         characterId: _character?.id,
         onRetry: _showRetryAttempt,
       );
+      requesting = false;
 
       // Stage 3: Apply outputModify to AI response
       final responseText3 = RegexProcessor.apply(
@@ -1266,9 +1273,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
           ? e.toString()
           : l10n.chatRoomMessageRegenerateFailed(e.toString());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      showRequestError(context, e, message, retry: !requesting ? null : () {
+          if (_requestNumber == requestNumber) _regenerateMessage(messageId);
+        });
     } finally {
       await _completeReply(
         replyText,
@@ -1280,7 +1287,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Widget _buildMessage(ChatMessage message, int index) {
     final isUser = message.role == MessageRole.user;
-    final visibleCount = _messages.length - _hiddenNewMessageCount;
+    final visibleCount = _visibleMessageCount;
     final isLastMessage = index == visibleCount - 1;
     final metadata = message.id != null ? _metadataMap[message.id!] : null;
     final isSummaryThreshold =
@@ -1367,7 +1374,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         selectedPersonaId: _chatRoom!.selectedPersonaId,
         initialTab: _drawerTab,
         onTabChanged: (tab) => _drawerTab = tab,
-        onChatRoomUpdated: () => _loadChatData(showLoading: false),
+        onMemoSaved: (memo) {
+          if (mounted) setState(() => _chatRoom = _chatRoom?.copyWith(memo: memo));
+        },
+        onDescriptionSaved: (description) {
+          if (mounted) setState(() => _character = _character?.copyWith(description: description));
+        },
         chatPrompts: _chatPrompts,
         personas: _personas,
         onModelChanged: _onModelChanged,
@@ -1415,6 +1427,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               ),
               actions: [
                 CommonAppBarIconButton(
+                  icon: Icons.account_tree_outlined,
+                  onPressed: _isSending ? null : _showBranches,
+                  tooltip: l10n.branchTree,
+                  offsetX: 10.0,
+                ),
+                CommonAppBarIconButton(
                   icon: Icons.search,
                   onPressed: _searchController.toggle,
                   tooltip: l10n.chatRoomSearchTooltip,
@@ -1436,9 +1454,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   },
                   child: Builder(
                     builder: (context) {
-                      final visibleCount =
-                          (_messages.length - _hiddenNewMessageCount)
-                              .clamp(0, _messages.length);
+                      final visibleCount = _visibleMessageCount;
                       return ScrollablePositionedList.builder(
                         itemScrollController: _itemScrollController,
                         itemPositionsListener: _itemPositionsListener,
@@ -1472,6 +1488,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       _hasNewMessage = false;
                       _hiddenNewMessageCount = 0;
                     });
+                    _searchController.refresh();
                     _itemScrollController.scrollTo(
                       index: 0,
                       duration: const Duration(milliseconds: 300),
@@ -1479,9 +1496,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     );
                   },
                   onScrollToTop: () {
-                    final visibleCount =
-                        (_messages.length - _hiddenNewMessageCount)
-                            .clamp(0, _messages.length);
+                    final visibleCount = _visibleMessageCount;
                     _itemScrollController.scrollTo(
                       index: visibleCount,
                       duration: const Duration(milliseconds: 300),
@@ -1493,6 +1508,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       _hasNewMessage = false;
                       _hiddenNewMessageCount = 0;
                     });
+                    _searchController.refresh();
                     _itemScrollController.scrollTo(
                       index: 0,
                       duration: const Duration(milliseconds: 300),
@@ -1510,6 +1526,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             retryAttempt: _retryAttempt,
             isMorePanelOpen: _showMorePanel,
             onSend: _sendMessage,
+            stopButton: _sendingPhase == SendingPhase.summarizing
+                ? RequestStop(summaryRoom: widget.chatRoomId)
+                : RequestStop(owner: _aiService, type: 'ai'),
             onMoreToggle: _showMoreMenu,
           ),
           if (_showMorePanel)

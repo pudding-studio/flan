@@ -35,9 +35,6 @@ class _BackgroundImageTabState extends State<BackgroundImageTab> {
   final Map<int, TextEditingController> _editControllers = {};
   final ImagePicker _imagePicker = ImagePicker();
 
-  int _nextTempId = -1;
-  int _getNextTempId() => _nextTempId--;
-
   @override
   void dispose() {
     for (var controller in _editControllers.values) {
@@ -75,7 +72,7 @@ class _BackgroundImageTabState extends State<BackgroundImageTab> {
 
       setState(() {
         final newImage = CoverImage(
-          id: _getNextTempId(),
+          id: CoverImage.nextTemporaryId(widget.images),
           characterId: -1,
           name: originalName.isNotEmpty
               ? originalName
@@ -104,10 +101,7 @@ class _BackgroundImageTabState extends State<BackgroundImageTab> {
       itemName: image.name,
     );
 
-    if (confirmed) {
-      if (image.path != null) {
-        await CharacterImageStorage.deleteImage(image.path!);
-      }
+    if (confirmed && mounted) {
       setState(() {
         widget.images.remove(image);
       });

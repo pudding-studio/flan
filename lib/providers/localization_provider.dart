@@ -53,13 +53,20 @@ class LocalizationProvider extends ChangeNotifier {
     }
   }
 
+  static Locale? _savedLocale(SharedPreferences prefs) {
+    final code = prefs.get(_appLocaleKey);
+    return code is String && _isSupportedCode(code) ? Locale(code) : null;
+  }
+
+  /// Use the same app language for services that run without a widget tree.
+  static Future<Locale> loadEffectiveLocale() async {
+    final prefs = await SharedPreferences.getInstance();
+    return _savedLocale(prefs) ?? _resolveSystemLocale();
+  }
+
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-
-    final localeCode = prefs.getString(_appLocaleKey);
-    if (localeCode != null && _isSupportedCode(localeCode)) {
-      _appLocale = Locale(localeCode);
-    }
+    _appLocale = _savedLocale(prefs);
 
     final aiCode = prefs.getString(_aiResponseLocaleKey);
     if (aiCode != null && aiCode.isNotEmpty) {

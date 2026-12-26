@@ -9,6 +9,10 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get startupStorageError =>
+      '저장된 데이터를 열 수 없습니다. 저장 공간과 앱의 접근 권한을 확인한 뒤 다시 시도해 주세요.';
+
+  @override
   String get navCharacter => '캐릭터';
 
   @override
@@ -178,7 +182,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get settingsAuxiliaryPromptsSubtitle =>
-      '에이전트/요약/SNS 등 기능별 시스템 프롬프트 편집';
+      '에이전트, 요약, SNS 등의 메시지 역할과 본문 편집';
 
   @override
   String get settingsAutoSummary => '자동 요약';
@@ -202,7 +206,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxPromptFlanAgentTitle => 'Flan 에이전트 프롬프트';
 
   @override
-  String get auxPromptFlanAgentSubtitle => '캐릭터 탭의 캐릭터 생성용 시스템 프롬프트';
+  String get auxPromptFlanAgentSubtitle => '캐릭터 탭의 캐릭터 생성용 프롬프트';
 
   @override
   String get auxPromptChatTranslationTitle => '채팅 프롬프트 번역';
@@ -255,6 +259,226 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get auxTabNewsEventGenerate => '이벤트';
+
+  @override
+  String get auxAddMessage => '메시지 추가';
+
+  @override
+  String get auxMessageHelp =>
+      'System은 하나의 지시문으로 합쳐집니다. User와 Assistant는 작성한 순서대로 실제 입력 앞에 붙습니다.';
+
+  @override
+  String get auxMoveUp => '위로 이동';
+
+  @override
+  String get auxMoveDown => '아래로 이동';
+
+  @override
+  String get auxDeleteMessageConfirm => '이 메시지의 자국어와 영어 내용을 모두 삭제할까요?';
+
+  @override
+  String get auxPromptLoadError => '프롬프트를 불러오지 못했습니다.';
+
+  @override
+  String get nextInvalidGeneration => '응답에서 저장할 내용을 찾지 못했습니다.';
+
+  @override
+  String get snsDraftFailed => '임시 저장에 실패했습니다.';
+
+  @override
+  String get newsPending => '저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.';
+
+  @override
+  String get auxPreview => '전송 미리보기';
+
+  @override
+  String get auxPreviewHelp =>
+      '현재 편집본과 아래 예시 입력을 조합합니다. 테스트를 누르면 선택한 모델에 요청이 전송되며 비용이 발생할 수 있습니다. 실제 대화와 생성 결과에는 반영하지 않습니다.';
+
+  @override
+  String get auxPreviewInput => '예시 입력';
+
+  @override
+  String get auxPreviewRun => '테스트 실행';
+
+  @override
+  String get auxPreviewResult => '테스트 응답';
+
+  @override
+  String get auxPreviewTokens => '예상 토큰';
+
+  @override
+  String get auxPreviewBlank => '빈 메시지 제외';
+
+  @override
+  String get auxPreviewUnknown => '값이 없거나 지원하지 않는 변수';
+
+  @override
+  String get auxPreviewMissing => '사용할 모델을 확인하세요.';
+
+  @override
+  String get auxPreviewFailed => '요청에 실패했습니다. 모델과 API 설정을 확인하세요.';
+
+  @override
+  String get auxPreviewNative => '영어가 비어 자국어 사용';
+
+  @override
+  String get auxPreviewMood => '커뮤니티 분위기';
+
+  @override
+  String get auxPreset => '프리셋';
+
+  @override
+  String get auxBase => '기본 프롬프트';
+
+  @override
+  String get auxPresetSaveAs => '편집본을 새 프리셋으로 저장';
+
+  @override
+  String get auxPresetSelect => '모두에게 적용';
+
+  @override
+  String get auxPresetCharacters => '캐릭터별 지정';
+
+  @override
+  String get auxPresetInherit => '공통 설정 따르기';
+
+  @override
+  String get auxPresetRename => '이름 바꾸기';
+
+  @override
+  String get auxPresetNameError => '이름이 비어 있거나 중복됩니다.';
+
+  @override
+  String get auxPresetNoCharacter => '등록된 캐릭터가 없습니다.';
+
+  @override
+  String get auxPresetGeneration => '생성 설정';
+
+  @override
+  String get auxPresetTemperature => '온도 (0~2)';
+
+  @override
+  String get auxPresetLimit => '최대 출력 토큰';
+
+  @override
+  String get auxPresetModel => '모델';
+
+  @override
+  String get auxPresetInvalid => '온도는 0~2, 출력 토큰은 양의 정수로 입력하세요.';
+
+  @override
+  String get auxPresetImport => 'JSON에서 새 프리셋 가져오기';
+
+  @override
+  String get auxPresetExport => '편집본을 JSON으로 내보내기';
+
+  @override
+  String get auxPresetBadFile => '이 기능에 맞는 프리셋 파일인지 확인하세요.';
+
+  @override
+  String get auxPresetInherited => '기능 설정 사용';
+
+  @override
+  String get auxPresetAssignmentHelp => '지정하지 않으면 공통 프리셋을 사용합니다.';
+
+  @override
+  String get auxHistory => '버전 기록 및 비교';
+
+  @override
+  String get auxBuiltin => '내장 기본값';
+
+  @override
+  String get auxRevision => '비교할 버전';
+
+  @override
+  String get auxCurrent => '현재 편집본';
+
+  @override
+  String get auxRestore => '이 버전 복원';
+
+  @override
+  String get auxRestoreConfirm =>
+      '편집본을 선택한 버전으로 교체하고 저장합니다. 저장된 이전 내용은 기록에 남고, 저장하지 않은 변경은 사라집니다.';
+
+  @override
+  String get auxNoDifference => '차이가 없습니다.';
+
+  @override
+  String get auxHistoryHint => '내용이 변경된 최근 30개 버전을 프리셋별로 보관합니다.';
+
+  @override
+  String get auxVersionRemoved => '해당 메시지 없음';
+
+  @override
+  String get aiRequests => 'AI 요청 관리';
+
+  @override
+  String get aiRequestsHelp => '실행 중인 요청 중지 및 기능별 사용량';
+
+  @override
+  String get aiRequestStop => '생성 중지';
+
+  @override
+  String get aiRequestStopped => '생성을 중지했습니다.';
+
+  @override
+  String get aiRequestsRunning => '진행 중';
+
+  @override
+  String get aiRequestsEmpty => '진행 중인 요청이 없습니다.';
+
+  @override
+  String get aiRequestsUsage => '기능별 사용량';
+
+  @override
+  String get aiRequestsCount => '요청 수';
+
+  @override
+  String get aiRequestsMean => '평균 응답 시간';
+
+  @override
+  String get aiRequestsNote =>
+      '현재 기기에 남아 있는 요청 기록 기준입니다. 출력에는 추론 토큰을 포함합니다. 비용은 모델별 등록 단가로 추정하며 집계할 수 없는 항목은 제외합니다.';
+
+  @override
+  String get aiRequestFailures => '실패';
+
+  @override
+  String get aiRequestsPartial => '일부만 집계';
+
+  @override
+  String get aiRequestStopNote => '중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.';
+
+  @override
+  String get branchTree => '채팅 분기 트리';
+
+  @override
+  String get branchRoot => '시작 방';
+
+  @override
+  String get branchCurrent => '현재 방';
+
+  @override
+  String get branchFrom => '분기 지점';
+
+  @override
+  String get branchSourceGone => '원본 메시지 삭제됨';
+
+  @override
+  String get branchDetached => '원본 방 없음';
+
+  @override
+  String get branchLeave => '현재 입력한 메시지를 지우고 다른 방으로 이동할까요?';
+
+  @override
+  String get branchExpand => '하위 분기 펼치기';
+
+  @override
+  String get branchCollapse => '하위 분기 접기';
+
+  @override
+  String get branchDepth => '단계';
 
   @override
   String get auxLanguageNative => '자국어';
@@ -550,6 +774,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String chatDateYearsAgo(int years) {
     return '$years년 전';
   }
+
+  @override
+  String get tutorialSaveAndNext => '저장 후 다음';
+
+  @override
+  String get tutorialSetupFailed => '설정을 저장하지 못했습니다. 다시 시도해 주세요.';
 
   @override
   String get tutorialPrevious => '이전';
@@ -1155,6 +1385,13 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get characterEditDraftConflictHint =>
+      '초안을 저장하면 같은 항목에 나중에 반영된 변경 사항을 덮어쓸 수 있습니다.';
+
+  @override
+  String get characterEditDiscardDraft => '초안 삭제';
+
+  @override
   String get characterEditDraftLoad => '불러오기';
 
   @override
@@ -1558,6 +1795,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customModelDeleteModelTitle => '모델 삭제';
 
   @override
+  String get customModelKeysExcluded => 'API 키는 파일에 포함되지 않습니다.';
+
+  @override
   String get customModelNoExportable => '내보낼 커스텀 모델이 없습니다';
 
   @override
@@ -1601,6 +1841,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get customModelEndpointHint => '예: https://openrouter.ai/api';
+
+  @override
+  String get customModelInvalidEndpoint =>
+      'http:// 또는 https://로 시작하는 서버 주소를 입력해 주세요.';
 
   @override
   String get customModelRetrySection => '실패 시 재전송';
@@ -1705,6 +1949,24 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get promptEditTabOther => '기타설정';
+
+  @override
+  String get promptTemplateSystem => '시스템';
+
+  @override
+  String get promptTemplateCharacter => '시스템 프롬프트';
+
+  @override
+  String get promptTemplateUser => '사용자 정보';
+
+  @override
+  String get promptTemplateSummary => '요약 기록';
+
+  @override
+  String get promptTemplateHistory => '채팅 기록';
+
+  @override
+  String get promptTemplateInstruction => '시스템 지시';
 
   @override
   String get promptEditNameLabel => '프롬프트 이름';
@@ -1823,6 +2085,24 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get chatModelNoApiKey => '등록된 API 키가 없습니다';
+
+  @override
+  String get apiKeyDeleted => 'API 키를 삭제했습니다.';
+
+  @override
+  String apiKeyDeleteFailed(String error) {
+    return 'API 키를 삭제하지 못했습니다. $error';
+  }
+
+  @override
+  String apiKeyActivated(int number) {
+    return '$number번 API 키를 사용합니다.';
+  }
+
+  @override
+  String apiKeyNumber(int number) {
+    return '키 $number';
+  }
 
   @override
   String get apiKeyMultiInfo => '각 제공사별로 여러 개의 API 키를 등록할 수 있습니다.';
@@ -2079,6 +2359,12 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get diaryIncompleteResponse => '일기 본문이 비어 있어 저장하지 않았습니다. 다시 시도해 주세요.';
+
+  @override
+  String get diaryChangedWhileGenerating => '생성 중에 일기가 변경되어 새 내용으로 덮어쓰지 않았습니다.';
+
+  @override
   String get diaryGenerateTitle => '일기 생성';
 
   @override
@@ -2097,7 +2383,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String diaryRegenerateContent(String date) {
-    return '$date의 일기를 모두 삭제하고 다시 생성할까요?';
+    return '$date의 일기를 다시 생성할까요? 새 일기가 완성되면 기존 일기를 교체합니다.';
   }
 
   @override
@@ -2538,8 +2824,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get backupSectionTitle => '백업 생성';
 
   @override
+  String get backupWebSectionDesc =>
+      '캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 JSON 파일로 저장합니다. 웹 백업에는 API 키가 포함되지 않습니다.';
+
+  @override
+  String get backupWebRestoreDesc =>
+      'Flan 웹에서 만든 .json 파일을 선택하세요. 복원 후 필요한 API 키를 다시 입력하세요.';
+
+  @override
+  String get backupWebInvalidFile => 'Flan 웹 백업 .json 파일을 선택해주세요.';
+
+  @override
   String get backupSectionDesc =>
-      '캐릭터(이미지 포함), 채팅 기록, 프롬프트, 커스텀 모델, 설정 등 모든 데이터를 하나의 백업 파일로 내보냅니다.';
+      '캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 ZIP 파일로 저장합니다. 저장된 API 키가 포함될 수 있으므로 파일을 안전하게 보관하세요.';
 
   @override
   String get backupCreateButton => '백업 파일 생성';
@@ -2552,7 +2849,7 @@ class AppLocalizationsKo extends AppLocalizations {
       '백업 .zip 파일을 선택하여 데이터를 복원합니다. (기존 .db 파일도 지원)';
 
   @override
-  String get backupRestoreWarning => '주의: 기존 데이터가 모두 삭제됩니다. 복구 후 앱 재시작이 필요합니다.';
+  String get backupRestoreWarning => '주의: 현재 데이터가 백업 내용으로 대체됩니다.';
 
   @override
   String get backupRestoreButton => '백업 파일 선택';
@@ -2622,7 +2919,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get backupRestoreSuccessContent =>
-      '백업 데이터가 복구되었습니다.\n변경사항을 완전히 적용하려면 앱을 재시작해주세요.';
+      '백업 복구를 마쳤습니다. 확인을 누르면 복구한 데이터로 첫 화면을 다시 엽니다.';
 
   @override
   String backupRestoreFailed(String error) {

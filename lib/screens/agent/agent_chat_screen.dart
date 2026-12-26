@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -6,8 +7,9 @@ import '../../database/database_helper.dart';
 import '../../providers/localization_provider.dart';
 import '../../models/chat/chat_message.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../models/chat/chat_model.dart';
+import '../../services/chat_model_resolver.dart';
 import '../../models/chat/model_preset.dart';
+import '../../widgets/chat/feature_model_selector.dart';
 import '../../models/chat/unified_model.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../services/agent/agent_service.dart';
@@ -33,6 +35,8 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
   final ScrollController _scrollController = ScrollController();
 
   static const String _presetKey = 'agent_model_preset';
+  static const String _agentModelKey = 'agent_selected_model_id';
+  String? _agentModelId;
 
   late AgentService _agentService;
   int? _chatRoomId;
@@ -47,34 +51,39 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
   void initState() {
     super.initState();
     _agentService = AgentService(_db);
-    _loadPreset();
-    _loadData();
+    _loadPreset().then((_) {
+      if (mounted) _loadData();
+    });
   }
 
   Future<void> _loadPreset() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_presetKey);
+    _agentModelId = prefs.getString(_agentModelKey);
     if (saved != null && mounted) {
       setState(() => _modelPreset = ModelPreset.fromString(saved));
     }
   }
 
   Future<void> _setPreset(ModelPreset preset) async {
+    final provider = context.read<ChatModelSettingsProvider>();
+    if (preset == ModelPreset.custom && _agentModelId == null) {
+      await provider.initialized;
+      if (!mounted) return;
+      if (!provider.hasPrimaryLoadFailed) {
+        await _setAgentModel(provider.selectedModel);
+      }
+    }
+    if (!mounted) return;
     setState(() => _modelPreset = preset);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_presetKey, preset.name);
   }
 
-  UnifiedModel _resolveModel() {
-    final provider = context.read<ChatModelSettingsProvider>();
-    switch (_modelPreset) {
-      case ModelPreset.primary:
-        return provider.selectedModel;
-      case ModelPreset.secondary:
-        return provider.subModel;
-      case ModelPreset.custom:
-        return provider.selectedModel;
-    }
+  Future<void> _setAgentModel(UnifiedModel model) async {
+    setState(() => _agentModelId = model.id);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_agentModelKey, model.id);
   }
 
   @override
@@ -127,14 +136,23 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
     if (text.isEmpty && !isRetry) return;
 
     final chatModelProvider = context.read<ChatModelSettingsProvider>();
+    final l10n = AppLocalizations.of(context);
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    await chatModelProvider.initialized;
-    final model = _resolveModel();
-
     setState(() => _isSending = true);
-    _messageController.clear();
-
     try {
+      final prompt = await _agentService.buildPrompt(outputLanguage);
+      if (!mounted) return;
+      final override = prompt.generation.modelId;
+      final model = override != null
+          ? await ChatModelResolver.loadStored(override)
+          : await ChatModelResolver.resolve(
+        provider: chatModelProvider,
+        preset: _modelPreset,
+        customModelId: _agentModelId,
+        l10n: l10n,
+      );
+      if (!mounted) return;
+      if (_messageController.text.trim() == text) _messageController.clear();
       String userText;
 
       if (isRetry) {
@@ -168,6 +186,7 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
         chatHistory: _messages.take(_messages.length - 1).toList(),
         model: model,
         outputLanguage: outputLanguage,
+        prepared: prompt,
       );
 
       // Save assistant response (strip tool_call blocks for display)
@@ -195,12 +214,7 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
       await _reloadMessages();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).agentChatErrorPrefix(e.toString())),
-            duration: const Duration(seconds: 3),
-          ),
-        );
+        showRequestError(context, e, AppLocalizations.of(context).agentChatErrorPrefix(e.toString()));
       }
     } finally {
       if (mounted) setState(() => _isSending = false);
@@ -291,6 +305,7 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
       appBar: CommonAppBar(
         title: 'Flan Agent',
         actions: [
+          RequestStop(owner: _agentService.requestOwner),
           CommonAppBarIconButton(
             icon: Icons.delete_outline,
             onPressed: _messages.isEmpty ? null : _clearChat,
@@ -427,23 +442,6 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
           padding: const EdgeInsets.all(16),
           child: Consumer<ChatModelSettingsProvider>(
             builder: (context, provider, _) {
-              final providerOptions = ProviderOption.buildOptions(provider.customProviders);
-
-              ProviderOption? currentProviderOption;
-              if (_modelPreset == ModelPreset.custom) {
-                if (provider.selectedProvider == ChatModelProvider.custom &&
-                    provider.selectedCustomProviderId != null) {
-                  currentProviderOption = providerOptions.where(
-                    (o) => o.customProviderId == provider.selectedCustomProviderId,
-                  ).firstOrNull;
-                } else {
-                  currentProviderOption = providerOptions.where(
-                    (o) => o.builtInProvider == provider.selectedProvider,
-                  ).firstOrNull;
-                }
-                currentProviderOption ??= providerOptions.firstOrNull;
-              }
-
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -480,33 +478,11 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
                   ],
                   if (_modelPreset == ModelPreset.custom) ...[
                     const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.agentChatProvider,
-                      child: CommonDropdownButton<ProviderOption>(
-                        value: currentProviderOption,
-                        items: providerOptions,
-                        onChanged: (option) {
-                          if (option == null) return;
-                          if (option.isCustom) {
-                            provider.setCustomProviderSelection(option.customProviderId!);
-                          } else {
-                            provider.setProvider(option.builtInProvider!);
-                          }
-                        },
-                        labelBuilder: (o) => o.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.agentChatModel,
-                      child: CommonDropdownButton<UnifiedModel>(
-                        value: provider.selectedModel,
-                        items: provider.availableModels,
-                        onChanged: (m) { if (m != null) provider.setModel(m); },
-                        labelBuilder: (m) => m.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
+                    FeatureModelSelector(
+                      modelId: _agentModelId,
+                      providerLabel: l10n.agentChatProvider,
+                      modelLabel: l10n.agentChatModel,
+                      onChanged: _setAgentModel,
                     ),
                   ],
                 ],

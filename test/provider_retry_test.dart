@@ -88,6 +88,25 @@ void main() {
     expect(await AiService.retryCountFor(claude), 3);
   });
 
+  test('bad custom retry settings allow one initial attempt and at most ten retries', () async {
+    for (final (count, expected) in [(-1, 0), (1000, 10)]) {
+      final model = UnifiedModel.fromCustomModel(
+        const CustomModel(id: 'demo', displayName: 'Demo', modelId: 'demo'),
+        provider: CustomProvider(
+          id: 'example',
+          name: 'Example',
+          baseUrl: 'https://example.invalid',
+          apiKey: 'fixture',
+          retryCount: count,
+        ),
+      );
+      expect(await AiService.retryCountFor(model), expected);
+      final ai = _FlakyAi(12);
+      await expectLater(_send(ai, model), throwsException);
+      expect(ai.requests, expected + 1);
+    }
+  });
+
   test('custom providers use their own retry count', () async {
     await ProviderRetrySettings.write('openai', 0);
     final custom = UnifiedModel.fromCustomModel(

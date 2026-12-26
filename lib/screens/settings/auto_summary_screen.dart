@@ -9,9 +9,7 @@ import '../../constants/ui_constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
 import '../../models/chat/chat_model.dart';
-import '../../models/chat/custom_model.dart';
-import '../../models/chat/custom_provider.dart';
-import '../../models/chat/unified_model.dart';
+import '../../widgets/chat/feature_model_selector.dart';
 import '../../models/chat/auto_summary_settings.dart';
 import '../../models/chat/summary_prompt_item.dart';
 import '../../models/prompt/prompt_parameters.dart';
@@ -43,11 +41,7 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
   bool _isEnabled = true;
   bool _isAgentEnabled = true;
   bool _useSubModel = false;
-  ChatModelProvider _selectedProvider = ChatModelProvider.googleAIStudio;
-  String? _selectedCustomProviderId;
-  UnifiedModel _selectedModel = UnifiedModel.fromChatModel(ChatModel.geminiFlash3Preview);
-  List<CustomModel> _customModels = [];
-  List<CustomProvider> _customProviders = [];
+  String _selectedModelId = ChatModel.geminiFlash3Preview.name;
   late TextEditingController _tokenThresholdController;
   AutoSummarySettings? _existingSettings;
   bool _isLoading = true;
@@ -81,34 +75,14 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
     try {
       if (widget.chatRoomId == 0) {
         final prefs = await SharedPreferences.getInstance();
+        if (!mounted) return;
         final msgCount = prefs.getInt('default_auto_pin_by_message_count');
         _autoPinByMessageCountController.text = msgCount?.toString() ?? '10';
       }
 
-      _customProviders = await CustomProviderRepository.loadAll();
-      _customModels = await CustomModelRepository.loadAll();
-
       final settings = await _db.getAutoSummarySettings(widget.chatRoomId);
       if (settings != null) {
         _existingSettings = settings;
-        final UnifiedModel resolvedModel;
-        if (settings.summaryModel.startsWith('custom:')) {
-          final customId = settings.summaryModel.replaceFirst('custom:', '');
-          final custom = _customModels.where((m) => m.id == customId).firstOrNull;
-          if (custom != null) {
-            final cp = custom.providerId != null
-                ? _customProviders.where((p) => p.id == custom.providerId).firstOrNull
-                : null;
-            resolvedModel = UnifiedModel.fromCustomModel(custom, provider: cp);
-          } else {
-            resolvedModel = UnifiedModel.fromChatModel(ChatModel.geminiFlash3Preview);
-          }
-        } else {
-          resolvedModel = UnifiedModel.fromChatModel(
-            ChatModel.resolveFromStoredValue(settings.summaryModel),
-          );
-        }
-
         List<SummaryPromptItem> promptItems;
         if (settings.summaryPromptItems != null &&
             settings.summaryPromptItems!.isNotEmpty) {
@@ -118,12 +92,12 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
           promptItems = await SummaryPromptItem.loadDefaultItems();
         }
 
+        if (!mounted) return;
         setState(() {
           _isEnabled = settings.isEnabled;
           _isAgentEnabled = settings.isAgentEnabled;
           _useSubModel = settings.useSubModel;
-          _selectedModel = resolvedModel;
-          _selectedProvider = resolvedModel.provider;
+          _selectedModelId = settings.summaryModel;
           _tokenThresholdController.text = settings.tokenThreshold.toString();
 
           if (settings.parameters != null && settings.parameters!.isNotEmpty) {
@@ -139,6 +113,7 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
         });
       } else {
         final promptItems = await SummaryPromptItem.loadDefaultItems();
+        if (!mounted) return;
         setState(() {
           _promptItems = promptItems;
           _buildContentControllers();
@@ -170,7 +145,7 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
   }
 
   Future<void> _saveAndPop() async {
-_syncContentFromControllers();
+    _syncContentFromControllers();
     _syncParametersFromControllers();
 
     final settings = AutoSummarySettings(
@@ -179,7 +154,7 @@ _syncContentFromControllers();
       isEnabled: _isEnabled,
       isAgentEnabled: _isAgentEnabled,
       useSubModel: _useSubModel,
-      summaryModel: _selectedModel.id,
+      summaryModel: _selectedModelId,
       tokenThreshold: int.tryParse(_tokenThresholdController.text) ?? 20000,
       summaryPrompt: '',
       parameters: jsonEncode(_parameters.toJson()),
@@ -506,67 +481,16 @@ _syncContentFromControllers();
               });
             },
           ),
-          if (!_useSubModel) ...[
+          if (!_useSubModel)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Builder(builder: (context) {
-                final dropdownItems = <DropdownMenuItem<String>>[];
-                for (final p in ChatModelProvider.values) {
-                  if (p == ChatModelProvider.custom) continue;
-                  dropdownItems.add(DropdownMenuItem(
-                    value: p.name,
-                    child: Text(p.displayName),
-                  ));
-                }
-                for (final cp in _customProviders) {
-                  dropdownItems.add(DropdownMenuItem(
-                    value: 'custom:${cp.id}',
-                    child: Text(cp.name),
-                  ));
-                }
-
-                final selectedKey = _selectedProvider == ChatModelProvider.custom
-                    && _selectedCustomProviderId != null
-                    ? 'custom:$_selectedCustomProviderId'
-                    : _selectedProvider.name;
-
-                return DropdownButton<String>(
-                  value: dropdownItems.any((i) => i.value == selectedKey)
-                      ? selectedKey
-                      : ChatModelProvider.googleAIStudio.name,
-                  isExpanded: true,
-                  underline: const SizedBox(),
-                  borderRadius: BorderRadius.circular(16),
-                  items: dropdownItems,
-                  onChanged: (value) {
-                    if (value == null) return;
-                    List<UnifiedModel> models;
-                    if (value.startsWith('custom:')) {
-                      final cpId = value.substring(7);
-                      models = UnifiedModel.getByCustomProvider(cpId, _customModels, _customProviders);
-                      setState(() {
-                        _selectedProvider = ChatModelProvider.custom;
-                        _selectedCustomProviderId = cpId;
-                        if (models.isNotEmpty) _selectedModel = models.first;
-                      });
-                    } else {
-                      final p = ChatModelProvider.values.firstWhere(
-                        (e) => e.name == value,
-                        orElse: () => ChatModelProvider.googleAIStudio,
-                      );
-                      models = UnifiedModel.getByProvider(p, _customModels, _customProviders);
-                      setState(() {
-                        _selectedProvider = p;
-                        _selectedCustomProviderId = null;
-                        if (models.isNotEmpty) _selectedModel = models.first;
-                      });
-                    }
-                  },
-                );
-              }),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: FeatureModelSelector(
+                modelId: _selectedModelId,
+                providerLabel: l10n.drawerProvider,
+                modelLabel: l10n.chatModelUsedModelSection,
+                onChanged: (model) => setState(() => _selectedModelId = model.id),
+              ),
             ),
-            _buildModelDropdown(),
-          ],
           const Divider(),
           _buildSectionHeader(l10n.autoSummaryStartCondition),
           Padding(
@@ -891,56 +815,6 @@ _syncContentFromControllers();
         return Icons.summarize_outlined;
     }
   }
-
-  Widget _buildModelDropdown() {
-    final models = _selectedProvider == ChatModelProvider.custom && _selectedCustomProviderId != null
-        ? UnifiedModel.getByCustomProvider(_selectedCustomProviderId!, _customModels, _customProviders)
-        : UnifiedModel.getByProvider(_selectedProvider, _customModels, _customProviders);
-    final currentValid = models.contains(_selectedModel);
-    final effectiveModel = currentValid
-        ? _selectedModel
-        : (models.isNotEmpty ? models.first : null);
-
-    if (models.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Text(
-          AppLocalizations.of(context).autoSummaryNoModel,
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: DropdownButton<UnifiedModel>(
-        value: effectiveModel,
-        isExpanded: true,
-        underline: const SizedBox(),
-        borderRadius: BorderRadius.circular(16),
-        items: models
-            .map((m) => DropdownMenuItem(
-                  value: m,
-                  child: Text(
-                    m.displayName,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ))
-            .toList(),
-        onChanged: (value) {
-          if (value != null) {
-            setState(() {
-              _selectedModel = value;
-            });
-          }
-        },
-      ),
-    );
-  }
-
-  // ==================== Common Widgets ====================
 
   Widget _buildSectionHeader(String title) {
     return Padding(

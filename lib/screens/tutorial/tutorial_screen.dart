@@ -24,29 +24,38 @@ const String showAgentHighlightKey = 'show_agent_highlight';
 Future<bool> isTutorialCompleted() async {
   final prefs = await SharedPreferences.getInstance();
 
-  // Check if any API key is registered
-  for (final type in ApiKeyType.values) {
-    final multiKeys = prefs.getString(type.multiStorageKey);
-    if (multiKeys != null) {
-      final List<dynamic> decoded = jsonDecode(multiKeys);
-      if (decoded.isNotEmpty) return true;
+  if (prefs.get(_tutorialCompletedKey) == true) return true;
+
+  bool hasValue(Object? value) => value is String && value.trim().isNotEmpty;
+  bool containsEntry(String key, bool Function(Object?) accept) {
+    final value = prefs.get(key);
+    if (value is! String) return false;
+    try {
+      final decoded = jsonDecode(value);
+      return decoded is List && decoded.any(accept);
+    } on FormatException {
+      // A damaged preference must not strand the user on the splash screen.
+      return false;
     }
   }
 
-  // Check if custom models exist (user has their own endpoint)
-  final customModels = prefs.getString('custom_models');
-  if (customModels != null) {
-    final List<dynamic> decoded = jsonDecode(customModels);
-    if (decoded.isNotEmpty) return true;
+  if (hasValue(prefs.get('api_key'))) return true;
+  for (final type in ApiKeyType.values) {
+    if (hasValue(prefs.get(type.storageKey)) ||
+        containsEntry(type.multiStorageKey, hasValue)) {
+      return true;
+    }
   }
-
-  return prefs.getBool(_tutorialCompletedKey) ?? false;
+  return containsEntry('custom_models', (entry) =>
+      entry is Map && hasValue(entry['id']));
 }
 
 Future<void> setTutorialCompleted() async {
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool(_tutorialCompletedKey, true);
-  await prefs.setBool(showAgentHighlightKey, true);
+  if (!await prefs.setBool(showAgentHighlightKey, true) ||
+      !await prefs.setBool(_tutorialCompletedKey, true)) {
+    throw StateError('Could not persist tutorial completion');
+  }
 }
 
 /// Provider → recommended models mapping
@@ -170,6 +179,12 @@ class _TutorialScreenState extends State<TutorialScreen> {
   final _apiKeyController = TextEditingController();
   bool _isApiKeySaving = false;
   bool _apiKeySaved = false;
+  bool _isFinishing = false;
+
+  bool get _busy => _isApiKeySaving || _isFinishing;
+  bool get _hasPendingKey =>
+      _currentPage == 1 && !_isVertexAi && !_apiKeySaved &&
+      _apiKeyController.text.trim().isNotEmpty;
 
   bool get _isVertexAi => _selectedApiKeyType == ApiKeyType.vertexAi;
 
@@ -199,7 +214,12 @@ class _TutorialScreenState extends State<TutorialScreen> {
     super.dispose();
   }
 
-  void _nextPage() {
+  Future<void> _nextPage() async {
+    if (_busy) return;
+    if (_hasPendingKey) {
+      await _saveApiKey();
+      if (!mounted || !_apiKeySaved) return;
+    }
     if (_currentPage < _totalPages - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
@@ -218,7 +238,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
   }
 
   void _onApiKeyTypeChanged(ApiKeyType type) {
-    if (type == _selectedApiKeyType) return;
+    if (_busy || type == _selectedApiKeyType) return;
     setState(() {
       _selectedApiKeyType = type;
       _apiKeySaved = false;
@@ -228,6 +248,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
   }
 
   Future<void> _saveApiKey() async {
+    if (_busy || _apiKeySaved || _isVertexAi) return;
     final key = _apiKeyController.text.trim();
     if (key.isEmpty) {
       CommonDialog.showSnackBar(
@@ -236,19 +257,24 @@ class _TutorialScreenState extends State<TutorialScreen> {
       );
       return;
     }
-    await _persistKey(key);
+    setState(() => _isApiKeySaving = true);
+    try {
+      await _persistKey(_selectedApiKeyType, key);
+    } finally {
+      if (mounted) setState(() => _isApiKeySaving = false);
+    }
   }
 
   Future<void> _pickVertexAiJsonFile() async {
+    if (_busy || _apiKeySaved || !_isVertexAi) return;
     final l10n = AppLocalizations.of(context);
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.any,
-      withData: true,
-    );
-    if (result == null || result.files.single.bytes == null) return;
-
     setState(() => _isApiKeySaving = true);
     try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (!mounted || result == null || result.files.single.bytes == null) return;
       final jsonString = utf8.decode(result.files.single.bytes!);
 
       final validationError =
@@ -264,7 +290,8 @@ class _TutorialScreenState extends State<TutorialScreen> {
         return;
       }
 
-      await _persistKey(jsonString);
+      if (!mounted || !_isVertexAi) return;
+      await _persistKey(ApiKeyType.vertexAi, jsonString);
     } catch (e) {
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -277,53 +304,53 @@ class _TutorialScreenState extends State<TutorialScreen> {
     }
   }
 
-  Future<void> _persistKey(String key) async {
+  Future<void> _persistKey(ApiKeyType type, String key) async {
     final l10n = AppLocalizations.of(context);
-    setState(() => _isApiKeySaving = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final type = _selectedApiKeyType;
-      final multiKeys = jsonEncode([key]);
-      await prefs.setString(type.multiStorageKey, multiKeys);
-      await prefs.setInt(type.activeIndexKey, 0);
-      await prefs.setString(type.storageKey, key);
-
-      // Legacy key for Google AI Studio
-      if (type == ApiKeyType.googleAiStudio) {
-        await prefs.setString('api_key', key);
-      }
+      if (!mounted || type != _selectedApiKeyType) return;
+      final saved = await prefs.setString(type.multiStorageKey, jsonEncode([key])) &&
+          await prefs.setInt(type.activeIndexKey, 0) &&
+          await prefs.setString(type.storageKey, key) &&
+          (type != ApiKeyType.googleAiStudio || await prefs.setString('api_key', key));
+      if (!saved) throw StateError('Storage write failed');
 
       if (mounted) {
-        setState(() {
-          _apiKeySaved = true;
-          _isApiKeySaving = false;
-        });
-        final label = _isVertexAi
+        setState(() => _apiKeySaved = true);
+        final label = type == ApiKeyType.vertexAi
             ? l10n.tutorialVertexSaved
             : l10n.tutorialApiKeySaved(type.displayName);
         CommonDialog.showSnackBar(context: context, message: label);
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _isApiKeySaving = false);
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.tutorialApiKeySaveFailed(e.toString()),
-        );
+        CommonDialog.showSnackBar(context: context, message: l10n.tutorialSetupFailed);
       }
     }
   }
 
   Future<void> _saveModelsAndFinish() async {
+    if (_busy) return;
     final pm = _currentProviderModels;
     final provider = context.read<ChatModelSettingsProvider>();
-    await provider.setProvider(pm.provider);
-    await provider.setModel(UnifiedModel.fromChatModel(_selectedMainModel));
-    await provider.setSubProvider(pm.provider);
-    await provider.setSubModel(UnifiedModel.fromChatModel(_selectedSubModel));
-
-    await setTutorialCompleted();
-    widget.onComplete();
+    setState(() => _isFinishing = true);
+    try {
+      await provider.setProvider(pm.provider);
+      await provider.setModel(UnifiedModel.fromChatModel(_selectedMainModel));
+      await provider.setSubProvider(pm.provider);
+      await provider.setSubModel(UnifiedModel.fromChatModel(_selectedSubModel));
+      await setTutorialCompleted();
+      if (mounted) widget.onComplete();
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).tutorialSetupFailed,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isFinishing = false);
+    }
   }
 
   @override
@@ -368,10 +395,10 @@ class _TutorialScreenState extends State<TutorialScreen> {
                   setState(() => _currentPage = page);
                 },
                 children: [
-                  _buildWelcomePage(theme, colorScheme, l10n),
+                  _scrollablePage(_buildWelcomePage(theme, colorScheme, l10n)),
                   _buildApiKeyPage(theme, colorScheme, l10n),
                   _buildModelSelectionPage(theme, colorScheme, l10n),
-                  _buildCompletePage(theme, colorScheme, l10n),
+                  _scrollablePage(_buildCompletePage(theme, colorScheme, l10n)),
                 ],
               ),
             ),
@@ -380,22 +407,35 @@ class _TutorialScreenState extends State<TutorialScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
               child: Row(
+                mainAxisAlignment: _currentPage == 0
+                    ? MainAxisAlignment.end
+                    : MainAxisAlignment.spaceBetween,
                 children: [
                   if (_currentPage > 0)
-                    TextButton(
-                      onPressed: _previousPage,
-                      child: Text(l10n.tutorialPrevious),
+                    Flexible(
+                      child: TextButton(
+                        onPressed: _busy ? null : _previousPage,
+                        child: Text(l10n.tutorialPrevious),
+                      ),
                     ),
-                  const Spacer(),
                   if (_currentPage < _totalPages - 1)
-                    FilledButton(
-                      onPressed: _canProceed() ? _nextPage : null,
-                      child: Text(l10n.tutorialNext),
-                    ),
-                  if (_currentPage == _totalPages - 1)
-                    FilledButton(
-                      onPressed: _saveModelsAndFinish,
-                      child: Text(l10n.tutorialStart),
+                    Flexible(
+                      flex: 2,
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _apiKeyController,
+                        builder: (context, value, _) => FilledButton(
+                          onPressed: _busy ? null : _nextPage,
+                          child: Text(_hasPendingKey ? l10n.tutorialSaveAndNext : l10n.tutorialNext),
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _saveModelsAndFinish,
+                        child: Text(l10n.tutorialStart),
+                      ),
                     ),
                 ],
               ),
@@ -406,11 +446,15 @@ class _TutorialScreenState extends State<TutorialScreen> {
     );
   }
 
-  bool _canProceed() {
-    switch (_currentPage) {
-      default:
-        return true;
-    }
+  Widget _scrollablePage(Widget page) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: page,
+        ),
+      ),
+    );
   }
 
   // Page 0: Welcome
@@ -476,7 +520,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
                   child: FilterChip(
                     label: Text(type.displayName),
                     selected: isSelected,
-                    onSelected: _apiKeySaved
+                    onSelected: _busy || _apiKeySaved
                         ? null
                         : (_) => _onApiKeyTypeChanged(type),
                   ),
@@ -518,7 +562,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
             TextField(
               controller: _apiKeyController,
               obscureText: true,
-              enabled: !_apiKeySaved,
+              enabled: !_busy && !_apiKeySaved,
               decoration: InputDecoration(
                 hintText: l10n.tutorialApiKeyHint,
                 border: OutlineInputBorder(

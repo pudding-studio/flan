@@ -72,6 +72,24 @@ class UnifiedModel {
     }
   }
 
+  /// Resolve from the complete catalog, independent of the global dropdown.
+  static UnifiedModel? find(
+    String id,
+    List<CustomModel> models,
+    List<CustomProvider> providers,
+  ) {
+    if (!id.startsWith('custom:')) {
+      final builtIn = ChatModel.tryResolveStored(id);
+      return builtIn == null ? null : UnifiedModel.fromChatModel(builtIn);
+    }
+    final model = models.where((m) => m.id == id.substring(7)).firstOrNull;
+    if (model == null) return null;
+    if (model.providerId == null) return UnifiedModel.fromCustomModel(model);
+    final owners = providers.where((p) => p.id == model.providerId);
+    if (owners.length != 1) return null;
+    return UnifiedModel.fromCustomModel(model, provider: owners.single);
+  }
+
   static List<UnifiedModel> allBuiltIn() =>
       ChatModel.values.map((m) => UnifiedModel.fromChatModel(m)).toList();
 

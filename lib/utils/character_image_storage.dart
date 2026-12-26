@@ -75,8 +75,16 @@ class CharacterImageStorage {
 
   /// Deletes the image file at the given path. Silently ignores missing files.
   static Future<void> deleteImage(String path) async {
+    if (kIsWeb || !p.isAbsolute(path)) return;
+    final root = Directory(p.join((await baseStorageDir()).path, 'characters'));
     final file = File(path);
-    if (await file.exists()) {
+    if (!p.isWithin(root.path, p.normalize(path)) || !await file.exists()) {
+      return;
+    }
+    // A restored path or a link must never delete files outside app storage.
+    final base = await root.parent.resolveSymbolicLinks();
+    final target = await file.resolveSymbolicLinks();
+    if (p.isWithin(p.join(base, 'characters'), target)) {
       await file.delete();
     }
   }
@@ -89,7 +97,7 @@ class CharacterImageStorage {
   /// permission quirks that surface as PathNotFoundException at file
   /// creation time.
   static Future<String> _characterDir(String characterName) async {
-    final baseDir = await _baseStorageDir();
+    final baseDir = await baseStorageDir();
     final safeCharName = _sanitizeFileName(characterName);
     final dir = Directory(p.join(baseDir.path, 'characters', safeCharName));
     if (!await dir.exists()) {
@@ -98,7 +106,7 @@ class CharacterImageStorage {
     return dir.path;
   }
 
-  static Future<Directory> _baseStorageDir() async {
+  static Future<Directory> baseStorageDir() async {
     if (!kIsWeb &&
         (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       return getApplicationSupportDirectory();
@@ -109,7 +117,9 @@ class CharacterImageStorage {
   /// Resolves a unique file path, appending _1, _2, ... suffix on collision.
   static Future<String> _resolvePath(String dir, String baseName, String ext) async {
     final safeName = _sanitizeFileName(baseName);
-    final normalizedExt = ext.isNotEmpty ? ext.toLowerCase() : 'bin';
+    final normalizedExt = RegExp(r'^[A-Za-z0-9]{1,10}$').hasMatch(ext)
+        ? ext.toLowerCase()
+        : 'bin';
     var candidate = p.join(dir, '$safeName.$normalizedExt');
     var counter = 1;
     while (await File(candidate).exists()) {

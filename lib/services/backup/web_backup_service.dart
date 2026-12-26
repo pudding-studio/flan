@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../database/database_helper.dart';
+import '../../database/prompt_persistence.dart';
+import '../../models/prompt/auxiliary_history.dart';
+import '../../utils/log_redaction.dart';
+import 'backup_preferences.dart';
 
 /// Web-only backup format: a single JSON file dumping all user tables and a
 /// whitelisted subset of SharedPreferences. BLOB columns (e.g. character image
@@ -13,35 +16,19 @@ import '../../database/database_helper.dart';
 class WebBackupService {
   static const int _formatVersion = 1;
 
-  /// Whitelisted prefs keys that round-trip through a web backup. API key
-  /// related entries are deliberately omitted — users must re-enter keys after
-  /// restoring a web backup. See also [_sanitizedCustomJsonKeys].
-  static const List<String> prefsKeys = [
-    'theme_mode',
-    'theme_color',
-    'chat_model_provider',
-    'chat_model',
-    'character_is_grid_view',
-    'character_sort_method',
-    'custom_models',
-    'custom_providers',
-  ];
-
-  /// Prefs keys whose values are JSON-encoded lists of objects that each carry
-  /// an `apiKey` field. These values are preserved in the backup, but the
-  /// `apiKey` field on every entry is stripped before dumping.
-  static const Set<String> _sanitizedCustomJsonKeys = {
-    'custom_models',
-    'custom_providers',
-  };
-
-  /// Tables that must not appear in the dump (sqlite internals + leftover backup
-  /// metadata from older native backups that may live alongside user data).
-  static bool _shouldSkipTable(String name) {
-    if (name.startsWith('sqlite_')) return true;
-    if (name.startsWith('android_')) return true;
-    if (name == '_backup_metadata') return true;
-    return false;
+  static Future<Set<String>> _tables(DatabaseExecutor db) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table'",
+    );
+    return rows
+        .map((row) => row['name'] as String)
+        .where(
+          (name) =>
+              !name.startsWith('sqlite_') &&
+              !name.startsWith('android_') &&
+              name != '_backup_metadata',
+        )
+        .toSet();
   }
 
   /// Builds a JSON snapshot of every user table + whitelisted prefs.
@@ -49,29 +36,21 @@ class WebBackupService {
   Future<Uint8List> exportToBytes() async {
     final db = await DatabaseHelper.instance.database;
 
-    final tableRows = await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type='table'",
-    );
-
     final tables = <String, List<Map<String, Object?>>>{};
-    for (final row in tableRows) {
-      final name = row['name'] as String;
-      if (_shouldSkipTable(name)) continue;
-      final rows = await db.rawQuery('SELECT * FROM "$name"');
-      tables[name] = rows.map(_encodeRow).toList();
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final prefsData = <String, Object?>{};
-    for (final key in prefsKeys) {
-      final value = prefs.get(key);
-      if (value == null) continue;
-      if (_sanitizedCustomJsonKeys.contains(key) && value is String) {
-        prefsData[key] = _stripApiKeyFromJsonList(value);
-      } else {
-        prefsData[key] = value;
+    await db.transaction((txn) async {
+      for (final name in await _tables(txn)) {
+        final rows = await txn.query(name);
+        tables[name] =
+            rows
+                .map(
+                  (row) => _encodeRow(
+                    name == 'chat_logs' ? LogRedaction.row(row) : row,
+                  ),
+                )
+                .toList();
       }
-    }
+    });
+    final prefsData = await BackupPreferences.snapshot(native: false);
 
     final envelope = <String, Object?>{
       'format': 'flan_web_backup',
@@ -90,6 +69,13 @@ class WebBackupService {
   /// every dumped table before inserting; preferences in the whitelist are
   /// overwritten in-place.
   Future<RestoreResult> restoreFromBytes(Uint8List bytes) async {
+    return (await restoreWithConfirmation(bytes, confirm: (_) async => true))!;
+  }
+
+  Future<RestoreResult?> restoreWithConfirmation(
+    Uint8List bytes, {
+    required Future<bool> Function(String createdAt) confirm,
+  }) async {
     final Map<String, Object?> envelope;
     try {
       envelope = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
@@ -101,90 +87,96 @@ class WebBackupService {
       throw const FormatException('Flan 웹 백업 파일이 아닙니다.');
     }
 
-    final tables = envelope['tables'] as Map<String, Object?>?;
-    if (tables == null) {
-      throw const FormatException('백업 파일에 테이블 데이터가 없습니다.');
-    }
-
+    final tables = envelope['tables'];
+    final backupSchemaVersion = envelope['schema_version'];
+    final createdAt = envelope['created_at'];
+    // Web backups first shipped with schema 52.
     final db = await DatabaseHelper.instance.database;
     final dbSchemaVersion = await db.getVersion();
-    final backupSchemaVersion = envelope['schema_version'] as int?;
-
-    await db.transaction((txn) async {
-      // Wipe each dumped table before reinserting. Existing tables that aren't
-      // in the dump are left untouched (forward-compat for newer schemas).
-      for (final entry in tables.entries) {
-        final tableName = entry.key;
-        if (_shouldSkipTable(tableName)) continue;
-        // Verify the table exists in the current schema before touching it.
-        final exists = await txn.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
-          [tableName],
-        );
-        if (exists.isEmpty) continue;
-
-        await txn.delete(tableName);
-
-        final rows = (entry.value as List).cast<Map<String, Object?>>();
-        for (final row in rows) {
-          final decoded = _decodeRow(row);
-          await txn.insert(
-            tableName,
-            decoded,
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-      }
-    });
-
-    // Restore SharedPreferences whitelist.
-    final prefs = await SharedPreferences.getInstance();
-    final prefsMap = envelope['preferences'] as Map<String, Object?>?;
-    if (prefsMap != null) {
-      for (final entry in prefsMap.entries) {
-        if (!prefsKeys.contains(entry.key)) continue;
-        final value = entry.value;
-        if (value is String) {
-          await prefs.setString(entry.key, value);
-        } else if (value is int) {
-          await prefs.setInt(entry.key, value);
-        } else if (value is double) {
-          await prefs.setDouble(entry.key, value);
-        } else if (value is bool) {
-          await prefs.setBool(entry.key, value);
-        } else if (value is List) {
-          await prefs.setStringList(entry.key, value.cast<String>());
-        }
-      }
+    if (envelope['format_version'] != _formatVersion ||
+        backupSchemaVersion is! int ||
+        backupSchemaVersion < 52 ||
+        backupSchemaVersion > dbSchemaVersion ||
+        tables is! Map<String, dynamic> ||
+        createdAt is! String ||
+        DateTime.tryParse(createdAt) == null) {
+      throw const FormatException('Invalid or unsupported backup format');
     }
+
+    final prefs = BackupPreferences.validate(
+      envelope['preferences'],
+      native: false,
+    );
+    final expected = await _tables(db);
+    if (backupSchemaVersion < 58) expected.remove('auxiliary_prompts');
+    if (tables.length != expected.length ||
+        !expected.containsAll(tables.keys)) {
+      throw const FormatException('Incomplete backup tables');
+    }
+
+    if (!await confirm(createdAt)) return null;
+    await BackupPreferences.restore(prefs, (apply) async {
+      await db.transaction((txn) async {
+        for (final name in expected) {
+          final rows = tables[name];
+          if (rows is! List) throw FormatException('Invalid table: $name');
+          final info = await txn.rawQuery('PRAGMA table_info("$name")');
+          final columns = {
+            for (final c in info) c['name'] as String: c['type'],
+          };
+          final ids = <int>{};
+          await txn.delete(name);
+          var batch = txn.batch();
+          for (final row in rows) {
+            if (row is! Map<String, dynamic> ||
+                row['id'] is! int ||
+                !ids.add(row['id'] as int) ||
+                (backupSchemaVersion == dbSchemaVersion &&
+                    row.length != columns.length)) {
+              throw FormatException('Invalid row: $name');
+            }
+            final decoded = _decodeRow(row);
+            for (final field in decoded.entries) {
+              final value = field.value;
+              final valid = switch (columns[field.key]) {
+                'INTEGER' => value == null || value is int,
+                'TEXT' => value == null || value is String,
+                'REAL' => value == null || value is num,
+                'BLOB' => value == null || value is Uint8List,
+                _ => false,
+              };
+              if (!valid) {
+                throw FormatException('Invalid column: $name.${field.key}');
+              }
+            }
+            if (backupSchemaVersion < 61 && name == 'chat_message_metadata') {
+              decoded['agent_summarized'] = decoded['is_pinned'] == 1 ? 1 : 0;
+            }
+            if (name == 'auxiliary_prompts') AuxiliaryHistory.validateBackup(decoded);
+            batch.insert(
+              name,
+              name == 'chat_logs' ? LogRedaction.row(decoded) : decoded,
+            );
+            if (batch.length >= 250) {
+              await batch.commit(noResult: true);
+              batch = txn.batch();
+            }
+          }
+          if (batch.length > 0) await batch.commit(noResult: true);
+        }
+        if (backupSchemaVersion < 63) {
+          await PromptPersistence.markLegacyEdits(txn);
+        }
+        await apply();
+      });
+    });
 
     return RestoreResult(
       backupSchemaVersion: backupSchemaVersion,
       currentSchemaVersion: dbSchemaVersion,
-      createdAt: envelope['created_at'] as String?,
-      tableCount: tables.length,
+      createdAt: createdAt,
+      tableCount: expected.length,
     );
-  }
-
-  // ── sanitization helpers ───────────────────────────────────────────────────
-
-  /// Parses a JSON-encoded list of objects, removes the `apiKey` field from
-  /// every object, and returns the re-encoded string. On parse failure the
-  /// original value is dropped (returns empty list) so secrets never leak.
-  static String _stripApiKeyFromJsonList(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return raw;
-      final sanitized = decoded.map((entry) {
-        if (entry is Map<String, dynamic>) {
-          return Map<String, dynamic>.from(entry)..remove('apiKey');
-        }
-        return entry;
-      }).toList();
-      return jsonEncode(sanitized);
-    } catch (_) {
-      return jsonEncode(const []);
-    }
   }
 
   // ── encode/decode helpers ──────────────────────────────────────────────────
@@ -213,7 +205,10 @@ class WebBackupService {
   }
 
   static Object? _decodeValue(Object? value) {
-    if (value is Map && value.containsKey('__b64__')) {
+    if (value is Map) {
+      if (value.length != 1 || value['__b64__'] is! String) {
+        throw const FormatException('Invalid binary data');
+      }
       return base64.decode(value['__b64__'] as String);
     }
     return value;
@@ -234,5 +229,6 @@ class RestoreResult {
   });
 
   bool get hasSchemaMismatch =>
-      backupSchemaVersion != null && backupSchemaVersion != currentSchemaVersion;
+      backupSchemaVersion != null &&
+      backupSchemaVersion != currentSchemaVersion;
 }

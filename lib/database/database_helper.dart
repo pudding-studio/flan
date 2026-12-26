@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'prompt_persistence.dart';
 import '../utils/character_image_storage.dart';
 import '../models/character/character.dart';
 import '../models/character/character_book_folder.dart';
@@ -15,9 +18,12 @@ import '../models/prompt/prompt_condition_preset.dart';
 import '../models/prompt/prompt_condition_preset_value.dart';
 import '../models/prompt/prompt_regex_rule.dart';
 import '../models/prompt/auxiliary_prompt.dart';
+import '../models/prompt/auxiliary_catalog.dart';
+import '../models/prompt/auxiliary_history.dart';
 import '../models/chat/chat_room.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_log.dart';
+import '../models/chat/request_usage.dart';
 import '../models/chat/chat_message_metadata.dart';
 import '../models/chat/agent_entry.dart';
 import '../models/chat/auto_summary_settings.dart';
@@ -28,8 +34,10 @@ import '../models/community/community_comment.dart';
 import '../models/diary/diary_entry.dart';
 import '../models/news/news_article.dart';
 import '../utils/metadata_parser.dart';
+import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
+  static const schemaVersion = 69;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -47,7 +55,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 61,
+      version: schemaVersion,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -87,6 +95,7 @@ class DatabaseHelper {
     (table: 'chat_prompts', column: 'supported_model', def: "TEXT NOT NULL DEFAULT 'ALL'"),
     (table: 'chat_prompts', column: 'parameters', def: 'TEXT'),
     (table: 'chat_prompts', column: 'is_default', def: 'INTEGER NOT NULL DEFAULT 0'),
+    (table: 'chat_prompts', column: 'customized_default_name', def: 'TEXT'),
     (table: 'chat_prompts', column: 'use_english_prompt', def: 'INTEGER NOT NULL DEFAULT 0'),
     (table: 'characters', column: 'sort_order', def: 'INTEGER'),
     (table: 'characters', column: 'nickname', def: 'TEXT'),
@@ -289,6 +298,8 @@ class DatabaseHelper {
         parameters $textTypeNullable,
         is_selected $boolType,
         is_default $boolType,
+        customized_default_name TEXT,
+        role TEXT DEFAULT 'system',
         use_english_prompt $boolType,
         `order` $intType DEFAULT 0,
         created_at $textType,
@@ -443,6 +454,10 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE chat_rooms (
         id $idType,
+        branch_parent_id INTEGER,
+        branch_message_id INTEGER,
+        branch_position INTEGER,
+        community_draft TEXT,
         character_id $intType,
         name $textType,
         selected_chat_prompt_id INTEGER,
@@ -509,6 +524,11 @@ class DatabaseHelper {
         chat_room_id INTEGER,
         character_id INTEGER,
         model_name TEXT,
+        request_ok INTEGER,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        estimated_cost REAL,
         FOREIGN KEY (chat_room_id) REFERENCES chat_rooms (id) ON DELETE CASCADE,
         FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
       )
@@ -637,6 +657,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE community_posts (
         id $idType,
+        community_draft TEXT,
         chat_room_id $intType,
         author $textType,
         title $textType,
@@ -712,7 +733,7 @@ class DatabaseHelper {
       ON news_articles (agent_entry_id)
     ''');
 
-    // Auxiliary (non-chat) system prompts. One row per prompt_key; seeded
+    // Auxiliary prompts. One row per prompt_key; seeded
     // lazily from bundled text assets on first read.
     await db.execute('''
       CREATE TABLE auxiliary_prompts (
@@ -721,7 +742,12 @@ class DatabaseHelper {
         content_native TEXT NOT NULL DEFAULT '',
         content_english TEXT NOT NULL DEFAULT '',
         use_english INTEGER NOT NULL DEFAULT 0,
-        updated_at $textType
+        updated_at $textType,
+        role TEXT NOT NULL DEFAULT 'system',
+        additional_messages TEXT NOT NULL DEFAULT '[]',
+        catalog TEXT NOT NULL DEFAULT '{}',
+        generation TEXT NOT NULL DEFAULT '{}',
+        revisions TEXT NOT NULL DEFAULT '{}'
       )
     ''');
   }
@@ -1545,9 +1571,7 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 54) {
-      await db.execute('''
-        ALTER TABLE characters ADD COLUMN world_start_date TEXT
-      ''');
+      await _ensureColumn(db, 'characters', 'world_start_date', 'TEXT');
     }
 
     if (oldVersion < 55) {
@@ -1646,6 +1670,75 @@ class DatabaseHelper {
       await db.execute(
           'UPDATE chat_message_metadata SET agent_summarized = 1 WHERE is_pinned = 1');
     }
+
+    if (oldVersion < 62) {
+      // Only read the HTTP preamble and error prefix. A full logged prompt
+      // can exceed Android's cursor window. Preserve the remaining payload
+      // in SQLite, counting Unicode characters with SQLite's own substr.
+      for (final column in ['request', 'response']) {
+        var lastId = 0;
+        while (true) {
+          final rows = await db.rawQuery(
+            'SELECT id, substr($column, 1, 4096) AS prefix FROM chat_logs '
+            'WHERE id > ? AND $column LIKE ? ORDER BY id LIMIT 32',
+            [lastId, column == 'request' ? 'POST %' : 'Error:%'],
+          );
+          if (rows.isEmpty) break;
+          for (final row in rows) {
+            lastId = row['id'] as int;
+            final prefix = row['prefix'] as String;
+            final clean = LogRedaction.clean(prefix);
+            if (clean == prefix) continue;
+            await db.rawUpdate(
+              'UPDATE chat_logs SET $column = ? || substr($column, 4097) WHERE id = ?',
+              [clean, lastId],
+            );
+          }
+        }
+      }
+    }
+
+    if (oldVersion < 63) {
+      // Some earlier installs only had 'role' after a migration. Restore
+      // requires matching column names on both old and fresh databases.
+      await _ensureColumn(db, 'chat_prompts', 'role', "TEXT DEFAULT 'system'");
+      await _ensureColumn(db, 'chat_prompts', 'customized_default_name', 'TEXT');
+      await PromptPersistence.markLegacyEdits(db);
+    }
+
+    if (oldVersion < 64) {
+      // This table is created in v58, after the v53 column sweep.
+      await _ensureColumn(db, 'auxiliary_prompts', 'role',
+          "TEXT NOT NULL DEFAULT 'system'");
+      await _ensureColumn(db, 'auxiliary_prompts', 'additional_messages',
+          "TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (oldVersion < 65) {
+      for (final t in ['chat_rooms','community_posts']) {
+        await _ensureColumn(db, t, 'community_draft', 'TEXT');
+      }
+    }
+    if (oldVersion < 66) {
+      for (final column in ['catalog', 'generation']) {
+        await _ensureColumn(db, 'auxiliary_prompts', column,
+            "TEXT NOT NULL DEFAULT '{}'");
+      }
+    }
+    if (oldVersion < 67) {
+      await _ensureColumn(db, 'auxiliary_prompts', 'revisions',
+          "TEXT NOT NULL DEFAULT '{}'");
+    }
+    if (oldVersion < 68) {
+      for (final column in ['request_ok', 'elapsed_ms', 'input_tokens', 'output_tokens']) {
+        await _ensureColumn(db, 'chat_logs', column, 'INTEGER');
+      }
+      await _ensureColumn(db, 'chat_logs', 'estimated_cost', 'REAL');
+    }
+    if (oldVersion < 69) {
+      for (final column in ['branch_parent_id', 'branch_message_id', 'branch_position']) {
+        await _ensureColumn(db, 'chat_rooms', column, 'INTEGER');
+      }
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -1689,50 +1782,95 @@ class DatabaseHelper {
     return result.map((map) => Character.fromMap(map)).toList();
   }
 
-  Future<int> updateCharacter(Character character) async {
+  // A drawer or agent can be holding an older copy of an object. Do not
+  // revert unrelated fields that have since changed in another editor.
+  Future<int> _updateEditedFields(
+    String table,
+    Map<String, dynamic> values,
+    Map<String, dynamic>? previous,
+  ) async {
+    final id = values.remove('id');
+    if (previous != null) {
+      if (previous['id'] != id) throw ArgumentError('Different records');
+      values.removeWhere((key, value) => previous[key] == value);
+    }
+    if (values.isEmpty) return 0;
     final db = await database;
-    return await db.update(
-      'characters',
-      character.toMap(),
-      where: 'id = ?',
-      whereArgs: [character.id],
+    return db.update(table, values, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> updateCharacter(Character character, {Character? previous}) {
+    return _updateEditedFields(
+      'characters', character.toMap(), previous?.toMap(),
     );
   }
 
-  Future<int> deleteCharacter(int id) async {
+  Future<void> updateCharacterOrder(Iterable<int> characterIds) async {
+    final ids = characterIds.toList(growable: false);
+    if (ids.isEmpty) return;
+    if (ids.toSet().length != ids.length) {
+      throw ArgumentError('Duplicate character in order');
+    }
     final db = await database;
-    // Collect image file paths before the rows disappear. `character_id` is
-    // NOT NULL on every cover_images row (covers / additional / background /
-    // characterBook), so a single query catches all images belonging to this
-    // character — including those owned by its character books.
-    final imageRows = await db.query(
-      'cover_images',
-      columns: ['path'],
-      where: "character_id = ? AND path IS NOT NULL AND path != ''",
-      whereArgs: [id],
-    );
-
-    final result = await db.transaction<int>((txn) async {
-      // Schema declares ON DELETE CASCADE, but PRAGMA foreign_keys isn't
-      // enabled on this connection so dependents must be cleared manually.
-      // Without this, deleted characters leave orphan cover_images rows and
-      // files on disk that contaminate subsequent backups.
-      await txn.delete(
-        'cover_images',
-        where: 'character_id = ?',
-        whereArgs: [id],
-      );
-      return await txn.delete(
-        'characters',
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (var index = 0; index < ids.length; index++) {
+        batch.update(
+          'characters',
+          {'sort_order': index},
+          where: 'id = ?',
+          whereArgs: [ids[index]],
+        );
+      }
+      final counts = await batch.commit();
+      if (counts.any((count) => count != 1)) {
+        throw StateError('Character removed during reorder');
+      }
     });
+  }
 
-    for (final row in imageRows) {
-      final path = row['path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        await CharacterImageStorage.deleteImage(path);
+  Future<int> deleteCharacter(int id) async {
+    if (id <= 0) return 0;
+    final db = await database;
+    final paths = <String>[];
+    final result = await db.transaction<int>((txn) async {
+      final exists = await txn.query('characters',
+          columns: ['id'], where: 'id = ?', whereArgs: [id]);
+      if (exists.isEmpty) return 0;
+      for (final row in await txn.query('auxiliary_prompts', where: "catalog != '{}'")) {
+        final catalog = AuxiliaryCatalog.fromRow(row);
+        if (catalog.assignments.remove(id) != null) {
+          await txn.update('auxiliary_prompts', {'catalog': catalog.encode()},
+              where: 'id = ?', whereArgs: [row['id']]);
+        }
+      }
+      final images = await txn.query('cover_images',
+          columns: ['path'], where: 'character_id = ?', whereArgs: [id]);
+      paths.addAll(images.map((row) => row['path']).whereType<String>());
+      final rooms = await txn.query('chat_rooms',
+          columns: ['id'], where: 'character_id = ?', whereArgs: [id]);
+      for (final room in rooms) {
+        await _deleteRoom(txn, room['id'] as int);
+      }
+      for (final table in [
+        'chat_logs',
+        'cover_images',
+        'character_books',
+        'character_book_folders',
+        'personas',
+        'start_scenarios',
+      ]) {
+        await txn.delete(table, where: 'character_id = ?', whereArgs: [id]);
+      }
+      return txn.delete('characters', where: 'id = ?', whereArgs: [id]);
+    });
+    if (result != 0) {
+      await deleteUnusedImageFiles(paths);
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.remove('autosave_character_$id');
+      } catch (_) {
+        debugPrint('Could not remove the draft for a deleted character.');
       }
     }
     return result;
@@ -1812,12 +1950,7 @@ class DatabaseHelper {
       );
     });
 
-    for (final row in imageRows) {
-      final path = row['path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        await CharacterImageStorage.deleteImage(path);
-      }
-    }
+    await deleteUnusedImageFiles(imageRows.map((row) => row['path']).whereType<String>());
     return result;
   }
 
@@ -1896,12 +2029,7 @@ class DatabaseHelper {
       );
     });
 
-    for (final row in imageRows) {
-      final path = row['path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        await CharacterImageStorage.deleteImage(path);
-      }
-    }
+    await deleteUnusedImageFiles(imageRows.map((row) => row['path']).whereType<String>());
     return result;
   }
 
@@ -1939,23 +2067,17 @@ class DatabaseHelper {
     return result.map((map) => Persona.fromMap(map)).toList();
   }
 
-  Future<int> updatePersona(Persona persona) async {
-    final db = await database;
-    return await db.update(
-      'personas',
-      persona.toMap(),
-      where: 'id = ?',
-      whereArgs: [persona.id],
-    );
+  Future<int> updatePersona(Persona persona, {Persona? previous}) {
+    return _updateEditedFields('personas', persona.toMap(), previous?.toMap());
   }
 
   Future<int> deletePersona(int id) async {
     final db = await database;
-    return await db.delete(
-      'personas',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update('chat_rooms', {'selected_persona_id': null},
+          where: 'selected_persona_id = ?', whereArgs: [id]);
+      return txn.delete('personas', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ==================== 시작설정 CRUD ====================
@@ -2001,11 +2123,11 @@ class DatabaseHelper {
 
   Future<int> deleteStartScenario(int id) async {
     final db = await database;
-    return await db.delete(
-      'start_scenarios',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update('chat_rooms', {'selected_start_scenario_id': null},
+          where: 'selected_start_scenario_id = ?', whereArgs: [id]);
+      return txn.delete('start_scenarios', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ==================== 표지 이미지 CRUD ====================
@@ -2086,11 +2208,39 @@ class DatabaseHelper {
 
   Future<int> deleteCoverImage(int id) async {
     final db = await database;
-    return await db.delete(
-      'cover_images',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final removedPaths = <String>[];
+    final count = await db.transaction((txn) async {
+      final rows = await txn.query('cover_images',
+          columns: ['path'], where: 'id = ?', whereArgs: [id]);
+      removedPaths.addAll(rows.map((r) => r['path']).whereType<String>());
+      await txn.update('characters', {'selected_cover_image_id': null},
+          where: 'selected_cover_image_id = ?', whereArgs: [id.toString()]);
+      return txn.delete('cover_images', where: 'id = ?', whereArgs: [id]);
+    });
+    await deleteUnusedImageFiles(removedPaths);
+    return count;
+  }
+
+  /// Only run after a successful commit. Copies can share an image file.
+  Future<void> deleteUnusedImageFiles(Iterable<String> paths) async {
+    if (kIsWeb || paths.isEmpty) return;
+    try {
+      final db = await database;
+      final rows = await db.query('cover_images',
+          columns: ['path'], where: 'path IS NOT NULL');
+      final used = rows.map((row) => normalize(row['path'] as String)).toSet();
+      for (final path in paths.toSet()) {
+        if (path.isEmpty || used.contains(normalize(path))) continue;
+        try {
+          await CharacterImageStorage.deleteImage(path);
+        } catch (_) {
+          debugPrint('Could not remove an unused character image.');
+        }
+      }
+    } catch (_) {
+      // File cleanup must not report a committed edit as a failed save.
+      debugPrint('Could not verify remaining character image references.');
+    }
   }
 
   // ==================== 채팅 프롬프트 CRUD ====================
@@ -2151,27 +2301,19 @@ class DatabaseHelper {
 
   Future<int> updateChatPrompt(ChatPrompt prompt) async {
     final db = await database;
-    return await db.update(
-      'chat_prompts',
-      prompt.toMap(),
-      where: 'id = ?',
-      whereArgs: [prompt.id],
-    );
+    return db.transaction((txn) async {
+      await PromptPersistence.markEdited(txn, prompt.id!);
+      return txn.update(
+        'chat_prompts',
+        prompt.toMap(),
+        where: 'id = ?',
+        whereArgs: [prompt.id],
+      );
+    });
   }
 
   Future<int> deleteChatPrompt(int id) async {
-    final db = await database;
-    final rows = await db.query(
-      'chat_prompts',
-      where: 'id = ? AND is_default = 1',
-      whereArgs: [id],
-    );
-    if (rows.isNotEmpty) return 0;
-    return await db.delete(
-      'chat_prompts',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return PromptPersistence(await database).delete(id);
   }
 
   Future<bool> hasDefaultChatPrompts() async {
@@ -2180,40 +2322,6 @@ class DatabaseHelper {
       'SELECT COUNT(*) as cnt FROM chat_prompts WHERE is_default = 1',
     );
     return (result.first['cnt'] as int) > 0;
-  }
-
-  Future<void> deleteChatPromptWithRelations(int id) async {
-    final db = await database;
-    await db.delete('prompt_condition_preset_values',
-        where: 'preset_id IN (SELECT id FROM prompt_condition_presets WHERE chat_prompt_id = ?)',
-        whereArgs: [id]);
-    await db.delete('prompt_condition_presets',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_condition_options',
-        where: 'condition_id IN (SELECT id FROM prompt_conditions WHERE chat_prompt_id = ?)',
-        whereArgs: [id]);
-    await db.delete('prompt_conditions',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_regex_rules',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_items',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_item_folders',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('chat_prompts',
-        where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<void> deleteDefaultChatPrompts() async {
-    final db = await database;
-    final defaults = await db.query(
-      'chat_prompts',
-      columns: ['id'],
-      where: 'is_default = 1',
-    );
-    for (final row in defaults) {
-      await deleteChatPromptWithRelations(row['id'] as int);
-    }
   }
 
   Future<void> setSelectedChatPrompt(int id) async {
@@ -2527,6 +2635,22 @@ class DatabaseHelper {
     return result.map((map) => PromptConditionPresetValue.fromMap(map)).toList();
   }
 
+  Future<void> replacePromptConditionPresetValues(
+      int presetId, List<PromptConditionPresetValue> values) async {
+    final rows = [
+      for (final value in values)
+        value.toMap()..remove('id')..['preset_id'] = presetId,
+    ];
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('prompt_condition_preset_values',
+          where: 'preset_id = ?', whereArgs: [presetId]);
+      for (final row in rows) {
+        await txn.insert('prompt_condition_preset_values', row);
+      }
+    });
+  }
+
   Future<void> deletePromptConditionPresetValuesByPreset(int presetId) async {
     final db = await database;
     await db.delete(
@@ -2595,23 +2719,56 @@ class DatabaseHelper {
     return result.map((map) => ChatRoom.fromMap(map)).toList();
   }
 
-  Future<int> updateChatRoom(ChatRoom chatRoom) async {
+  /// Only persist the fields edited by this caller. Token totals are derived
+  /// from messages and may already have changed on a different async path.
+  Future<int> updateChatRoom(ChatRoom chatRoom, {ChatRoom? previous}) async {
+    final values = chatRoom.toMap()
+      ..remove('id')
+      ..remove('created_at')
+      ..remove('branch_parent_id')
+      ..remove('branch_message_id')
+      ..remove('branch_position')
+      ..remove('total_token_count');
+    if (previous != null) {
+      if (previous.id != chatRoom.id) throw ArgumentError('Different rooms');
+      final before = previous.toMap();
+      values.removeWhere((key, value) => before[key] == value);
+    }
+    if (values.isEmpty) return 0;
     final db = await database;
-    return await db.update(
-      'chat_rooms',
-      chatRoom.toMap(),
-      where: 'id = ?',
-      whereArgs: [chatRoom.id],
-    );
+    return db.update('chat_rooms', values,
+        where: 'id = ?', whereArgs: [chatRoom.id]);
   }
 
   Future<int> deleteChatRoom(int id) async {
+    if (id <= 0) return 0;
     final db = await database;
-    return await db.delete(
-      'chat_rooms',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) => _deleteRoom(txn, id));
+  }
+
+  // Foreign keys are not enforced on existing databases. Keep the global
+  // summary preferences (room 0) independent of actual room deletions.
+  Future<int> _deleteRoom(Transaction txn, int id) async {
+    if (id <= 0) return 0;
+    await _deleteRoomPosts(txn, id);
+    for (final table in [
+      'chat_message_metadata',
+      'chat_summaries',
+      'chat_messages',
+      'chat_logs',
+      'auto_summary_settings',
+      'news_articles',
+      'agent_entries',
+      'diary_entries',
+    ]) {
+      await txn.delete(table, where: 'chat_room_id = ?', whereArgs: [id]);
+    }
+    // A branch owns an independent copy. Preserve its original position
+    // while detaching the deleted parent, including on older databases.
+    await txn.update('chat_rooms', {
+      'branch_parent_id': null, 'branch_message_id': null,
+    }, where: 'branch_parent_id = ?', whereArgs: [id]);
+    return txn.delete('chat_rooms', where: 'id = ?', whereArgs: [id]);
   }
 
   // ==================== 채팅 메시지 CRUD ====================
@@ -2643,7 +2800,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at ASC',
+      orderBy: 'created_at ASC, id ASC',
     );
     return result.map((map) => ChatMessage.fromMap(map)).toList();
   }
@@ -2654,7 +2811,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: 1,
     );
     if (result.isEmpty) return null;
@@ -2668,7 +2825,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: 20,
     );
     if (result.isEmpty) return null;
@@ -2742,7 +2899,7 @@ class DatabaseHelper {
       'chat_messages',
       where: "chat_room_id = ? AND role = 'assistant'",
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: count,
     );
     return result.reversed.map((map) => ChatMessage.fromMap(map)).toList();
@@ -2755,7 +2912,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: limit,
     );
     return result.reversed.map((map) => ChatMessage.fromMap(map)).toList();
@@ -2785,7 +2942,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at ASC',
+      orderBy: 'created_at ASC, id ASC',
       limit: take,
     );
     return result.map((map) => ChatMessage.fromMap(map)).toList();
@@ -2812,39 +2969,60 @@ class DatabaseHelper {
   }
 
   Future<int> deleteChatMessage(int id) async {
+    if (id <= 0) return 0;
     final db = await database;
-    return await db.delete(
-      'chat_messages',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      final rows = await txn.query('chat_messages', columns: ['chat_room_id'],
+          where: 'id = ?', whereArgs: [id]);
+      if (rows.isEmpty) return 0;
+      final roomId = rows.single['chat_room_id'] as int;
+      await txn.delete('chat_message_metadata',
+          where: 'chat_message_id = ?', whereArgs: [id]);
+      await txn.delete('chat_summaries',
+          where: 'start_pin_message_id = ? OR end_pin_message_id = ?',
+          whereArgs: [id, id]);
+      final deleted = await txn.delete('chat_messages',
+          where: 'id = ?', whereArgs: [id]);
+      await _refreshRoomTokens(txn, roomId);
+      return deleted;
+    });
   }
 
-  /// 채팅방의 총 토큰 수를 다시 계산하여 업데이트
-  Future<void> updateChatRoomTotalTokenCount(int chatRoomId) async {
-    final db = await database;
+  Future<void> _refreshRoomTokens(DatabaseExecutor db, int roomId,
+      {bool markUpdated = false}) async {
+    await db.rawUpdate('''
+      UPDATE chat_rooms
+         SET total_token_count = (SELECT COALESCE(SUM(token_count), 0)
+                                    FROM chat_messages WHERE chat_room_id = ?)
+             ${markUpdated ? ', updated_at = ?' : ''}
+       WHERE id = ?
+    ''', [roomId, if (markUpdated) DateTime.now().toIso8601String(), roomId]);
+  }
 
-    // 해당 채팅방의 모든 메시지 토큰 합산
-    final result = await db.rawQuery(
-      'SELECT COALESCE(SUM(token_count), 0) as total FROM chat_messages WHERE chat_room_id = ?',
-      [chatRoomId],
-    );
-
-    final totalTokenCount = result.first['total'] as int? ?? 0;
-
-    await db.update(
-      'chat_rooms',
-      {'total_token_count': totalTokenCount},
-      where: 'id = ?',
-      whereArgs: [chatRoomId],
-    );
+  Future<void> updateChatRoomTotalTokenCount(int chatRoomId,
+      {bool markUpdated = false}) async {
+    await _refreshRoomTokens(await database, chatRoomId, markUpdated: markUpdated);
   }
 
   // ==================== 채팅 로그 CRUD ====================
 
-  Future<int> createChatLog(ChatLog log) async {
+  Future<List<RequestUsage>> requestUsage() async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT type, COUNT(*) AS attempts, SUM(1-request_ok) AS failures,
+        SUM(input_tokens) AS input, SUM(output_tokens) AS output,
+        AVG(elapsed_ms) AS mean, SUM(estimated_cost) AS cost,
+        COUNT(estimated_cost) AS priced
+      FROM chat_logs WHERE request_ok IS NOT NULL
+      GROUP BY type ORDER BY MAX(timestamp) DESC, type
+    ''');
+    return rows.map(RequestUsage.fromRow).toList();
+  }
+
+  Future<int> createChatLog(ChatLog log, {RequestMeasurement? measurement}) async {
     final db = await database;
     final map = log.toMap();
+    if (measurement != null) map.addAll(measurement.toMap());
     map.remove('id');
     return await db.insert('chat_logs', map);
   }
@@ -3268,11 +3446,11 @@ class DatabaseHelper {
 
   Future<int> deleteAgentEntry(int id) async {
     final db = await database;
-    return await db.delete(
-      'agent_entries',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update('news_articles', {'agent_entry_id': null},
+          where: 'agent_entry_id = ?', whereArgs: [id]);
+      return txn.delete('agent_entries', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<int> setAgentEntryActive(int id, bool isActive) async {
@@ -3348,6 +3526,15 @@ class DatabaseHelper {
     return join(dbPath, 'flan.db');
   }
 
+  /// Run migrations on an isolated copy before touching live data.
+  Future<Database> openBackupCopy(String path) => openDatabase(
+    path,
+    singleInstance: false,
+    version: schemaVersion,
+    onCreate: (_, __) async => throw const FormatException('Invalid Flan database'),
+    onUpgrade: _upgradeDB,
+  );
+
   Future<void> closeDatabase() async {
     if (_database != null) {
       await _database!.close();
@@ -3362,130 +3549,11 @@ class DatabaseHelper {
 
   // ==================== 프롬프트 JSON 임포트 ====================
 
-  /// Insert a full chat prompt from JSON data (conditions, items, presets, regex rules).
-  /// Used by both default seeder and user import.
   Future<int> insertChatPromptFromJson(
     ChatPrompt prompt,
     Map<String, dynamic> jsonData,
   ) async {
-    final promptId = await createChatPrompt(prompt);
-
-    // Conditions first to build ID remap
-    final conditions = prompt.conditionsFromJson(jsonData);
-    final conditionIdMap = <int, int>{};
-    for (int i = 0; i < conditions.length; i++) {
-      final oldId = conditions[i].id;
-      final newConditionId = await createPromptCondition(
-        conditions[i].copyWith(id: null, chatPromptId: promptId, order: i),
-      );
-      if (oldId != null) conditionIdMap[oldId] = newConditionId;
-      for (int j = 0; j < conditions[i].options.length; j++) {
-        await createPromptConditionOption(
-          conditions[i].options[j].copyWith(
-            id: null,
-            conditionId: newConditionId,
-            order: j,
-          ),
-        );
-      }
-    }
-
-    // Folders and items
-    if (jsonData.containsKey('folders') || jsonData.containsKey('standaloneItems')) {
-      final folders = prompt.foldersFromJson(jsonData);
-      for (final folder in folders) {
-        final folderId = await createPromptItemFolder(
-          folder.copyWith(id: null, chatPromptId: promptId),
-        );
-        for (int i = 0; i < folder.items.length; i++) {
-          final item = folder.items[i];
-          final remappedConditionId = item.conditionId != null
-              ? conditionIdMap[item.conditionId!]
-              : null;
-          await createPromptItem(
-            item.copyWithNullableFolderId(
-              id: null,
-              chatPromptId: promptId,
-              folderId: folderId,
-              order: i,
-              enableMode: item.enableMode,
-              conditionId: remappedConditionId,
-              conditionValue: item.conditionValue,
-            ),
-          );
-        }
-      }
-      final standaloneItems = prompt.standaloneItemsFromJson(jsonData);
-      for (int i = 0; i < standaloneItems.length; i++) {
-        final item = standaloneItems[i];
-        final remappedConditionId = item.conditionId != null
-            ? conditionIdMap[item.conditionId!]
-            : null;
-        await createPromptItem(
-          item.copyWithNullableFolderId(
-            id: null,
-            chatPromptId: promptId,
-            folderId: null,
-            order: i,
-            enableMode: item.enableMode,
-            conditionId: remappedConditionId,
-            conditionValue: item.conditionValue,
-          ),
-        );
-      }
-    } else {
-      for (int i = 0; i < prompt.items.length; i++) {
-        final item = prompt.items[i];
-        final remappedConditionId = item.conditionId != null
-            ? conditionIdMap[item.conditionId!]
-            : null;
-        await createPromptItem(
-          item.copyWithNullableCondition(
-            enableMode: item.enableMode,
-            conditionId: remappedConditionId,
-            conditionValue: item.conditionValue,
-          ).copyWith(
-            id: null,
-            chatPromptId: promptId,
-            order: i,
-          ),
-        );
-      }
-    }
-
-    // Regex rules
-    final regexRules = prompt.regexRulesFromJson(jsonData);
-    for (int i = 0; i < regexRules.length; i++) {
-      await createPromptRegexRule(
-        regexRules[i].copyWith(
-          id: null,
-          chatPromptId: promptId,
-          order: i,
-        ),
-      );
-    }
-
-    // Condition presets
-    final conditionPresets = prompt.conditionPresetsFromJson(jsonData);
-    for (int i = 0; i < conditionPresets.length; i++) {
-      final newPresetId = await createPromptConditionPreset(
-        conditionPresets[i].copyWith(id: null, chatPromptId: promptId, order: i),
-      );
-      for (final value in conditionPresets[i].values) {
-        final remappedConditionId = value.conditionId != null
-            ? conditionIdMap[value.conditionId!]
-            : null;
-        await createPromptConditionPresetValue(
-          value.copyWith(
-            id: null,
-            presetId: newPresetId,
-            conditionId: remappedConditionId,
-          ),
-        );
-      }
-    }
-
-    return promptId;
+    return PromptPersistence(await database).insertFromJson(prompt, jsonData);
   }
 
   // ==================== 커뮤니티 CRUD ====================
@@ -3582,12 +3650,23 @@ class DatabaseHelper {
 
   Future<void> deleteCommunityPost(int postId) async {
     final db = await database;
-    await db.delete('community_posts', where: 'id = ?', whereArgs: [postId]);
+    await db.transaction((txn) async {
+      await txn.delete('community_comments', where: 'post_id = ?', whereArgs: [postId]);
+      await txn.delete('community_posts', where: 'id = ?', whereArgs: [postId]);
+    });
+  }
+
+  Future<void> _deleteRoomPosts(Transaction txn, int chatRoomId) async {
+    await txn.delete('community_comments',
+        where: 'post_id IN (SELECT id FROM community_posts WHERE chat_room_id = ?)',
+        whereArgs: [chatRoomId]);
+    await txn.delete('community_posts',
+        where: 'chat_room_id = ?', whereArgs: [chatRoomId]);
   }
 
   Future<void> deleteCommunityPosts(int chatRoomId) async {
     final db = await database;
-    await db.delete('community_posts', where: 'chat_room_id = ?', whereArgs: [chatRoomId]);
+    await db.transaction((txn) => _deleteRoomPosts(txn, chatRoomId));
   }
 
   Future<void> togglePostFavorite(int postId, bool isFavorited) async {
@@ -3643,6 +3722,42 @@ class DatabaseHelper {
     final map = entry.toMap();
     map.remove('id');
     return await db.insert('diary_entries', map);
+  }
+
+  /// Replace a day only if its entries still match what the user saw before
+  /// generation. A late response must not overwrite edits or recreate a room.
+  Future<bool> replaceDiaryDay({
+    required int chatRoomId,
+    required String date,
+    required List<DiaryEntry> expected,
+    required List<DiaryEntry> entries,
+  }) async {
+    if (entries.isEmpty ||
+        entries.any((e) => e.chatRoomId != chatRoomId ||
+            e.date != date || e.content.trim().isEmpty)) {
+      throw ArgumentError('Invalid diary entries');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final room = await txn.query('chat_rooms',
+          columns: ['id'], where: 'id = ?', whereArgs: [chatRoomId]);
+      if (room.isEmpty) return false;
+
+      const where = 'chat_room_id = ? AND date = ?';
+      final args = [chatRoomId, date];
+      final rows = await txn.query('diary_entries', where: where, whereArgs: args);
+      if (rows.length != expected.length) return false;
+      final previous = {for (final entry in expected) entry.id: entry.toMap()};
+      for (final row in rows) {
+        final stored = DiaryEntry.fromMap(row);
+        if (!mapEquals(previous[stored.id], stored.toMap())) return false;
+      }
+      await txn.delete('diary_entries', where: where, whereArgs: args);
+      for (final entry in entries) {
+        await txn.insert('diary_entries', entry.toMap()..remove('id'));
+      }
+      return true;
+    });
   }
 
   Future<List<DiaryEntry>> readDiaryEntries(int chatRoomId) async {
@@ -3727,6 +3842,52 @@ class DatabaseHelper {
 
   // ==================== 보조 프롬프트 ====================
 
+  Future<List<AuxiliaryPrompt>> readPromptHistory(AuxiliaryPromptKey key, int id) async {
+    final db = await database;
+    final rows = await db.query('auxiliary_prompts',
+        where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+    if (rows.isEmpty) return [];
+    return AuxiliaryHistory.fromRow(rows.single,
+        AuxiliaryCatalog.fromRow(rows.single)).versions(id);
+  }
+
+  Future<AuxiliaryCatalog?> readCatalog(AuxiliaryPromptKey key) async {
+    final db = await database;
+    // Generation never needs to read previous prompts.
+    final rows = await db.query('auxiliary_prompts',
+        columns: const ['id', 'prompt_key', 'content_native','content_english',
+          'use_english','updated_at','role','additional_messages','generation','catalog'],
+        where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+    return rows.isEmpty ? null : AuxiliaryCatalog.fromRow(rows.single);
+  }
+
+  Future<AuxiliaryCatalog> updateCatalog(
+    AuxiliaryPromptKey key,
+    void Function(AuxiliaryCatalog) edit,
+  ) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('auxiliary_prompts',
+          where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+      final catalog = AuxiliaryCatalog.fromRow(rows.single);
+      final history = AuxiliaryHistory.fromRow(rows.single, catalog);
+      final before = Map.of(catalog.named);
+      edit(catalog);
+      for (final e in before.entries) {
+        final after = catalog.named[e.key];
+        if (after == null) {
+          history.remove(e.key);
+        } else if (!identical(e.value.prompt, after.prompt)) {
+          history.remember(e.key, e.value.prompt, after.prompt);
+        }
+      }
+      await txn.update('auxiliary_prompts',
+          {'catalog': catalog.encode(), 'revisions': history.encode()},
+          where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+      return catalog;
+    });
+  }
+
   Future<AuxiliaryPrompt?> readAuxiliaryPromptByKey(String promptKey) async {
     final db = await database;
     final rows = await db.query(
@@ -3739,36 +3900,52 @@ class DatabaseHelper {
     return AuxiliaryPrompt.fromMap(rows.first);
   }
 
-  Future<int> upsertAuxiliaryPrompt(AuxiliaryPrompt prompt) async {
+  Future<void> seedAuxiliaryPrompt(AuxiliaryPrompt prompt) async {
     final db = await database;
-    final existing = await db.query(
+    await db.insert(
       'auxiliary_prompts',
-      where: 'prompt_key = ?',
-      whereArgs: [prompt.key.storageKey],
-      limit: 1,
+      prompt.toMap()..remove('id'),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
     );
-    final map = prompt.toMap();
-    map.remove('id');
-    if (existing.isEmpty) {
-      return await db.insert('auxiliary_prompts', map);
-    }
-    final existingId = existing.first['id'] as int;
-    await db.update(
-      'auxiliary_prompts',
-      map,
-      where: 'id = ?',
-      whereArgs: [existingId],
-    );
-    return existingId;
   }
 
-  Future<void> deleteAuxiliaryPromptByKey(String promptKey) async {
+  Future<void> saveAuxiliaryPrompts(List<AuxiliaryPrompt> prompts, {bool clearSelections = false}) async {
     final db = await database;
-    await db.delete(
-      'auxiliary_prompts',
-      where: 'prompt_key = ?',
-      whereArgs: [promptKey],
-    );
+    await db.transaction((txn) async {
+      for (final prompt in prompts) {
+        final map = prompt.toMap()..remove('id');
+        final rows = await txn.query('auxiliary_prompts',
+            where: 'prompt_key = ?', whereArgs: [prompt.key.storageKey]);
+        if (rows.isNotEmpty) {
+          final catalog = AuxiliaryCatalog.fromRow({...rows.single, ...map});
+          final history = AuxiliaryHistory.fromRow(rows.single, catalog);
+          try {
+            history.remember(0, AuxiliaryPrompt.fromMap(rows.single), prompt);
+          } on FormatException {
+            // A valid replacement can repair a malformed old body. Do not
+            // propagate invalid messages into the revision list.
+          }
+          map['revisions'] = history.encode();
+          if (clearSelections) {
+            catalog.assign(null);
+            catalog.assignments.clear();
+            map['catalog'] = catalog.encode();
+          }
+        }
+        final updated = await txn.update(
+          'auxiliary_prompts',
+          map,
+          where: 'prompt_key = ?',
+          whereArgs: [prompt.key.storageKey],
+        );
+        if (updated == 0) await txn.insert('auxiliary_prompts', map);
+      }
+    });
+  }
+
+  Future<int> upsertAuxiliaryPrompt(AuxiliaryPrompt prompt) async {
+    await saveAuxiliaryPrompts([prompt]);
+    return (await readAuxiliaryPromptByKey(prompt.key.storageKey))!.id!;
   }
 
   // ==================== 유틸리티 ====================

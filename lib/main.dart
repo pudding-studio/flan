@@ -30,6 +30,7 @@ import 'providers/sound_notification_provider.dart';
 import 'database/database_helper.dart';
 import 'services/default_seeder_service.dart';
 import 'screens/tutorial/tutorial_screen.dart';
+import 'widgets/app_startup.dart';
 
 // Firebase + Crashlytics are only wired up for mobile and web.
 // Desktop (Windows/Linux/macOS) has no firebase_options entry and
@@ -40,51 +41,47 @@ bool get _isFirebaseSupported {
       defaultTargetPlatform == TargetPlatform.iOS;
 }
 
-void main() async {
-  runZonedGuarded<Future<void>>(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+bool _factoryInitialized = false;
 
-    // Web uses sqflite_common_ffi_web (IndexedDB-backed SQLite WASM); native is no-op.
+Future<void> _initializeStorage() async {
+  if (!_factoryInitialized) {
     initDatabaseFactoryForPlatform();
+    _factoryInitialized = true;
+  }
+  await DefaultSeederService().seedAllDefaults();
+  await DatabaseHelper.instance.deleteOldChatLogs();
+}
 
-    if (_isFirebaseSupported) {
+void main() {
+  FirebaseCrashlytics? crashlytics;
+
+  Future<void> initializeFirebase() async {
+    try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
+      if (!kIsWeb) {
+        crashlytics = FirebaseCrashlytics.instance;
+        FlutterError.onError = crashlytics!.recordFlutterFatalError;
+      }
+    } catch (_) {
+      debugPrint('Firebase is unavailable. Continuing with local storage.');
     }
+  }
 
-    // Crashlytics — mobile only (package does not support web/desktop).
-    if (_isFirebaseSupported && !kIsWeb) {
-      FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-    }
-
-    // Seed default data on first launch
-    await DefaultSeederService().seedAllDefaults();
-
-    // Delete API logs older than 7 days
-    await DatabaseHelper.instance.deleteOldChatLogs();
-
-    runApp(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
-          ChangeNotifierProvider(create: (_) => LocalizationProvider()),
-          ChangeNotifierProvider(create: (_) => ChatModelSettingsProvider()),
-          ChangeNotifierProvider(create: (_) => TokenizerProvider()),
-          ChangeNotifierProvider(create: (_) => ViewerSettingsProvider()),
-          ChangeNotifierProvider(create: (_) => CommunityModelProvider()),
-          ChangeNotifierProvider(create: (_) => DiaryModelProvider()),
-          ChangeNotifierProvider(create: (_) => ChatBackgroundProvider()),
-          ChangeNotifierProvider(create: (_) => MessageSendKeyProvider()),
-          ChangeNotifierProvider(create: (_) => SoundNotificationProvider()),
-          ChangeNotifierProvider(create: (_) => ContextPdfProvider()),
-        ],
-        child: const MyApp(),
-      ),
-    );
+  runZonedGuarded(() {
+    WidgetsFlutterBinding.ensureInitialized();
+    // A blocked analytics script must not keep local conversations offline.
+    if (_isFirebaseSupported) unawaited(initializeFirebase());
+    runApp(const AppStartup(initialize: _initializeStorage, child: MyApp()));
   }, (error, stack) {
-    if (_isFirebaseSupported && !kIsWeb) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    if (crashlytics != null) {
+      unawaited(crashlytics!.recordError(error, stack, fatal: true));
+    } else if (kDebugMode) {
+      FlutterError.dumpErrorToConsole(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+      ));
     }
   });
 }
@@ -144,6 +141,30 @@ class _DesktopAspectLock extends StatelessWidget {
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => LocalizationProvider()),
+        ChangeNotifierProvider(create: (_) => ChatModelSettingsProvider()),
+        ChangeNotifierProvider(create: (_) => TokenizerProvider()),
+        ChangeNotifierProvider(create: (_) => ViewerSettingsProvider()),
+        ChangeNotifierProvider(create: (_) => CommunityModelProvider()),
+        ChangeNotifierProvider(create: (_) => DiaryModelProvider()),
+        ChangeNotifierProvider(create: (_) => ChatBackgroundProvider()),
+        ChangeNotifierProvider(create: (_) => MessageSendKeyProvider()),
+        ChangeNotifierProvider(create: (_) => SoundNotificationProvider()),
+        ChangeNotifierProvider(create: (_) => ContextPdfProvider()),
+      ],
+      child: const _AppView(),
+    );
+  }
+}
+
+class _AppView extends StatelessWidget {
+  const _AppView();
 
   @override
   Widget build(BuildContext context) {

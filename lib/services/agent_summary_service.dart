@@ -1,20 +1,17 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../database/database_helper.dart';
 import '../models/character/character_book_folder.dart';
 import '../models/chat/agent_entry.dart';
 import '../utils/character_book_lore.dart';
-import '../models/chat/chat_model.dart';
 import '../models/chat/chat_message.dart';
-import '../models/chat/custom_model.dart';
-import '../models/chat/custom_provider.dart';
 import '../models/chat/unified_model.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import '../models/prompt/prompt_parameters.dart';
 import '../providers/tokenizer_provider.dart';
 import '../utils/token_counter.dart';
 import 'ai_service.dart';
+import 'chat_model_resolver.dart';
 import 'auxiliary_prompt_service.dart';
 
 class AgentSummaryService {
@@ -122,7 +119,7 @@ class AgentSummaryService {
         return;
       }
 
-      final setup = await _loadExtractionSetup();
+      final setup = await _loadExtractionSetup(chatRoomId);
       if (setup == null) return;
 
       final byId = {for (final m in allMessages) if (m.id != null) m.id!: m};
@@ -163,7 +160,7 @@ class AgentSummaryService {
     );
     if (range == null) throw Exception('No messages found in summary range');
 
-    final setup = await _loadExtractionSetup();
+    final setup = await _loadExtractionSetup(chatRoomId);
     if (setup == null) throw Exception('Auto summary settings not found');
     final byId = {for (final m in allMessages) if (m.id != null) m.id!: m};
     final messages = [for (final id in range.messageIds) byId[id]!];
@@ -175,18 +172,22 @@ class AgentSummaryService {
     _logSuccess('Manual agent summary up to pin $pinMessageId');
   }
 
-  Future<({UnifiedModel model, PromptParameters? parameters})?>
-      _loadExtractionSetup() async {
+  Future<({UnifiedModel model, PromptParameters? parameters, AuxiliaryPromptRequest prompt})?>
+      _loadExtractionSetup(int chatRoomId) async {
     final settings = await _db.getAutoSummarySettings(0);
     if (settings == null) return null;
     PromptParameters? parameters;
     if (settings.parameters != null && settings.parameters!.isNotEmpty) {
       parameters = PromptParameters.fromJson(jsonDecode(settings.parameters!));
     }
-    final model = settings.useSubModel
-        ? await _resolveSubModel()
-        : await _resolveModel(settings.summaryModel);
-    return (model: model, parameters: parameters);
+    final prompt = await _loadExtractionPrompt(chatRoomId);
+    final override = prompt.generation.modelId;
+    final model = override != null
+        ? await ChatModelResolver.loadStored(override)
+        : settings.useSubModel
+        ? await ChatModelResolver.loadSecondary()
+        : await ChatModelResolver.loadStored(settings.summaryModel);
+    return (model: model, parameters: prompt.generation.parameters(parameters), prompt: prompt);
   }
 
   /// Extracts entries from one range and merges them; false when the AI
@@ -194,11 +195,11 @@ class AgentSummaryService {
   Future<bool> _summarizeRange(
     int chatRoomId,
     List<ChatMessage> messages,
-    ({UnifiedModel model, PromptParameters? parameters}) setup,
+    ({UnifiedModel model, PromptParameters? parameters, AuxiliaryPromptRequest prompt}) setup,
   ) async {
     final context = await _buildContext(chatRoomId, messages);
     final extracted = await _extractStructuredData(
-        context, setup.model, setup.parameters, chatRoomId);
+        context, setup.model, setup.parameters, setup.prompt, chatRoomId);
     if (extracted == null) return false;
     await _mergeEntries(chatRoomId, extracted);
     return true;
@@ -237,23 +238,16 @@ class AgentSummaryService {
     _AgentContext context,
     UnifiedModel model,
     PromptParameters? promptParameters,
+    AuxiliaryPromptRequest prompt,
     int chatRoomId,
   ) async {
-    final systemPrompt = await _loadExtractionPrompt();
     final userContent = _buildExtractionUserContent(context);
-
-    final contents = [
-      {
-        'role': 'user',
-        'parts': [{'text': userContent}]
-      }
-    ];
 
     _log('Sending extraction request (${context.recentMessages.length} messages, ${context.existingEntries.length} existing entries)');
 
     final response = await _aiService.sendMessage(
-      systemPrompt: systemPrompt,
-      contents: contents,
+      systemPrompt: prompt.systemPrompt,
+      contents: prompt.withUser(userContent),
       model: model,
       promptParameters: promptParameters,
       chatRoomId: chatRoomId,
@@ -292,16 +286,16 @@ class AgentSummaryService {
     return text;
   }
 
-  /// Load the extraction system prompt (user-editable via Auxiliary Prompts)
-  Future<String> _loadExtractionPrompt() async {
+  Future<AuxiliaryPromptRequest> _loadExtractionPrompt(int chatRoomId) async {
     try {
-      final content = await AuxiliaryPromptService.instance
-          .getEffectiveContent(AuxiliaryPromptKey.agentSummary);
-      if (content.trim().isEmpty) return _fallbackExtractionPrompt;
-      return content;
+      return await AuxiliaryPromptService.instance.prepare(
+        AuxiliaryPromptKey.agentSummary,
+        characterId: (await _db.readChatRoom(chatRoomId))?.characterId,
+        fallback: fallbackExtractionPrompt,
+      );
     } catch (e) {
       _logError('Failed to load extraction prompt: $e');
-      return _fallbackExtractionPrompt;
+      return AuxiliaryPromptRequest.system(fallbackExtractionPrompt);
     }
   }
 
@@ -721,33 +715,7 @@ class AgentSummaryService {
     return chronologicalEpisodes.where(selected.contains).toList();
   }
 
-  Future<UnifiedModel> _resolveModel(String storedValue) async {
-    if (storedValue.startsWith('custom:')) {
-      final customId = storedValue.replaceFirst('custom:', '');
-      final customModels = await CustomModelRepository.loadAll();
-      final custom = customModels.where((m) => m.id == customId).firstOrNull;
-      if (custom != null) {
-        final providers = await CustomProviderRepository.loadAll();
-        final cp = custom.providerId != null
-            ? providers.where((p) => p.id == custom.providerId).firstOrNull
-            : null;
-        return UnifiedModel.fromCustomModel(custom, provider: cp);
-      }
-    }
-    final resolved = ChatModel.resolveFromStoredValue(storedValue);
-    return UnifiedModel.fromChatModel(resolved);
-  }
-
-  Future<UnifiedModel> _resolveSubModel() async {
-    final prefs = await SharedPreferences.getInstance();
-    final subModelString = prefs.getString('sub_model');
-    if (subModelString != null) {
-      return _resolveModel(subModelString);
-    }
-    return UnifiedModel.fromChatModel(ChatModel.geminiFlash25);
-  }
-
-  static const _fallbackExtractionPrompt = '''
+  static const fallbackExtractionPrompt = '''
 You are a world-building data extraction agent for a roleplay chat application.
 Analyze the provided messages and existing world data, then output a JSON object with the following structure:
 

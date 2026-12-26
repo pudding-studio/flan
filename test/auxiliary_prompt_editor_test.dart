@@ -1,0 +1,416 @@
+import 'package:flan/database/database_helper.dart';
+import 'package:flan/l10n/app_localizations.dart';
+import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/models/character/character.dart';
+import 'package:flan/screens/settings/auxiliary_multi_prompt_edit_screen.dart';
+import 'package:flan/screens/settings/auxiliary_prompt_edit_screen.dart';
+import 'package:flan/services/auxiliary_prompt_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'test_database.dart';
+
+const _generate = AuxiliaryPromptKey.snsGenerate;
+const _post = AuxiliaryPromptKey.snsPostReplies;
+const _reply = AuxiliaryPromptKey.snsCommentReplies;
+final _service = AuxiliaryPromptService.instance;
+
+Future<void> _ready(WidgetTester tester) async {
+  // A new tab can start its first database read mid-animation.
+  for (var i = 0; i < 320; i++) {
+    await tester.pump(const Duration(milliseconds: 80));
+    if (!tester.binding.hasScheduledFrame) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
+  fail('Editor is still busy');
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await _ready(tester);
+  if (finder.hitTestable().evaluate().isEmpty) {
+    await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+    await _ready(tester);
+  }
+  expect(finder.hitTestable(), findsOneWidget);
+  await tester.tap(finder);
+  await tester.pump(const Duration(milliseconds: 350));
+  await _ready(tester);
+}
+
+Future<void> _open(
+  WidgetTester tester, {
+  bool single = false,
+  String language = 'ko',
+  Size size = const Size(390, 740),
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: Locale(language),
+      home: const Scaffold(body: Text('home')),
+      initialRoute: '/edit',
+      routes: {
+        '/edit':
+            (_) =>
+                single
+                    ? const AuxiliaryPromptEditScreen(
+                      promptKey: _generate,
+                      title: 'SNS',
+                    )
+                    : const AuxiliaryMultiPromptEditScreen(
+                      title: 'SNS',
+                      tabs: [
+                        MultiAuxTab(label: '생성', key: _generate),
+                        MultiAuxTab(label: '게시글 댓글', key: _post),
+                        MultiAuxTab(label: '댓글의 댓글', key: _reply),
+                      ],
+                    ),
+      },
+    ),
+  );
+  await _ready(tester);
+}
+
+Finder _body(int index, {bool english = false}) =>
+    find.byKey(ValueKey('aux-text-$index-$english'));
+Finder _role(int index) => find.byKey(ValueKey('aux-role-$index'));
+Finder _actions(int index) => find.byKey(ValueKey('aux-actions-$index'));
+
+void main() {
+  useTestDatabase();
+
+  setUp(() async {
+    for (final key in [_generate, _post, _reply]) {
+      await _service.upsert(
+        key: key,
+        contentNative: '원문 ${key.name}',
+        contentEnglish: 'Existing',
+        useEnglish: false,
+      );
+    }
+  });
+
+  Future<void> waitForDialog(WidgetTester tester) async {
+    for (
+      var i = 0;
+      i < 180 && find.byType(AlertDialog).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await _ready(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  }
+
+  testWidgets(
+    'generation controls reject invalid numbers and persist only after save',
+    (tester) async {
+      await _open(
+        tester,
+        single: true,
+        language: 'en',
+        size: const Size(340, 600),
+      );
+      await _tap(tester, find.byTooltip('Preset'));
+      await _tap(tester, find.text('Generation settings'));
+      await waitForDialog(tester);
+      await _tap(tester, find.byType(DropdownButtonFormField<String>));
+      expect(find.text('Google AI Studio'), findsWidgets);
+      await _tap(tester, find.text('Gemini 4 Neon').first);
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(fields.first, '3');
+      await tester.enterText(fields.last, '401');
+      await _tap(tester, find.text('OK'));
+      expect(find.textContaining('Enter a temperature'), findsOneWidget);
+      await tester.enterText(fields.first, '0.8');
+      await _tap(tester, find.text('OK'));
+      expect(
+        (await tester.runAsync(
+          () => _service.get(_generate),
+        ))!.generation.toJson(),
+        isEmpty,
+      );
+      await _tap(tester, find.text('Save'));
+      final saved = await tester.runAsync(() => _service.get(_generate));
+      expect(saved!.generation.modelId, isNotNull);
+      expect(saved.generation.temperature, 0.8);
+      expect(saved.generation.maxOutputTokens, 401);
+    },
+  );
+
+  testWidgets('assign a character without changing the active global preset', (
+    tester,
+  ) async {
+    final id = await tester.runAsync(() async {
+      final id = await DatabaseHelper.instance.createCharacter(
+        Character(name: 'Character 1'),
+      );
+      await _service.edit(
+        _generate,
+        (c) => c.add('Local', c.base.copyWith(contentNative: 'only here')),
+      );
+      return id;
+    });
+    await _open(tester, single: true, language: 'en');
+    await _tap(tester, find.byTooltip('Preset'));
+    await _tap(tester, find.text('Assign to characters'));
+    await waitForDialog(tester);
+    await _tap(tester, find.text('Follow global setting'));
+    await _tap(tester, find.text('Local').last);
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
+      ),
+    );
+    final c = await tester.runAsync(() => _service.catalog(_generate));
+    expect(c!.resolve(id).contentNative, 'only here');
+    expect(c.resolve(null).contentNative, '원문 snsGenerate');
+  });
+
+  testWidgets(
+    'compare unsaved draft with history and defaults, restore and undo',
+    (tester) async {
+      await tester.runAsync(() async {
+        final saved = await _service.get(_generate);
+        await _service.save(
+          saved.copyWith(
+            contentNative: 'Saved 2',
+            role: AuxiliaryPromptRole.assistant,
+          ),
+        );
+      });
+      await _open(tester, single: true, language: 'en');
+      await tester.enterText(_body(0), 'Draft 3');
+      await _tap(tester, find.byTooltip('Preset'));
+      await _tap(tester, find.text('Version history and comparison'));
+      for (
+        var i = 0;
+        i < 160 && find.text('Restore this version').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await _ready(tester);
+      expect(
+        find.text('Restore this version'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data)
+            .join(' / '),
+      );
+      Finder compared(String value) =>
+          find.byWidgetPredicate((w) => w is SelectableText && w.data == value);
+      expect(
+        compared('원문 snsGenerate'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<SelectableText>(find.byType(SelectableText))
+            .map((t) => t.data)
+            .join(' / '),
+      );
+      expect(compared('Draft 3'), findsOneWidget);
+      expect(compared('Assistant'), findsOneWidget);
+      await _tap(tester, find.byType(DropdownButtonFormField<int>));
+      await _tap(tester, find.text('Built-in default').last);
+      expect(compared('원문 snsGenerate'), findsNothing);
+      await _tap(tester, find.byType(DropdownButtonFormField<int>));
+      await _tap(tester, find.textContaining('#1 · ').last);
+      await _tap(tester, find.text('Restore this version'));
+      await _tap(tester, find.text('Restore this version').last);
+      expect(
+        (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+        '원문 snsGenerate',
+      );
+      final history = await tester.runAsync(
+        () => DatabaseHelper.instance.readPromptHistory(_generate, 0),
+      );
+      expect(history!.first.contentNative, 'Saved 2');
+    },
+  );
+
+  testWidgets('save a draft as a preset and explicitly activate it', (
+    tester,
+  ) async {
+    await _open(tester, single: true, language: 'en');
+    await tester.enterText(_body(0), 'Unsaved variation');
+    await _tap(tester, find.byTooltip('Preset'));
+    await _tap(tester, find.text('Save draft as new preset'));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Example',
+    );
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
+      ),
+    );
+    await _ready(tester);
+    expect(
+      (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+      '원문 snsGenerate',
+    );
+    await _tap(tester, find.byIcon(Icons.star_border));
+    await _ready(tester);
+    expect(
+      (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+      'Unsaved variation',
+    );
+  });
+
+  testWidgets(
+    'edit, reorder, delete and save bilingual messages on a small screen',
+    (tester) async {
+      await _open(tester, size: const Size(360, 580));
+      await _tap(tester, _role(0));
+      await _tap(tester, find.text('User').last);
+      await tester.enterText(_body(0), '질문');
+      await _tap(tester, find.text('메시지 추가'));
+      expect(
+        tester.widget<DropdownButton<AuxiliaryPromptRole>>(_role(1)).value,
+        AuxiliaryPromptRole.assistant,
+      );
+      await tester.enterText(_body(1), '예시 답변');
+      await _tap(tester, find.text('영어'));
+      await tester.enterText(_body(1, english: true), 'response');
+      await _tap(tester, find.text('영어 프롬프트 사용'));
+      await _tap(tester, find.text('메시지 추가'));
+      await _tap(tester, _actions(2));
+      await _tap(tester, find.text('삭제'));
+      await _tap(tester, find.text('취소'));
+      expect(_body(2, english: true), findsOneWidget);
+      await _tap(tester, _actions(2));
+      await _tap(tester, find.text('삭제'));
+      await _tap(tester, find.text('삭제'));
+      expect(_body(2, english: true), findsNothing);
+      await _tap(tester, _actions(1));
+      await _tap(tester, find.text('위로 이동'));
+      expect(
+        tester.widget<TextField>(_body(0, english: true)).controller!.text,
+        'response',
+      );
+      await _tap(tester, find.text('저장'));
+      final saved = (await tester.runAsync(() => _service.get(_generate)))!;
+      expect(saved.useEnglish, isTrue);
+      expect(saved.messages.map((m) => m.role), [
+        AuxiliaryPromptRole.assistant,
+        AuxiliaryPromptRole.user,
+      ]);
+      expect(saved.messages.map((m) => m.contentNative), ['예시 답변', '질문']);
+      expect(saved.messages.map((m) => m.contentEnglish), [
+        'response',
+        'Existing',
+      ]);
+      await _tap(tester, find.byIcon(Icons.arrow_back));
+      expect(find.text('home'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'switching SNS tabs keeps drafts and guards unsaved changes across tabs',
+    (tester) async {
+      await _open(tester);
+      await tester.enterText(_body(0), '작성 중');
+      await _tap(tester, find.text('댓글의 댓글'));
+      await tester.enterText(_body(0), '대댓글');
+      await _tap(tester, find.text('저장'));
+      await _tap(tester, find.text('생성'));
+      expect(tester.widget<TextField>(_body(0)).controller!.text, '작성 중');
+      await _tap(tester, find.text('게시글 댓글'));
+      await _tap(tester, find.byIcon(Icons.arrow_back));
+      expect(find.text('저장하지 않은 변경사항'), findsOneWidget);
+      await _tap(tester, find.text('취소'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('버리기'));
+      expect(find.text('home'), findsOneWidget);
+      expect(
+        (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+        '원문 snsGenerate',
+      );
+      expect(
+        (await tester.runAsync(() => _service.get(_reply)))!.contentNative,
+        '대댓글',
+      );
+      expect(
+        (await tester.runAsync(() => _service.get(_post)))!.contentNative,
+        '원문 snsPostReplies',
+      );
+    },
+  );
+
+  testWidgets(
+    'single editor reset removes extra messages and clears the exit warning',
+    (tester) async {
+      await _open(
+        tester,
+        single: true,
+        language: 'ja',
+        size: const Size(320, 430),
+      );
+      await _tap(tester, find.text('メッセージを追加'));
+      await tester.enterText(_body(1), '例');
+      await _tap(tester, find.byTooltip('既定値に戻す'));
+      await _tap(tester, find.text('既定値に戻す').last);
+      expect(_body(1), findsNothing);
+      expect(
+        tester.widget<TextField>(_body(0)).controller!.text,
+        isNot(startsWith('원문')),
+      );
+      final restored = (await tester.runAsync(() => _service.get(_generate)))!;
+      expect(restored.messages.single.role, AuxiliaryPromptRole.system);
+      expect(restored.contentNative, isNot('원문 snsGenerate'));
+      await _tap(tester, find.byIcon(Icons.arrow_back));
+      expect(find.text('home'), findsOneWidget);
+    },
+  );
+
+  testWidgets('save failure retains edits for retry', (tester) async {
+    await _open(tester, single: true, language: 'en');
+    await tester.runAsync(() async {
+      final db = await DatabaseHelper.instance.database;
+      await db.execute(
+        "CREATE TRIGGER fail_save BEFORE UPDATE ON auxiliary_prompts BEGIN SELECT RAISE(ABORT, 'test'); END;",
+      );
+    });
+    await tester.enterText(_body(0), 'edited');
+    await _tap(tester, find.text('Save'));
+    expect(tester.widget<TextField>(_body(0)).controller!.text, 'edited');
+    expect(
+      (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+      '원문 snsGenerate',
+    );
+    await tester.runAsync(() async {
+      await (await DatabaseHelper.instance.database).execute(
+        'DROP TRIGGER fail_save',
+      );
+    });
+    await tester.pump(const Duration(seconds: 3));
+    await _tap(tester, find.text('Save'));
+    expect(
+      (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+      'edited',
+    );
+  });
+}

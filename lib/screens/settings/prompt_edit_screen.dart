@@ -1,11 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 import '../../constants/ui_constants.dart';
 import '../../constants/ai_model_constants.dart';
 import '../../database/database_helper.dart';
+import '../../database/prompt_persistence.dart';
 import '../../models/prompt/chat_prompt.dart';
 import '../../models/prompt/prompt_item.dart';
 import '../../models/prompt/prompt_item_folder.dart';
@@ -30,7 +28,11 @@ import 'tabs/prompt_regex_tab.dart';
 class PromptEditScreen extends StatefulWidget {
   final ChatPrompt? prompt;
 
-  const PromptEditScreen({super.key, this.prompt});
+  // The template provides initial content only. Saving creates a new row.
+  final ChatPrompt? template;
+
+  const PromptEditScreen({super.key, this.prompt, this.template})
+      : assert(prompt == null || template == null);
 
   @override
   State<PromptEditScreen> createState() => _PromptEditScreenState();
@@ -41,7 +43,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
   late TabController _tabController;
   final _formKey = GlobalKey<FormState>();
   final DatabaseHelper _db = DatabaseHelper.instance;
-  bool _isLoading = false;
+  bool _isLoading = true;
 
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -102,66 +104,95 @@ class _PromptEditScreenState extends State<PromptEditScreen>
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
 
-    if (_isEditing) {
-      _loadPromptData();
-    } else {
-      _initDefaultItems();
-
-      // New prompt: create default preset
-      _presets.add(PromptConditionPreset(
-        id: _getNextPresetTempId(),
-        name: AppLocalizations.of(context).promptEditDefaultName,
-        isDefault: true,
-        order: 0,
-      ));
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
   }
 
-  Future<void> _initDefaultItems() async {
-    final jsonString = await rootBundle.loadString(
-      'assets/defaults/chat_prompts/default_roleplay.json',
-    );
-    final jsonData = jsonDecode(jsonString) as Map<String, dynamic>;
-    final prompt = ChatPrompt.fromJson(jsonData);
-
-    final folders = prompt.foldersFromJson(jsonData);
-    for (final folder in folders) {
-      final folderId = _getNextFolderTempId();
-      final items = <PromptItem>[];
-      for (final item in folder.items) {
-        final tempId = _getNextTempId();
-        final newItem = item.copyWith(id: tempId, folderId: folderId);
-        items.add(newItem);
-        _contentControllers[tempId] = TextEditingController(text: newItem.content);
-        _contentEnglishControllers[tempId] =
-            TextEditingController(text: newItem.contentEnglish ?? '');
+  Future<void> _initialize() async {
+    if (!mounted) return;
+    try {
+      final source = widget.prompt ?? widget.template;
+      if (source != null) {
+        await _loadPromptData(source);
+      } else {
+        _initDefaultItems(AppLocalizations.of(context));
       }
-      _folders.add(PromptItemFolder(
-        id: folderId,
-        name: folder.name,
-        order: folder.order,
-        isExpanded: folder.isExpanded,
-        items: items,
-      ));
+      if (!mounted) return;
+      if (!_presets.any((p) => p.isDefault)) {
+        _presets.insert(0, PromptConditionPreset(
+          id: _getNextPresetTempId(),
+          name: AppLocalizations.of(context).promptEditDefaultName,
+          isDefault: true,
+          order: 0,
+        ));
+      }
+      setState(() => _isLoading = false);
+    } catch (error) {
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).characterEditDataLoadFailed(error.toString()),
+      );
+      Navigator.maybePop(context);
     }
-
-    final standaloneItems = prompt.standaloneItemsFromJson(jsonData);
-    for (final item in standaloneItems) {
-      final tempId = _getNextTempId();
-      final newItem = item.copyWith(id: tempId);
-      _standaloneItems.add(newItem);
-      _contentControllers[tempId] = TextEditingController(text: newItem.content);
-      _contentEnglishControllers[tempId] =
-          TextEditingController(text: newItem.contentEnglish ?? '');
-    }
-
-    if (mounted) setState(() {});
   }
 
-  void _loadPromptData() async {
-    final prompt = widget.prompt!;
-    _nameController.text = prompt.name;
-    _descriptionController.text = prompt.description ?? '';
+  void _initDefaultItems(AppLocalizations l10n) {
+    final folder = PromptItemFolder(
+      id: _getNextFolderTempId(),
+      name: l10n.promptTemplateSystem,
+      order: 0,
+      isExpanded: true,
+    );
+    _folders.add(folder);
+    final sections = [
+      (l10n.promptTemplateCharacter,
+       'You are {{char}}.\n{{char_description}}\n\n'
+       'Respond in character as {{char}}, maintaining consistent personality and speech patterns.'),
+      (l10n.promptTemplateUser, '{{user}}\n{{user_description}}'),
+      (l10n.characterEditTabLorebook, '{{character_book}}'),
+      (l10n.chatRoomStartSetting, '{{start_setting}}\n{{start_message}}'),
+      (l10n.drawerChatMemo, '{{chat_memo}}'),
+      (l10n.promptTemplateSummary, '{{chat_historys}}'),
+    ];
+    for (final (name, content) in sections) {
+      folder.items.add(PromptItem(
+        id: _getNextTempId(),
+        folderId: folder.id,
+        role: PromptRole.system,
+        name: name,
+        content: content,
+        order: folder.items.length,
+      ));
+    }
+    _standaloneItems.addAll([
+      PromptItem(
+        id: _getNextTempId(),
+        role: PromptRole.chat,
+        name: l10n.promptTemplateHistory,
+        content: '',
+        order: 1,
+        recentChatCount: 40,
+      ),
+      PromptItem(
+        id: _getNextTempId(),
+        role: PromptRole.system,
+        name: l10n.promptTemplateInstruction,
+        content: "[System: Continue the roleplay. Stay in character as {{char}}. "
+            "Respond naturally to {{user}}'s latest message.]",
+        order: 2,
+      ),
+    ]);
+    for (final item in [...folder.items, ..._standaloneItems]) {
+      _contentControllers[item.id!] = TextEditingController(text: item.content);
+      _contentEnglishControllers[item.id!] = TextEditingController();
+    }
+  }
+
+  Future<void> _loadPromptData(ChatPrompt prompt) async {
+    if (_isEditing) {
+      _nameController.text = prompt.name;
+      _descriptionController.text = prompt.description ?? '';
+    }
     _selectedModel = prompt.supportedModel;
     _parameters = prompt.parameters ?? const PromptParameters();
     _useEnglishPrompt = prompt.useEnglishPrompt;
@@ -180,6 +211,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
     final folders = await _db.readPromptItemFolders(prompt.id!);
     for (var folder in folders) {
       final folderItems = await _db.readPromptItemsByFolder(folder.id!);
+      if (!mounted) return;
       folder.items.addAll(folderItems);
       for (var item in folderItems) {
         _contentControllers[item.id!] = TextEditingController(text: item.content);
@@ -194,6 +226,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
 
     // Load standalone items (items without folder)
     final standaloneItems = await _db.readStandalonePromptItems(prompt.id!);
+    if (!mounted) return;
     _standaloneItems.addAll(standaloneItems);
     for (var item in standaloneItems) {
       _contentControllers[item.id!] = TextEditingController(text: item.content);
@@ -206,6 +239,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
 
     // Load regex rules
     final regexRules = await _db.readPromptRegexRules(prompt.id!);
+    if (!mounted) return;
     _regexRules.addAll(regexRules);
     for (var rule in regexRules) {
       _regexPatternControllers[rule.id!] = TextEditingController(text: rule.pattern);
@@ -228,19 +262,6 @@ class _PromptEditScreenState extends State<PromptEditScreen>
     }
     _presets.addAll(presets);
 
-    // Ensure default preset exists
-    if (_presets.isEmpty || !_presets.any((p) => p.isDefault)) {
-      _presets.insert(0, PromptConditionPreset(
-        id: _getNextPresetTempId(),
-        name: AppLocalizations.of(context).promptEditDefaultName,
-        isDefault: true,
-        order: 0,
-      ));
-    }
-
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   @override
@@ -295,10 +316,12 @@ class _PromptEditScreenState extends State<PromptEditScreen>
   }
 
   Future<void> _savePrompt() async {
+    if (_isLoading) return;
     FocusScope.of(context).unfocus();
     await Future.delayed(Duration.zero);
 
-    if (!_formKey.currentState!.validate()) {
+    if (!mounted || _isLoading) return;
+    if (!_formKey.currentState!.validate() || _nameController.text.trim().isEmpty) {
       _tabController.animateTo(0);
       return;
     }
@@ -309,163 +332,37 @@ class _PromptEditScreenState extends State<PromptEditScreen>
     setState(() => _isLoading = true);
 
     try {
-      int promptId;
-
-      if (_isEditing) {
-        final updated = widget.prompt!.copyWith(
+      final db = await _db.database;
+      if (!mounted) return;
+      final description = _descriptionController.text.trim();
+      PromptItem currentItem(PromptItem item) => item.copyWith(
+        content: _contentControllers[item.id]!.text.trim(),
+        contentEnglish: _contentEnglishControllers[item.id]?.text.trim() ?? '',
+      );
+      await PromptPersistence(db).save(
+        prompt: ChatPrompt(
+          id: widget.prompt?.id,
           name: _nameController.text.trim(),
-          description: _descriptionController.text.trim().isEmpty
-              ? null
-              : _descriptionController.text.trim(),
+          description: description.isEmpty ? null : description,
           supportedModel: _selectedModel,
           parameters: _parameters,
           useEnglishPrompt: _useEnglishPrompt,
-          updatedAt: DateTime.now(),
-        );
-        await _db.updateChatPrompt(updated);
-        promptId = widget.prompt!.id!;
-
-        final existingItems = await _db.readPromptItemsByChatPrompt(promptId);
-        for (var item in existingItems) {
-          await _db.deletePromptItem(item.id!);
-        }
-      } else {
-        final prompt = ChatPrompt(
-          name: _nameController.text.trim(),
-          description: _descriptionController.text.trim().isEmpty
-              ? null
-              : _descriptionController.text.trim(),
-          supportedModel: _selectedModel,
-          parameters: _parameters,
-          useEnglishPrompt: _useEnglishPrompt,
-        );
-        promptId = await _db.createChatPrompt(prompt);
-      }
-
-      // Delete existing folders
-      final existingFolders = await _db.readPromptItemFolders(promptId);
-      for (var folder in existingFolders) {
-        await _db.deletePromptItemFolder(folder.id!);
-      }
-
-      // Save conditions first and build old->new ID mapping
-      await _db.deletePromptConditionsByPrompt(promptId);
-      final Map<int, int> conditionIdMap = {};
-      for (int i = 0; i < _conditions.length; i++) {
-        final condition = _conditions[i];
-        final oldId = condition.id;
-        final conditionId = await _db.createPromptCondition(
-          condition.copyWith(
-            id: null,
-            chatPromptId: promptId,
-            order: i,
-          ),
-        );
-        if (oldId != null) {
-          conditionIdMap[oldId] = conditionId;
-        }
-        for (int j = 0; j < condition.options.length; j++) {
-          await _db.createPromptConditionOption(
-            condition.options[j].copyWith(
-              id: null,
-              conditionId: conditionId,
-              order: j,
+        ),
+        conditions: _conditions,
+        presets: _presets,
+        folders: [
+          for (final folder in _folders)
+            folder.copyWith(items: folder.items.map(currentItem).toList()),
+        ],
+        standalone: _standaloneItems.map(currentItem).toList(),
+        rules: [
+          for (final rule in _regexRules)
+            rule.copyWith(
+              pattern: _regexPatternControllers[rule.id]?.text ?? rule.pattern,
+              replacement: _regexReplacementControllers[rule.id]?.text ?? rule.replacement,
             ),
-          );
-        }
-      }
-
-      // Save presets
-      await _db.deletePromptConditionPresetsByPrompt(promptId);
-      for (int i = 0; i < _presets.length; i++) {
-        final preset = _presets[i];
-        final presetId = await _db.createPromptConditionPreset(
-          preset.copyWith(
-            id: null,
-            chatPromptId: promptId,
-            order: i,
-          ),
-        );
-        for (final value in preset.values) {
-          final newConditionId = conditionIdMap[value.conditionId] ?? value.conditionId;
-          await _db.createPromptConditionPresetValue(
-            value.copyWith(
-              id: null,
-              presetId: presetId,
-              conditionId: newConditionId,
-            ),
-          );
-        }
-      }
-
-      // Remap conditionId from old/temp IDs to new DB IDs
-      int? remapConditionId(int? oldId) {
-        if (oldId == null) return null;
-        return conditionIdMap[oldId] ?? oldId;
-      }
-
-      // Save folders and their items
-      for (final folder in _folders) {
-        final folderId = await _db.createPromptItemFolder(
-          folder.copyWith(
-            id: null,
-            chatPromptId: promptId,
-          ),
-        );
-
-        for (int j = 0; j < folder.items.length; j++) {
-          final item = folder.items[j];
-          final controller = _contentControllers[item.id]!;
-          final englishCtrl = _contentEnglishControllers[item.id];
-
-          await _db.createPromptItem(
-            item.copyWithNullableFolderId(
-              id: null,
-              chatPromptId: promptId,
-              folderId: folderId,
-              content: controller.text.trim(),
-              contentEnglish: englishCtrl?.text.trim() ?? '',
-              order: j,
-              conditionId: remapConditionId(item.conditionId),
-            ),
-          );
-        }
-      }
-
-      // Save standalone items
-      for (final item in _standaloneItems) {
-        final controller = _contentControllers[item.id]!;
-        final englishCtrl = _contentEnglishControllers[item.id];
-
-        await _db.createPromptItem(
-          item.copyWithNullableFolderId(
-            id: null,
-            chatPromptId: promptId,
-            folderId: null,
-            content: controller.text.trim(),
-            contentEnglish: englishCtrl?.text.trim() ?? '',
-            conditionId: remapConditionId(item.conditionId),
-          ),
-        );
-      }
-
-      // Save regex rules
-      await _db.deletePromptRegexRulesByPrompt(promptId);
-      for (int i = 0; i < _regexRules.length; i++) {
-        final rule = _regexRules[i];
-        final patternCtrl = _regexPatternControllers[rule.id];
-        final replacementCtrl = _regexReplacementControllers[rule.id];
-
-        await _db.createPromptRegexRule(
-          rule.copyWith(
-            id: null,
-            chatPromptId: promptId,
-            pattern: patternCtrl?.text ?? rule.pattern,
-            replacement: replacementCtrl?.text ?? rule.replacement,
-            order: i,
-          ),
-        );
-      }
+        ],
+      );
 
       if (mounted) {
         final l10n = AppLocalizations.of(context);
@@ -631,9 +528,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
   }
 
   void _reassignMixedOrder({PromptItem? movedItem, PromptItemFolder? movedFolder, required int targetMixedIndex}) {
-    final entries = <Object>[];
-    for (final f in _folders) entries.add(f);
-    for (final i in _standaloneItems) entries.add(i);
+    final entries = <Object>[..._folders, ..._standaloneItems];
     entries.sort((a, b) {
       final orderA = a is PromptItemFolder ? a.order : (a as PromptItem).order;
       final orderB = b is PromptItemFolder ? b.order : (b as PromptItem).order;
@@ -866,7 +761,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
           ),
         ),
       ),
-      body: Form(
+      body: _isLoading ? const SizedBox.shrink() : Form(
         key: _formKey,
         child: TabBarView(
           controller: _tabController,
