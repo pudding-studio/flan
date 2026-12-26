@@ -1165,6 +1165,10 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get characterEditDraftConflictHint =>
+      '초안을 저장하면 같은 항목에 나중에 반영된 변경 사항을 덮어쓸 수 있습니다.';
+
+  @override
   String get characterEditDiscardDraft => '초안 삭제';
 
   @override

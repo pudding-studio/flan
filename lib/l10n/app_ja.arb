@@ -562,6 +562,7 @@
       "timestamp": { "type": "String" }
     }
   },
+  "characterEditDraftConflictHint": "復元した下書きを保存すると、同じ項目に加えた新しい変更が上書きされることがあります。",
   "characterEditDiscardDraft": "下書きを削除",
   "characterEditDraftLoad": "復元",
   "characterEditJustNow": "たった今",

@@ -92,7 +92,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
   bool _isSaving = false;
   bool _choosingDraft = false;
   Timer? _draftTimer;
-  late String _originalSnapshot;
+  late final Map<String, String> _originalFields;
   late SharedPreferences _prefs;
 
   bool get _isEditMode => widget.characterId != null;
@@ -123,7 +123,9 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       if (_isEditMode) await _loadCharacterData();
       if (!mounted) return;
       _fillDefaultCommunityLanguageIfEmpty();
-      _originalSnapshot = jsonEncode(_draftData());
+      _originalFields = _draftData().map(
+        (key, value) => MapEntry(key, jsonEncode(value)),
+      );
       await _checkAndRestoreAutoSave();
       _choosingDraft = false;
       if (!mounted) return;
@@ -273,11 +275,25 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
   Future<void> _writeDraft() async {
     try {
       final key = _getAutoSaveKey();
-      if (jsonEncode(_draftData()) == _originalSnapshot) {
+      final edits = {
+        for (final field in _draftData().entries)
+          if (_originalFields[field.key] != jsonEncode(field.value)) field.key,
+      };
+      if (edits.isEmpty) {
         await _prefs.remove(key);
         return;
       }
       final data = _draftData(includeBytes: true);
+      if (_isEditMode) {
+        // Moving a book or selecting a cover involves both halves of the pair.
+        for (final pair in const [
+          ['folders', 'standaloneCharacterBooks'],
+          ['coverImages', 'selectedCoverImageId'],
+        ]) {
+          if (pair.any(edits.contains)) edits.addAll(pair);
+        }
+        data['editedFields'] = edits.toList();
+      }
       data['timestamp'] = DateTime.now().toIso8601String();
       await _prefs.setString(key, jsonEncode(data));
     } catch (error) {
@@ -286,6 +302,17 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
   }
 
   void _restoreDraft(Map<String, dynamic> data) {
+    // Keep changes made by the agent or another screen to untouched fields.
+    // Older drafts contain a full snapshot without an edit list.
+    if (_isEditMode && data['editedFields'] is List) {
+      final edits = (data['editedFields'] as List).cast<String>().toSet();
+      data = {
+        ..._draftData(includeBytes: true),
+        for (final key in edits)
+          if (data.containsKey(key)) key: data[key],
+      };
+    }
+
     List<T> readList<T>(Object? value, T Function(Map<String, dynamic>) read) =>
         (value as List? ?? const [])
             .cast<Map<String, dynamic>>()
@@ -379,6 +406,9 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
 
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
+      final message = l10n.characterEditDraftFoundContent(
+        _formatTimestamp(timestamp, l10n),
+      );
       setState(() => _choosingDraft = true);
       final choice = await showDialog<_DraftAction>(
         context: context,
@@ -387,9 +417,9 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
               scrollable: true,
               title: Text(l10n.characterEditDraftFoundTitle),
               content: Text(
-                l10n.characterEditDraftFoundContent(
-                  _formatTimestamp(timestamp, l10n),
-                ),
+                _isEditMode
+                    ? '$message\n\n${l10n.characterEditDraftConflictHint}'
+                    : message,
               ),
               actions: [
                 TextButton(

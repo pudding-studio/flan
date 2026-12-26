@@ -6,6 +6,7 @@ import 'package:flan/models/character/cover_image.dart';
 import 'package:flan/providers/localization_provider.dart';
 import 'package:flan/providers/tokenizer_provider.dart';
 import 'package:flan/screens/character/character_edit_screen.dart';
+import 'package:flan/services/agent/agent_tools.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -35,12 +36,15 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('ko'),
-          home: CharacterEditScreen(characterId: id),
+          home: const Scaffold(),
+          initialRoute: '/edit',
+          routes: {'/edit': (_) => CharacterEditScreen(characterId: id)},
         ),
       ),
     );
     if (id != null) {
-      for (var i = 0; i < 100 && find.text('불러오기').evaluate().isEmpty; i++) {
+      final loading = find.byType(CircularProgressIndicator);
+      for (var i = 0; i < 150 && loading.evaluate().isNotEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
@@ -50,6 +54,95 @@ void main() {
     await tester.pumpAndSettle();
     return prefs;
   }
+
+  test(
+    'creating and modifying agent records preserves manual drafts',
+    () async {
+      final db = DatabaseHelper.instance;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('autosave_character_new', 'manual new');
+      final result = await CreateCharacterTool(db).execute({'name': 'agent'});
+      expect(result.success, isTrue);
+      expect(prefs.getString('autosave_character_new'), 'manual new');
+      final id = result.data['id'] as int;
+      final key = 'autosave_character_$id';
+      await prefs.setString(key, 'manual edit');
+      final args = {'characterId': id, 'name': 'one'};
+      for (final (create, update, remove) in [
+        (CreatePersonaTool(db), UpdatePersonaTool(db), DeletePersonaTool(db)),
+        (
+          CreateStartScenarioTool(db),
+          UpdateStartScenarioTool(db),
+          DeleteStartScenarioTool(db),
+        ),
+        (
+          CreateCharacterBookTool(db),
+          UpdateCharacterBookTool(db),
+          DeleteCharacterBookTool(db),
+        ),
+      ]) {
+        final created = await create.execute(args);
+        expect(created.success, isTrue);
+        final entry = {'id': created.data['id'] as int};
+        expect(
+          (await update.execute({...entry, 'name': 'two'})).success,
+          isTrue,
+        );
+        expect((await remove.execute(entry)).success, isTrue);
+        expect(prefs.getString(key), 'manual edit');
+      }
+      await db.deleteCharacter(id);
+      expect(prefs.containsKey(key), isFalse);
+      expect(prefs.getString('autosave_character_new'), 'manual new');
+    },
+  );
+
+  testWidgets(
+    'restoring an edit keeps newer agent changes to unrelated fields',
+    (tester) async {
+      final db = DatabaseHelper.instance;
+      final id =
+          (await tester.runAsync(
+            () => db.createCharacter(Character(name: '원본', nickname: '기존')),
+          ))!;
+      final prefs = await open(tester, id: id);
+      await tester.enterText(find.byType(EditableText).first, '수동 편집');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      final key = 'autosave_character_$id';
+      final draft = prefs.getString(key)!;
+      expect(jsonDecode(draft)['editedFields'], ['name']);
+      await tester.runAsync(() async {
+        await UpdateCharacterTool(db).execute({'id': id, 'nickname': '새 별명'});
+        await CreatePersonaTool(
+          db,
+        ).execute({'characterId': id, 'name': '새 페르소나'});
+      });
+      expect(prefs.getString(key), draft);
+      await open(tester, id: id);
+      expect(find.textContaining('덮어쓸 수 있습니다'), findsOneWidget);
+      await tester.tap(find.text('불러오기'));
+      await tester.pumpAndSettle();
+      expect(find.text('수동 편집'), findsOneWidget);
+      expect(find.text('새 별명'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.check).first);
+      for (var i = 0; i < 150 && prefs.containsKey(key); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await tester.pumpAndSettle();
+      expect(prefs.containsKey(key), isFalse);
+      final saved = await tester.runAsync(() => db.readCharacter(id));
+      expect(saved!.name, '수동 편집');
+      expect(saved.nickname, '새 별명');
+      expect(
+        (await tester.runAsync(() => db.readPersonas(id)))!.single.name,
+        '새 페르소나',
+      );
+    },
+  );
 
   testWidgets('cancelling or dismissing recovery preserves the draft', (
     tester,

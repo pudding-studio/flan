@@ -1159,6 +1159,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get characterEditDraftConflictHint =>
+      '復元した下書きを保存すると、同じ項目に加えた新しい変更が上書きされることがあります。';
+
+  @override
   String get characterEditDiscardDraft => '下書きを削除';
 
   @override

@@ -1183,6 +1183,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get characterEditDraftConflictHint =>
+      'Saving the restored draft may overwrite newer changes to the same fields.';
+
+  @override
   String get characterEditDiscardDraft => 'Discard draft';
 
   @override

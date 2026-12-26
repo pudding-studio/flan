@@ -2224,6 +2224,12 @@ abstract class AppLocalizations {
   /// **'저장되지 않은 작성 중인 데이터가 있습니다.\n마지막 작성 시간: {timestamp}\n\n불러오시겠습니까?'**
   String characterEditDraftFoundContent(String timestamp);
 
+  /// No description provided for @characterEditDraftConflictHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'초안을 저장하면 같은 항목에 나중에 반영된 변경 사항을 덮어쓸 수 있습니다.'**
+  String get characterEditDraftConflictHint;
+
   /// No description provided for @characterEditDiscardDraft.
   ///
   /// In ko, this message translates to:

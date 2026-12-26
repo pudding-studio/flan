@@ -562,6 +562,7 @@
       "timestamp": { "type": "String" }
     }
   },
+  "characterEditDraftConflictHint": "Saving the restored draft may overwrite newer changes to the same fields.",
   "characterEditDiscardDraft": "Discard draft",
   "characterEditDraftLoad": "Restore",
   "characterEditJustNow": "Just now",
