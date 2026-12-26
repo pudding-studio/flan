@@ -164,7 +164,7 @@ enum ChatModel {
     ModelPricing(inputPrice: 0.10, cachedInputPrice: 0.010, outputPrice: 0.40),
   ),
 
-  // Gemini Enterprise models (formerly Vertex AI; same Gemini models via the same endpoint)
+  // Gemini Enterprise models (formerly Vertex AI)
   vertexGeminiNeon4(
     'Gemini 4 Neon',
     ChatModelProvider.vertexAi,
@@ -183,6 +183,13 @@ enum ChatModel {
     'Gemini 4 Carbon',
     ChatModelProvider.vertexAi,
     'gemini-4-carbon',
+    ApiFormat.gemini,
+    ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
+  ),
+  vertexGeminiArgon4(
+    'Gemini 4 Argon',
+    ChatModelProvider.vertexAi,
+    'gemini-4-argon',
     ApiFormat.gemini,
     ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
   ),
@@ -565,18 +572,12 @@ enum ChatModel {
 /// its old [ChatModel] name so saved selections still match, its price for
 /// costing past messages, and the [successor] that saved choices move to.
 enum RetiredChatModel {
-  // Google routes gemini-4-argon to Gemini 4 Carbon since 2026-12-15.
+  // Only AI Studio retired Argon. Legacy IDs without a provider default to AI Studio.
   geminiArgon4(
     'Gemini 4 Argon',
     'gemini-4-argon',
     ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
     ChatModel.geminiCarbon4,
-  ),
-  vertexGeminiArgon4(
-    'Gemini 4 Argon',
-    'gemini-4-argon',
-    ModelPricing(inputPrice: 4.00, cachedInputPrice: 0.20, outputPrice: 20.00),
-    ChatModel.vertexGeminiCarbon4,
   ),
   geminiFlashLite31Preview(
     'Gemini 3.1 Flash Lite Preview',
