@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -33,10 +35,7 @@ import 'tabs/start_scenario_tab.dart';
 class CharacterEditScreen extends StatefulWidget {
   final int? characterId;
 
-  const CharacterEditScreen({
-    super.key,
-    this.characterId,
-  });
+  const CharacterEditScreen({super.key, this.characterId});
 
   @override
   State<CharacterEditScreen> createState() => _CharacterEditScreenState();
@@ -79,7 +78,6 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
 
   // 세계 날짜
   DateTime? _worldStartDate;
-  DateTime? _originalWorldStartDate;
 
   // SNS 설정 컨트롤러
   final _communityNameController = TextEditingController();
@@ -88,29 +86,12 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
 
   // 데이터베이스
   final DatabaseHelper _db = DatabaseHelper.instance;
-  bool _isLoading = false;
-  bool _isSaving = false; // 저장 중에는 자동 저장 비활성화
-
-  // 원본 데이터 저장 (변경 감지용)
-  String _originalName = '';
-  String _originalNickname = '';
-  String _originalCreatorNotes = '';
-  String _originalKeywords = '';
-  String _originalDescription = '';
-  int? _originalSelectedCoverImageId;
-  List<CharacterBookFolder> _originalFolders = [];
-  List<CharacterBook> _originalStandaloneCharacterBooks = [];
-  List<Persona> _originalPersonas = [];
-  List<StartScenario> _originalStartScenarios = [];
-  List<CoverImage> _originalCoverImages = [];
-  List<CoverImage> _originalAdditionalImages = [];
-  List<CoverImage> _originalBackgroundImages = [];
-  List<CoverImage> _originalEmotionImages = [];
-  EmotionMode _originalEmotionMode = EmotionMode.none;
-  String? _originalEmotionInstructions;
-  String _originalCommunityName = '';
-  String _originalCommunityMood = '';
-  String _originalCommunityLanguage = '';
+  bool _isLoading = true;
+  bool _isSaving = false;
+  bool _choosingDraft = false;
+  Timer? _draftTimer;
+  late String _originalSnapshot;
+  late SharedPreferences _prefs;
 
   bool get _isEditMode => widget.characterId != null;
 
@@ -119,15 +100,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     super.initState();
     _tabController = TabController(length: 10, vsync: this);
 
-    // 캐릭터 데이터 로드 → 자동 저장 복원 → 기본값 채우기
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (_isEditMode) {
-        await _loadCharacterData();
-      }
-      await _checkAndRestoreAutoSave();
-      if (!mounted) return;
-      _fillDefaultCommunityLanguageIfEmpty();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
 
     // 텍스트 컨트롤러에 리스너 추가하여 자동 저장
     _nameController.addListener(_autoSave);
@@ -140,142 +113,74 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     _communityLanguageController.addListener(_autoSave);
   }
 
-  Future<void> _loadCharacterData() async {
-    if (widget.characterId == null) return;
-
-    setState(() => _isLoading = true);
-
+  Future<void> _initialize() async {
+    if (!mounted) return;
     try {
-      // 캐릭터 기본 정보 로드
-      final character = await _db.readCharacter(widget.characterId!);
-      if (character != null) {
-        _nameController.text = character.name;
-        _nicknameController.text = character.nickname ?? '';
-        _creatorNotesController.text = character.creatorNotes ?? '';
-        _keywordsController.text = character.tags.join(', ');
-        _descriptionController.text = character.description ?? '';
-        _selectedCoverImageId = character.selectedCoverImageId;
-
-        // 원본 데이터 저장
-        _originalName = character.name;
-        _originalNickname = character.nickname ?? '';
-        _originalCreatorNotes = character.creatorNotes ?? '';
-        _originalKeywords = character.tags.join(', ');
-        _originalDescription = character.description ?? '';
-        _originalSelectedCoverImageId = character.selectedCoverImageId;
-
-        _communityNameController.text = character.communityName ?? '';
-        _communityMoodController.text = character.communityMood ?? '';
-        _communityLanguageController.text = character.communityLanguage ?? '';
-        _originalCommunityName = character.communityName ?? '';
-        _originalCommunityMood = character.communityMood ?? '';
-        _originalCommunityLanguage = character.communityLanguage ?? '';
-        _worldStartDate = character.worldStartDate;
-        _originalWorldStartDate = character.worldStartDate;
-        _emotionMode = character.emotionMode;
-        _originalEmotionMode = character.emotionMode;
-        _emotionInstructions = character.emotionInstructions;
-        _originalEmotionInstructions = character.emotionInstructions;
-      }
-
-      // 로어북 폴더 및 로어북 로드
-      final folders = await _db.readCharacterBookFolders(widget.characterId!);
-      for (var folder in folders) {
-        final characterBooks = await _db.readCharacterBooksByFolder(folder.id!);
-        for (final book in characterBooks) {
-          await _loadBookImages(book);
-        }
-        folder.characterBooks.addAll(characterBooks);
-      }
-      _folders.addAll(folders);
-      _originalFolders = _folders.map((f) => _copyFolder(f)).toList();
-
-      // 독립형 로어북 로드
-      final standaloneCharacterBooks = await _db.readStandaloneCharacterBooks(widget.characterId!);
-      for (final book in standaloneCharacterBooks) {
-        await _loadBookImages(book);
-      }
-      _standaloneCharacterBooks.addAll(standaloneCharacterBooks);
-      _originalStandaloneCharacterBooks = standaloneCharacterBooks.map((lb) => _copyCharacterBook(lb)).toList();
-
-      // 페르소나 로드
-      final personas = await _db.readPersonas(widget.characterId!);
-      _personas.addAll(personas);
-      _originalPersonas = personas.map((p) => _copyPersona(p)).toList();
-
-      // 시작설정 로드
-      final scenarios = await _db.readStartScenarios(widget.characterId!);
-      _startScenarios.addAll(scenarios);
-      _originalStartScenarios = scenarios.map((s) => _copyStartScenario(s)).toList();
-
-      // 표지 이미지 로드
-      final coverImages = await _db.readCoverImages(widget.characterId!);
-      _coverImages.addAll(coverImages);
-      _originalCoverImages = coverImages.map((c) => _copyCoverImage(c)).toList();
-
-      // 추가 이미지 로드
-      final additionalImages = await _db.readAdditionalImages(widget.characterId!);
-      _additionalImages.addAll(additionalImages);
-      _originalAdditionalImages = additionalImages.map((c) => _copyCoverImage(c)).toList();
-
-      // 배경 이미지 로드
-      final backgroundImages = await _db.readBackgroundImages(widget.characterId!);
-      _backgroundImages.addAll(backgroundImages);
-      _originalBackgroundImages = backgroundImages.map((c) => _copyCoverImage(c)).toList();
-
-      // 감정 이미지 로드
-      final emotionImages = await _db.readEmotionImages(widget.characterId!);
-      _emotionImages.addAll(emotionImages);
-      _originalEmotionImages = emotionImages.map((c) => _copyCoverImage(c)).toList();
-
-      setState(() {});
-    } catch (e) {
-      if (mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: AppLocalizations.of(context).characterEditDataLoadFailed(e.toString()),
-        );
-      }
-    } finally {
+      _prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      if (_isEditMode) await _loadCharacterData();
+      if (!mounted) return;
+      _fillDefaultCommunityLanguageIfEmpty();
+      _originalSnapshot = jsonEncode(_draftData());
+      await _checkAndRestoreAutoSave();
+      _choosingDraft = false;
+      if (!mounted) return;
+      _fillDefaultCommunityLanguageIfEmpty();
       setState(() => _isLoading = false);
+    } catch (error) {
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(
+          context,
+        ).characterEditDataLoadFailed(error.toString()),
+      );
+      // A partial snapshot is unsafe to save over an existing character.
+      Navigator.maybePop(context);
     }
   }
 
-  // 데이터 복사 헬퍼 메서드들
-  CharacterBookFolder _copyFolder(CharacterBookFolder folder) {
-    final copied = CharacterBookFolder(
-      id: folder.id,
-      characterId: folder.characterId,
-      name: folder.name,
-      order: folder.order,
-      isExpanded: folder.isExpanded,
-    );
-    copied.characterBooks.addAll(folder.characterBooks.map((lb) => _copyCharacterBook(lb)));
-    return copied;
+  Future<void> _loadCharacterData() async {
+    final id = widget.characterId!;
+    final character = await _db.readCharacter(id);
+    if (!mounted) return;
+    if (character == null) throw StateError('Character no longer exists');
+    _nameController.text = character.name;
+    _nicknameController.text = character.nickname ?? '';
+    _creatorNotesController.text = character.creatorNotes ?? '';
+    _keywordsController.text = character.tags.join(', ');
+    _descriptionController.text = character.description ?? '';
+    _selectedCoverImageId = character.selectedCoverImageId;
+
+    _communityNameController.text = character.communityName ?? '';
+    _communityMoodController.text = character.communityMood ?? '';
+    _communityLanguageController.text = character.communityLanguage ?? '';
+    _worldStartDate = character.worldStartDate;
+    _emotionMode = character.emotionMode;
+    _emotionInstructions = character.emotionInstructions;
+
+    final folders = await _db.readCharacterBookFolders(id);
+    for (final folder in folders) {
+      final books = await _db.readCharacterBooksByFolder(folder.id!);
+      for (final book in books) {
+        await _loadBookImages(book);
+      }
+      folder.characterBooks.addAll(books);
+    }
+    _folders.addAll(folders);
+    final standalone = await _db.readStandaloneCharacterBooks(id);
+    for (final book in standalone) {
+      await _loadBookImages(book);
+    }
+    _standaloneCharacterBooks.addAll(standalone);
+    _personas.addAll(await _db.readPersonas(id));
+    _startScenarios.addAll(await _db.readStartScenarios(id));
+    _coverImages.addAll(await _db.readCoverImages(id));
+    _additionalImages.addAll(await _db.readAdditionalImages(id));
+    _backgroundImages.addAll(await _db.readBackgroundImages(id));
+    _emotionImages.addAll(await _db.readEmotionImages(id));
   }
 
-  CharacterBook _copyCharacterBook(CharacterBook characterBook) {
-    return CharacterBook(
-      id: characterBook.id,
-      characterId: characterBook.characterId,
-      folderId: characterBook.folderId,
-      name: characterBook.name,
-      order: characterBook.order,
-      isExpanded: characterBook.isExpanded,
-      enabled: characterBook.enabled,
-      keys: List<String>.from(characterBook.keys),
-      secondaryKeyUsage: characterBook.secondaryKeyUsage,
-      secondaryKeys: List<String>.from(characterBook.secondaryKeys),
-      insertionOrder: characterBook.insertionOrder,
-      content: characterBook.content,
-      images: characterBook.images.map(_copyCoverImage).toList(),
-    );
-  }
-
-  /// Pulls the character-book's image rows into the in-memory model. Called
-  /// after [DatabaseHelper.readCharacterBooksByFolder] /
-  /// [DatabaseHelper.readStandaloneCharacterBooks] since those queries only
-  /// populate the book row itself, not its attached images.
   Future<void> _loadBookImages(CharacterBook book) async {
     if (book.id == null || book.id! <= 0) return;
     final images = await _db.readCharacterBookImages(book.id!);
@@ -284,224 +189,12 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       ..addAll(images);
   }
 
-  Persona _copyPersona(Persona persona) {
-    return Persona(
-      id: persona.id,
-      characterId: persona.characterId,
-      name: persona.name,
-      order: persona.order,
-      isExpanded: persona.isExpanded,
-      content: persona.content,
-    );
-  }
-
-  StartScenario _copyStartScenario(StartScenario scenario) {
-    return StartScenario(
-      id: scenario.id,
-      characterId: scenario.characterId,
-      name: scenario.name,
-      order: scenario.order,
-      isExpanded: scenario.isExpanded,
-      startSetting: scenario.startSetting,
-      startMessage: scenario.startMessage,
-    );
-  }
-
-  CoverImage _copyCoverImage(CoverImage image) {
-    return CoverImage(
-      id: image.id,
-      characterId: image.characterId,
-      name: image.name,
-      order: image.order,
-      isExpanded: image.isExpanded,
-      imageData: image.imageData,
-      path: image.path,
-      imageType: image.imageType,
-    );
-  }
-
-  // 데이터 변경 감지
-  bool _hasChanges() {
-    // 기본 정보 변경 확인
-    if (_nameController.text != _originalName ||
-        _nicknameController.text != _originalNickname ||
-        _creatorNotesController.text != _originalCreatorNotes ||
-        _keywordsController.text != _originalKeywords ||
-        _descriptionController.text != _originalDescription ||
-        _selectedCoverImageId != _originalSelectedCoverImageId ||
-        _communityNameController.text != _originalCommunityName ||
-        _communityMoodController.text != _originalCommunityMood ||
-        _communityLanguageController.text != _originalCommunityLanguage ||
-        _worldStartDate != _originalWorldStartDate ||
-        _emotionMode != _originalEmotionMode ||
-        _emotionInstructions != _originalEmotionInstructions) {
-      return true;
-    }
-
-    // 로어북 폴더 변경 확인
-    if (_folders.length != _originalFolders.length) return true;
-    for (int i = 0; i < _folders.length; i++) {
-      if (_folders[i].name != _originalFolders[i].name ||
-          _folders[i].isExpanded != _originalFolders[i].isExpanded ||
-          _folders[i].characterBooks.length != _originalFolders[i].characterBooks.length) {
-        return true;
-      }
-      for (int j = 0; j < _folders[i].characterBooks.length; j++) {
-        final current = _folders[i].characterBooks[j];
-        final original = _originalFolders[i].characterBooks[j];
-        if (current.name != original.name ||
-            current.content != original.content ||
-            current.enabled != original.enabled ||
-            current.keys.join(',') != original.keys.join(',') ||
-            _bookImagesChanged(current.images, original.images)) {
-          return true;
-        }
-      }
-    }
-
-    // 독립형 로어북 변경 확인
-    if (_standaloneCharacterBooks.length != _originalStandaloneCharacterBooks.length) return true;
-    for (int i = 0; i < _standaloneCharacterBooks.length; i++) {
-      final current = _standaloneCharacterBooks[i];
-      final original = _originalStandaloneCharacterBooks[i];
-      if (current.name != original.name ||
-          current.content != original.content ||
-          current.enabled != original.enabled ||
-          current.keys.join(',') != original.keys.join(',') ||
-          _bookImagesChanged(current.images, original.images)) {
-        return true;
-      }
-    }
-
-    // 페르소나 변경 확인
-    if (_personas.length != _originalPersonas.length) return true;
-    for (int i = 0; i < _personas.length; i++) {
-      if (_personas[i].name != _originalPersonas[i].name ||
-          _personas[i].content != _originalPersonas[i].content) {
-        return true;
-      }
-    }
-
-    // 시작설정 변경 확인
-    if (_startScenarios.length != _originalStartScenarios.length) return true;
-    for (int i = 0; i < _startScenarios.length; i++) {
-      if (_startScenarios[i].name != _originalStartScenarios[i].name ||
-          _startScenarios[i].startSetting != _originalStartScenarios[i].startSetting ||
-          _startScenarios[i].startMessage != _originalStartScenarios[i].startMessage) {
-        return true;
-      }
-    }
-
-    // 표지 이미지 변경 확인
-    if (_coverImages.length != _originalCoverImages.length) return true;
-    for (int i = 0; i < _coverImages.length; i++) {
-      if (_coverImages[i].name != _originalCoverImages[i].name ||
-          _coverImages[i].path != _originalCoverImages[i].path) {
-        return true;
-      }
-    }
-
-    // 추가 이미지 변경 확인
-    if (_additionalImages.length != _originalAdditionalImages.length) return true;
-    for (int i = 0; i < _additionalImages.length; i++) {
-      if (_additionalImages[i].name != _originalAdditionalImages[i].name ||
-          _additionalImages[i].path != _originalAdditionalImages[i].path) {
-        return true;
-      }
-    }
-
-    // 배경 이미지 변경 확인
-    if (_backgroundImages.length != _originalBackgroundImages.length) return true;
-    for (int i = 0; i < _backgroundImages.length; i++) {
-      if (_backgroundImages[i].name != _originalBackgroundImages[i].name ||
-          _backgroundImages[i].path != _originalBackgroundImages[i].path) {
-        return true;
-      }
-    }
-
-    // 감정 이미지 변경 확인
-    if (_emotionImages.length != _originalEmotionImages.length) return true;
-    for (int i = 0; i < _emotionImages.length; i++) {
-      if (_emotionImages[i].name != _originalEmotionImages[i].name ||
-          _emotionImages[i].path != _originalEmotionImages[i].path) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  /// CharacterBook.toMap() plus the runtime-only images list. Used by the
-  /// autosave payload so unsaved image entries survive accidental exits.
-  Map<String, dynamic> _bookAutoSaveMap(CharacterBook book) {
-    final map = book.toMap();
-    map['images'] = book.images.map((c) => c.toMap()).toList();
-    return map;
-  }
-
-  /// Inverse of [_bookAutoSaveMap]: rebuilds a CharacterBook plus its image
-  /// list from the autosave JSON shape.
-  CharacterBook _restoreBookFromAutoSaveMap(Map<String, dynamic> map) {
-    final book = CharacterBook.fromMap(map);
-    final rawImages = map['images'];
-    if (rawImages is List) {
-      for (final imageMap in rawImages) {
-        book.images.add(CoverImage.fromMap(imageMap as Map<String, dynamic>));
-      }
-    }
-    return book;
-  }
-
-  bool _bookImagesChanged(List<CoverImage> current, List<CoverImage> original) {
-    if (current.length != original.length) return true;
-    for (int i = 0; i < current.length; i++) {
-      if (current[i].name != original[i].name ||
-          current[i].path != original[i].path ||
-          current[i].id != original[i].id) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // 입력된 데이터가 있는지 확인 (새 캐릭터 추가 모드용)
-  bool _hasInputData() {
-    // 이름이 비어있으면 데이터가 없는 것으로 간주
-    if (_nameController.text.isEmpty) return false;
-
-    // 기본 정보 확인
-    if (_creatorNotesController.text.isNotEmpty ||
-        _keywordsController.text.isNotEmpty ||
-        _descriptionController.text.isNotEmpty ||
-        _selectedCoverImageId != null) {
-      return true;
-    }
-
-    // 하위 데이터 확인
-    if (_folders.isNotEmpty ||
-        _standaloneCharacterBooks.isNotEmpty ||
-        _personas.isNotEmpty ||
-        _startScenarios.isNotEmpty ||
-        _coverImages.isNotEmpty ||
-        _additionalImages.isNotEmpty ||
-        _backgroundImages.isNotEmpty ||
-        _emotionImages.isNotEmpty) {
-      return true;
-    }
-
-    // 이름만 입력되어 있는 경우도 데이터가 있는 것으로 간주
-    return _nameController.text.isNotEmpty;
-  }
-
   @override
   void dispose() {
-    // 뒤로가기 시 변경사항 없으면 임시저장 데이터 삭제 (동기적으로)
-    if (_isEditMode && !_hasChanges()) {
-      _clearAutoSaveSync();
-    } else if (!_isEditMode && !_hasInputData()) {
-      _clearAutoSaveSync();
+    if (_draftTimer?.isActive == true) {
+      _draftTimer!.cancel();
+      unawaited(_writeDraft());
     }
-
     _tabController.dispose();
     _nameController.dispose();
     _nicknameController.dispose();
@@ -514,17 +207,11 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     super.dispose();
   }
 
-  void _clearAutoSaveSync() {
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.remove(_getAutoSaveKey());
-    }).catchError((e) {
-      debugPrint('자동 저장 데이터 삭제 실패: $e');
-    });
-  }
-
   String _getAutoSaveKey() {
     // 편집 모드면 characterId 기반, 생성 모드면 'new' 키 사용
-    return _isEditMode ? 'autosave_character_${widget.characterId}' : 'autosave_character_new';
+    return _isEditMode
+        ? 'autosave_character_${widget.characterId}'
+        : 'autosave_character_new';
   }
 
   void _fillDefaultCommunityLanguageIfEmpty() {
@@ -532,59 +219,155 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     final defaultLanguage =
         context.read<LocalizationProvider>().effectiveAiLanguageName;
     _communityLanguageController.text = defaultLanguage;
-    if (_isEditMode) {
-      _originalCommunityLanguage = defaultLanguage;
+  }
+
+  // Compare metadata without re-encoding every image on each keystroke.
+  Map<String, dynamic> _draftData({bool includeBytes = false}) {
+    Map<String, dynamic> imageMap(CoverImage image) =>
+        image.toMap()
+          ..['image_data'] =
+              includeBytes && image.imageData != null
+                  ? base64Encode(image.imageData!)
+                  : null;
+    Map<String, dynamic> bookMap(CharacterBook book) =>
+        book.toMap()..['images'] = book.images.map(imageMap).toList();
+    return {
+      'name': _nameController.text,
+      'nickname': _nicknameController.text,
+      'creatorNotes': _creatorNotesController.text,
+      'keywords': _keywordsController.text,
+      'description': _descriptionController.text,
+      'selectedCoverImageId': _selectedCoverImageId,
+      'folders':
+          _folders.map((f) {
+            final folderMap = f.toMap();
+            folderMap['characterBooks'] =
+                f.characterBooks.map(bookMap).toList();
+            return folderMap;
+          }).toList(),
+      'standaloneCharacterBooks':
+          _standaloneCharacterBooks.map(bookMap).toList(),
+      'personas': _personas.map((p) => p.toMap()).toList(),
+      'startScenarios': _startScenarios.map((s) => s.toMap()).toList(),
+      'coverImages': _coverImages.map(imageMap).toList(),
+      'additionalImages': _additionalImages.map(imageMap).toList(),
+      'backgroundImages': _backgroundImages.map(imageMap).toList(),
+      'emotionImages': _emotionImages.map(imageMap).toList(),
+      'emotionMode': _emotionMode.name,
+      'emotionInstructions': _emotionInstructions,
+      'communityName': _communityNameController.text,
+      'communityMood': _communityMoodController.text,
+      'communityLanguage': _communityLanguageController.text,
+      'worldStartDate': _worldStartDate?.toIso8601String(),
+    };
+  }
+
+  void _autoSave() {
+    if (_isLoading || _isSaving) return;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 300), _writeDraft);
+  }
+
+  Future<void> _writeDraft() async {
+    try {
+      final key = _getAutoSaveKey();
+      if (jsonEncode(_draftData()) == _originalSnapshot) {
+        await _prefs.remove(key);
+        return;
+      }
+      final data = _draftData(includeBytes: true);
+      data['timestamp'] = DateTime.now().toIso8601String();
+      await _prefs.setString(key, jsonEncode(data));
+    } catch (error) {
+      debugPrint('Could not save character draft: $error');
     }
   }
 
-  Future<void> _autoSave() async {
-    // 저장 중이면 자동 저장하지 않음
-    if (_isSaving) return;
+  void _restoreDraft(Map<String, dynamic> data) {
+    List<T> readList<T>(Object? value, T Function(Map<String, dynamic>) read) =>
+        (value as List? ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(read)
+            .toList();
 
-    // 편집 모드: 변경된 데이터가 없으면 자동 저장하지 않음
-    if (_isEditMode && !_hasChanges()) return;
-
-    // 추가 모드: 입력된 데이터가 없으면 자동 저장하지 않음
-    if (!_isEditMode && !_hasInputData()) return;
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final data = {
-        'name': _nameController.text,
-        'nickname': _nicknameController.text,
-        'creatorNotes': _creatorNotesController.text,
-        'keywords': _keywordsController.text,
-        'description': _descriptionController.text,
-        'selectedCoverImageId': _selectedCoverImageId,
-        'folders': _folders.map((f) {
-          final folderMap = f.toMap();
-          folderMap['characterBooks'] = f.characterBooks.map(_bookAutoSaveMap).toList();
-          return folderMap;
-        }).toList(),
-        'standaloneCharacterBooks': _standaloneCharacterBooks.map(_bookAutoSaveMap).toList(),
-        'personas': _personas.map((p) => p.toMap()).toList(),
-        'startScenarios': _startScenarios.map((s) => s.toMap()).toList(),
-        'coverImages': _coverImages.map((c) => c.toMap()).toList(),
-        'additionalImages': _additionalImages.map((c) => c.toMap()).toList(),
-        'backgroundImages': _backgroundImages.map((c) => c.toMap()).toList(),
-        'emotionImages': _emotionImages.map((c) => c.toMap()).toList(),
-        'emotionMode': _emotionMode.name,
-        'emotionInstructions': _emotionInstructions,
-        'communityName': _communityNameController.text,
-        'communityMood': _communityMoodController.text,
-        'communityLanguage': _communityLanguageController.text,
-        'worldStartDate': _worldStartDate?.toIso8601String(),
-        'timestamp': DateTime.now().toIso8601String(),
-      };
-      await prefs.setString(_getAutoSaveKey(), jsonEncode(data));
-    } catch (e) {
-      debugPrint('자동 저장 실패: $e');
+    CoverImage readImage(Map<String, dynamic> map) {
+      final raw = map['image_data'];
+      if (raw is String) {
+        map['image_data'] = base64Decode(raw);
+      } else if (raw is List) {
+        // Older drafts serialized Uint8List as JSON arrays.
+        map['image_data'] = Uint8List.fromList(raw.cast<int>());
+      }
+      return CoverImage.fromMap(map);
     }
+
+    CharacterBook readBook(Map<String, dynamic> map) =>
+        CharacterBook.fromMap(map)
+          ..images.addAll(readList(map['images'], readImage));
+
+    // Decode the entire draft before changing any live editor state.
+    final folders = readList(
+      data['folders'],
+      (map) =>
+          CharacterBookFolder.fromMap(map)
+            ..characterBooks.addAll(readList(map['characterBooks'], readBook)),
+    );
+    final books = readList(data['standaloneCharacterBooks'], readBook);
+    final personas = readList(data['personas'], Persona.fromMap);
+    final scenarios = readList(data['startScenarios'], StartScenario.fromMap);
+    final covers = readList(data['coverImages'], readImage);
+    final additional = readList(data['additionalImages'], readImage);
+    final backgrounds = readList(data['backgroundImages'], readImage);
+    final emotions = readList(data['emotionImages'], readImage);
+    final fields = {
+      _nameController: data['name'] as String? ?? '',
+      _nicknameController: data['nickname'] as String? ?? '',
+      _creatorNotesController: data['creatorNotes'] as String? ?? '',
+      _keywordsController: data['keywords'] as String? ?? '',
+      _descriptionController: data['description'] as String? ?? '',
+      _communityNameController: data['communityName'] as String? ?? '',
+      _communityMoodController: data['communityMood'] as String? ?? '',
+      _communityLanguageController: data['communityLanguage'] as String? ?? '',
+    };
+    final selected = data['selectedCoverImageId'] as int?;
+    final mode = EmotionMode.fromName(data['emotionMode'] as String?);
+    final instructions = data['emotionInstructions'] as String?;
+    final date = data['worldStartDate'] as String?;
+
+    fields.forEach((controller, text) => controller.text = text);
+    _selectedCoverImageId = selected;
+    _emotionMode = mode;
+    _emotionInstructions = instructions;
+    _worldStartDate = date == null ? null : DateTime.tryParse(date);
+    _folders
+      ..clear()
+      ..addAll(folders);
+    _standaloneCharacterBooks
+      ..clear()
+      ..addAll(books);
+    _personas
+      ..clear()
+      ..addAll(personas);
+    _startScenarios
+      ..clear()
+      ..addAll(scenarios);
+    _coverImages
+      ..clear()
+      ..addAll(covers);
+    _additionalImages
+      ..clear()
+      ..addAll(additional);
+    _backgroundImages
+      ..clear()
+      ..addAll(backgrounds);
+    _emotionImages
+      ..clear()
+      ..addAll(emotions);
   }
 
   Future<void> _checkAndRestoreAutoSave() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = _prefs;
       final autoSaveData = prefs.getString(_getAutoSaveKey());
 
       if (autoSaveData == null) return;
@@ -602,134 +385,31 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
 
+      setState(() => _choosingDraft = true);
       final shouldRestore = await CommonDialog.showConfirmation(
         context: context,
         title: l10n.characterEditDraftFoundTitle,
-        content: l10n.characterEditDraftFoundContent(_formatTimestamp(timestamp, l10n)),
+        content: l10n.characterEditDraftFoundContent(
+          _formatTimestamp(timestamp, l10n),
+        ),
         confirmText: l10n.characterEditDraftLoad,
         cancelText: l10n.commonCancel,
       );
 
       if (shouldRestore == true && mounted) {
-        setState(() {
-          _nameController.text = data['name'] as String? ?? '';
-          _nicknameController.text = data['nickname'] as String? ?? '';
-          _creatorNotesController.text = data['creatorNotes'] as String? ?? '';
-          _keywordsController.text = data['keywords'] as String? ?? '';
-          _descriptionController.text = data['description'] as String? ?? '';
-          _selectedCoverImageId = data['selectedCoverImageId'] as int?;
-
-          // 로어북 폴더 복원
-          _folders.clear();
-          if (data['folders'] != null) {
-            for (var folderMap in data['folders'] as List) {
-              final folder = CharacterBookFolder.fromMap(folderMap as Map<String, dynamic>);
-              if (folderMap['characterBooks'] != null) {
-                for (var lbMap in folderMap['characterBooks'] as List) {
-                  folder.characterBooks.add(_restoreBookFromAutoSaveMap(lbMap as Map<String, dynamic>));
-                }
-              }
-              _folders.add(folder);
-            }
-          }
-
-          // 독립형 로어북 복원
-          _standaloneCharacterBooks.clear();
-          if (data['standaloneCharacterBooks'] != null) {
-            for (var lbMap in data['standaloneCharacterBooks'] as List) {
-              _standaloneCharacterBooks.add(_restoreBookFromAutoSaveMap(lbMap as Map<String, dynamic>));
-            }
-          }
-
-          // 페르소나 복원
-          _personas.clear();
-          if (data['personas'] != null) {
-            for (var pMap in data['personas'] as List) {
-              _personas.add(Persona.fromMap(pMap as Map<String, dynamic>));
-            }
-          }
-
-          // 시작설정 복원
-          _startScenarios.clear();
-          if (data['startScenarios'] != null) {
-            for (var sMap in data['startScenarios'] as List) {
-              _startScenarios.add(StartScenario.fromMap(sMap as Map<String, dynamic>));
-            }
-          }
-
-          // 표지 이미지 복원
-          _coverImages.clear();
-          if (data['coverImages'] != null) {
-            for (var cMap in data['coverImages'] as List) {
-              _coverImages.add(CoverImage.fromMap(cMap as Map<String, dynamic>));
-            }
-          }
-
-          // 추가 이미지 복원
-          _additionalImages.clear();
-          if (data['additionalImages'] != null) {
-            for (var cMap in data['additionalImages'] as List) {
-              _additionalImages.add(CoverImage.fromMap(cMap as Map<String, dynamic>));
-            }
-          }
-
-          // 배경 이미지 복원
-          _backgroundImages.clear();
-          if (data['backgroundImages'] != null) {
-            for (var cMap in data['backgroundImages'] as List) {
-              _backgroundImages.add(CoverImage.fromMap(cMap as Map<String, dynamic>));
-            }
-          }
-
-          // 감정 이미지 복원
-          _emotionImages.clear();
-          if (data['emotionImages'] != null) {
-            for (var cMap in data['emotionImages'] as List) {
-              _emotionImages.add(CoverImage.fromMap(cMap as Map<String, dynamic>));
-            }
-          }
-          _emotionMode = EmotionMode.fromName(data['emotionMode'] as String?);
-          _emotionInstructions = data['emotionInstructions'] as String?;
-
-          // SNS 설정 복원
-          _communityNameController.text = data['communityName'] as String? ?? '';
-          _communityMoodController.text = data['communityMood'] as String? ?? '';
-          _communityLanguageController.text = data['communityLanguage'] as String? ?? '';
-
-          // 세계 날짜 복원
-          final wsd = data['worldStartDate'] as String?;
-          _worldStartDate = wsd != null ? DateTime.tryParse(wsd) : null;
-        });
-
-        // 복원한 데이터를 원본으로 설정 (편집 모드인 경우)
-        if (_isEditMode) {
-          _originalName = _nameController.text;
-          _originalNickname = _nicknameController.text;
-          _originalCreatorNotes = _creatorNotesController.text;
-          _originalKeywords = _keywordsController.text;
-          _originalDescription = _descriptionController.text;
-          _originalSelectedCoverImageId = _selectedCoverImageId;
-          _originalFolders = _folders.map((f) => _copyFolder(f)).toList();
-          _originalStandaloneCharacterBooks = _standaloneCharacterBooks.map((lb) => _copyCharacterBook(lb)).toList();
-          _originalPersonas = _personas.map((p) => _copyPersona(p)).toList();
-          _originalStartScenarios = _startScenarios.map((s) => _copyStartScenario(s)).toList();
-          _originalCoverImages = _coverImages.map((c) => _copyCoverImage(c)).toList();
-          _originalAdditionalImages = _additionalImages.map((c) => _copyCoverImage(c)).toList();
-          _originalBackgroundImages = _backgroundImages.map((c) => _copyCoverImage(c)).toList();
-          _originalEmotionImages = _emotionImages.map((c) => _copyCoverImage(c)).toList();
-          _originalEmotionMode = _emotionMode;
-          _originalEmotionInstructions = _emotionInstructions;
-          _originalCommunityName = _communityNameController.text;
-          _originalCommunityMood = _communityMoodController.text;
-          _originalCommunityLanguage = _communityLanguageController.text;
-          _originalWorldStartDate = _worldStartDate;
-        }
+        _restoreDraft(data);
       } else if (shouldRestore == false) {
         // 사용자가 취소를 선택하면 자동 저장 데이터 삭제
         await prefs.remove(_getAutoSaveKey());
       }
     } catch (e) {
-      debugPrint('자동 저장 데이터 복원 실패: $e');
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(
+          context,
+        ).characterEditDataLoadFailed(e.toString()),
+      );
     }
   }
 
@@ -750,7 +430,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
 
   Future<void> _clearAutoSave() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = _prefs;
       await prefs.remove(_getAutoSaveKey());
     } catch (e) {
       debugPrint('자동 저장 데이터 삭제 실패: $e');
@@ -773,17 +453,21 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       return;
     }
 
+    _draftTimer?.cancel();
     setState(() {
       _isLoading = true;
       _isSaving = true; // 저장 시작
     });
 
     try {
-      final tags = _keywordsController.text
-          .split(',')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      await _writeDraft();
+      if (!mounted) return;
+      final tags =
+          _keywordsController.text
+              .split(',')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
       String? optional(TextEditingController field) =>
           field.text.isEmpty ? null : field.text;
       await CharacterSaveService.save(
@@ -824,7 +508,10 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
         final l10n = AppLocalizations.of(context);
         CommonDialog.showSnackBar(
           context: context,
-          message: _isEditMode ? l10n.characterEditUpdated : l10n.characterEditCreated,
+          message:
+              _isEditMode
+                  ? l10n.characterEditUpdated
+                  : l10n.characterEditCreated,
         );
         Navigator.pop(context, true); // true를 반환하여 목록 새로고침 유도
       }
@@ -832,7 +519,9 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       if (mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: AppLocalizations.of(context).characterEditSaveFailed(e.toString()),
+          message: AppLocalizations.of(
+            context,
+          ).characterEditSaveFailed(e.toString()),
         );
         setState(() {
           _isLoading = false;
@@ -966,7 +655,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       ),
         ),
         // 로딩 인디케이터
-        if (_isLoading)
+        if (_isLoading && !_choosingDraft)
           Container(
             color: Colors.black54,
             child: const Center(
