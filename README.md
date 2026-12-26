@@ -56,6 +56,7 @@ assets/
 - Flutter SDK 3.38.10과 Dart 3.10.9에서 테스트했습니다.
 - Android Studio 또는 VS Code
 - Google Gemini API 키 (또는 Gemini Enterprise / 구 Vertex AI 설정)
+- iOS 빌드는 현재 Firebase 플러그인에 맞춰 iOS 15 이상을 대상으로 합니다. Apple 플랫폼의 빌드 검증 범위는 [점검표](docs/BUGFIX_CHECKLIST.md#검증-기록)에 기록했습니다.
 
 ### 실행
 
