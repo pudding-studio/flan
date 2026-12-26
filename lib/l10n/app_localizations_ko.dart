@@ -451,6 +451,36 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aiRequestStopNote => '중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.';
 
   @override
+  String get branchTree => '채팅 분기 트리';
+
+  @override
+  String get branchRoot => '시작 방';
+
+  @override
+  String get branchCurrent => '현재 방';
+
+  @override
+  String get branchFrom => '분기 지점';
+
+  @override
+  String get branchSourceGone => '원본 메시지 삭제됨';
+
+  @override
+  String get branchDetached => '원본 방 없음';
+
+  @override
+  String get branchLeave => '현재 입력한 메시지를 지우고 다른 방으로 이동할까요?';
+
+  @override
+  String get branchExpand => '하위 분기 펼치기';
+
+  @override
+  String get branchCollapse => '하위 분기 접기';
+
+  @override
+  String get branchDepth => '단계';
+
+  @override
   String get auxLanguageNative => '자국어';
 
   @override

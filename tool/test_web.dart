@@ -9,6 +9,7 @@ const _suites = [
   'app_startup',
   'auxiliary_messages',
   'backup_screen',
+  'branch_tree',
   'cbs/cbs_risu_conformance',
   'character_book_lore',
   'character_file',

@@ -6,6 +6,7 @@ import '../../utils/common_dialog.dart';
 import '../../widgets/chat/chat_room_list_entry.dart';
 import '../../widgets/common/common_appbar.dart';
 import 'chat_room_screen.dart';
+import 'branch_tree_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -140,6 +141,19 @@ class _ChatScreenState extends State<ChatScreen> with ChatRoomPaginationMixin {
         showCloseButton: _isEditMode,
         onClosePressed: _toggleEditMode,
         actions: [
+          if (!_isEditMode)
+            CommonAppBarIconButton(
+              icon: Icons.account_tree_outlined,
+              tooltip: l10n.branchTree,
+              onPressed: () async {
+                final room = await BranchTreeScreen.choose(context);
+                if (!mounted || room == null || !context.mounted) return;
+                await Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ChatRoomScreen(chatRoomId: room),
+                ));
+                if (mounted) await loadChatRooms();
+              },
+            ),
           if (!_isEditMode)
             CommonAppBarIconButton(
               icon: Icons.edit_outlined,

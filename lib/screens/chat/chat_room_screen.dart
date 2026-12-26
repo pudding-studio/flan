@@ -33,6 +33,7 @@ import '../../services/agent_summary_service.dart';
 import '../../services/auto_summary_service.dart';
 import '../../services/chat_api_data_builder.dart';
 import '../../services/chat_branch_service.dart';
+import 'branch_tree_screen.dart';
 import '../../services/chat_model_resolver.dart';
 import '../../services/emotion_service.dart';
 import '../../models/chat/chat_message_metadata.dart';
@@ -1179,6 +1180,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  Future<void> _showBranches() async {
+    if (_isSending) return;
+    FocusScope.of(context).unfocus();
+    final room = await BranchTreeScreen.choose(context,
+        currentId: widget.chatRoomId, characterId: _character!.id);
+    if (!mounted || room == null || room == widget.chatRoomId || _isSending) return;
+    if (_messageController.text.isNotEmpty) {
+      final l = AppLocalizations.of(context);
+      final discard = await CommonDialog.showConfirmation(
+        context: context, title: l.branchTree, content: l.branchLeave,
+        confirmText: l.auxDiscardChanges, isDestructive: true,
+      );
+      if (!mounted || discard != true) return;
+    }
+    Navigator.pushReplacement(context, MaterialPageRoute(
+      builder: (_) => ChatRoomScreen(chatRoomId: room),
+    ));
+  }
+
   Future<void> _regenerateMessage(int messageId) async {
     if (_isSending) return;
 
@@ -1406,6 +1426,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 ),
               ),
               actions: [
+                CommonAppBarIconButton(
+                  icon: Icons.account_tree_outlined,
+                  onPressed: _isSending ? null : _showBranches,
+                  tooltip: l10n.branchTree,
+                  offsetX: 10.0,
+                ),
                 CommonAppBarIconButton(
                   icon: Icons.search,
                   onPressed: _searchController.toggle,

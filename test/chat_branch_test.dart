@@ -1,7 +1,9 @@
 import 'package:flan/database/database_helper.dart';
 import 'package:flan/models/chat/chat_message.dart';
 import 'package:flan/models/chat/chat_room.dart';
+import 'package:flan/models/chat/branch_tree.dart';
 import 'package:flan/services/chat_branch_service.dart';
+import 'package:flan/services/backup/web_backup_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -135,4 +137,78 @@ void main() {
       '첫 [방].?(3)',
     );
   });
+  test('record the parent and fork, excluding unsent SNS drafts', () async {
+    await db.update('chat_rooms', {'community_draft': 'private text'});
+    await db.update('community_posts', {'community_draft': 'private reply'});
+    final first = await branch(1);
+    final child = (await helper.readChatRoom(first))!;
+    expect(child.branchParentId, chat.room);
+    expect(child.branchMessageId, messages[1].id);
+    expect(child.branchPosition, 2);
+    expect(
+      (await db.query(
+        'chat_rooms',
+        where: 'id = ?',
+        whereArgs: [first],
+      )).single['community_draft'],
+      isNull,
+    );
+    expect(
+      (await roomRows(db, 'community_posts', first)).first['community_draft'],
+      isNull,
+    );
+    final second = await ChatBranchService.instance.createBranch(
+      source: child,
+      messages: await helper.readChatMessagesByChatRoom(first),
+      metadataMap: {},
+      branchAtIndex: 0,
+    );
+    await helper.updateChatRoom(source.copyWith(name: 'Renamed'));
+    Future<List<BranchLine>> tree() async =>
+        (await ChatBranchService.instance.tree(
+          characterId: chat.character,
+        )).visible();
+    final nodes = await tree();
+    expect(nodes[1].parent!.name, 'Renamed');
+    expect(nodes[2].depth, 2);
+    expect(nodes[2].room.id, second);
+    expect(nodes[1].room.hasSource, isTrue);
+    final snapshot = await WebBackupService().exportToBytes();
+    await db.delete(
+      'chat_messages',
+      where: 'id = ?',
+      whereArgs: [child.branchMessageId],
+    );
+    expect((await tree())[1].room.hasSource, isFalse);
+    await helper.deleteChatRoom(chat.room);
+    await helper.updateChatRoom(child.copyWith(name: 'Still here'));
+    final detached = await tree();
+    expect(detached[0].detached, isTrue);
+    expect(detached[0].room.parent, isNull);
+    expect(detached[1].parent!.id, first);
+    expect(await helper.readChatMessagesByChatRoom(first), hasLength(2));
+    await WebBackupService().restoreFromBytes(snapshot);
+    expect((await tree())[2].depth, 2);
+    expect((await tree())[1].room.hasSource, isTrue);
+  });
+
+  test(
+    'old rooms migrate as roots without inferring parentage from names',
+    () async {
+      for (final column in [
+        'branch_parent_id',
+        'branch_message_id',
+        'branch_position',
+      ]) {
+        await db.execute('ALTER TABLE chat_rooms DROP COLUMN $column');
+      }
+      await db.setVersion(68);
+      await helper.reopenDatabase();
+      final line = (await ChatBranchService.instance.tree()).visible().single;
+      expect(line.parent, isNull);
+      expect(line.detached, isFalse);
+      final id = await branch(0);
+      expect((await helper.readChatRoom(id))!.branchPosition, 1);
+    },
+  );
 }

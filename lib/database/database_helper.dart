@@ -37,7 +37,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 68;
+  static const schemaVersion = 69;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -454,6 +454,9 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE chat_rooms (
         id $idType,
+        branch_parent_id INTEGER,
+        branch_message_id INTEGER,
+        branch_position INTEGER,
         community_draft TEXT,
         character_id $intType,
         name $textType,
@@ -1731,6 +1734,11 @@ class DatabaseHelper {
       }
       await _ensureColumn(db, 'chat_logs', 'estimated_cost', 'REAL');
     }
+    if (oldVersion < 69) {
+      for (final column in ['branch_parent_id', 'branch_message_id', 'branch_position']) {
+        await _ensureColumn(db, 'chat_rooms', column, 'INTEGER');
+      }
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2717,6 +2725,9 @@ class DatabaseHelper {
     final values = chatRoom.toMap()
       ..remove('id')
       ..remove('created_at')
+      ..remove('branch_parent_id')
+      ..remove('branch_message_id')
+      ..remove('branch_position')
       ..remove('total_token_count');
     if (previous != null) {
       if (previous.id != chatRoom.id) throw ArgumentError('Different rooms');
@@ -2752,6 +2763,11 @@ class DatabaseHelper {
     ]) {
       await txn.delete(table, where: 'chat_room_id = ?', whereArgs: [id]);
     }
+    // A branch owns an independent copy. Preserve its original position
+    // while detaching the deleted parent, including on older databases.
+    await txn.update('chat_rooms', {
+      'branch_parent_id': null, 'branch_message_id': null,
+    }, where: 'branch_parent_id = ?', whereArgs: [id]);
     return txn.delete('chat_rooms', where: 'id = ?', whereArgs: [id]);
   }
 

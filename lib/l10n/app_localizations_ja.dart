@@ -449,6 +449,36 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aiRequestStopNote => '停止したリクエストにも料金が発生する場合があります。';
 
   @override
+  String get branchTree => 'チャットの分岐ツリー';
+
+  @override
+  String get branchRoot => '開始チャット';
+
+  @override
+  String get branchCurrent => '現在のチャット';
+
+  @override
+  String get branchFrom => '分岐位置';
+
+  @override
+  String get branchSourceGone => '元のメッセージは削除済み';
+
+  @override
+  String get branchDetached => '元のチャットなし';
+
+  @override
+  String get branchLeave => '未送信の入力を破棄して移動しますか？';
+
+  @override
+  String get branchExpand => '分岐を展開';
+
+  @override
+  String get branchCollapse => '分岐を折りたたむ';
+
+  @override
+  String get branchDepth => '階層';
+
+  @override
   String get auxLanguageNative => '自国語';
 
   @override

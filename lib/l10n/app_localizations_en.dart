@@ -461,6 +461,36 @@ class AppLocalizationsEn extends AppLocalizations {
       'A provider may still charge for a stopped request.';
 
   @override
+  String get branchTree => 'Chat branches';
+
+  @override
+  String get branchRoot => 'Root chat';
+
+  @override
+  String get branchCurrent => 'Current chat';
+
+  @override
+  String get branchFrom => 'Branched at';
+
+  @override
+  String get branchSourceGone => 'Source message removed';
+
+  @override
+  String get branchDetached => 'Source chat unavailable';
+
+  @override
+  String get branchLeave => 'Discard this unsent message and switch chats?';
+
+  @override
+  String get branchExpand => 'Expand branches';
+
+  @override
+  String get branchCollapse => 'Collapse branches';
+
+  @override
+  String get branchDepth => 'Depth';
+
+  @override
   String get auxLanguageNative => 'Native';
 
   @override

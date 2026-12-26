@@ -8,6 +8,7 @@ import 'package:flan/screens/character/character_screen.dart';
 import 'package:flan/screens/chat/chat_room_screen.dart';
 import 'package:flan/screens/chat/widgets/chat_room_drawer.dart';
 import 'package:flan/services/default_seeder_service.dart';
+import 'package:flan/services/chat_branch_service.dart';
 import 'package:flan/widgets/common/common_dropdown_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -78,6 +79,52 @@ void main() {
 
   ChatRoomDrawer drawer(WidgetTester tester) =>
       tester.widget<ChatRoomDrawer>(find.byType(ChatRoomDrawer));
+  testWidgets(
+    'tree marks this room, collapses descendants and navigates to the child',
+    (tester) async {
+      late ChatFixture fixture;
+      late int child;
+      await tester.runAsync(() async {
+        final db = await helper.database;
+        await DefaultSeederService().seedDefaultChatPrompts();
+        fixture = await seedChat(db, '분기 테스트');
+        child = await ChatBranchService.instance.createBranch(
+          source: (await helper.readChatRoom(fixture.room))!,
+          messages: await helper.readChatMessagesByChatRoom(fixture.room),
+          metadataMap: {},
+          branchAtIndex: 1,
+        );
+      });
+      await tester.pumpWidget(const MyApp());
+      await waitFor(tester, () => find.text('분기 테스트').evaluate().isNotEmpty);
+      final scaffold = await open(tester, fixture.room);
+      scaffold.closeEndDrawer();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('채팅 분기 트리'));
+      final branch = find.byKey(ValueKey('branch-$child'));
+      await waitFor(tester, () => branch.evaluate().isNotEmpty);
+      expect(find.text('현재 방'), findsOneWidget);
+      expect(find.textContaining('분기 지점 #2'), findsOneWidget);
+      await tester.tap(find.byTooltip('하위 분기 접기'));
+      await tester.pumpAndSettle();
+      expect(branch, findsNothing);
+      await tester.tap(find.byTooltip('하위 분기 펼치기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('분기 테스트(1)'));
+      final loadedChild = find.descendant(
+        of: find.byWidgetPredicate(
+          (w) => w is ChatRoomScreen && w.chatRoomId == child,
+        ),
+        matching: find.byIcon(Icons.search),
+      );
+      await waitFor(tester, () => loadedChild.evaluate().isNotEmpty);
+      final room = tester.widget<ChatRoomScreen>(find.byType(ChatRoomScreen));
+      expect(room.chatRoomId, child);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('drawer changes stay with this room across close and reopen', (
     tester,
   ) async {

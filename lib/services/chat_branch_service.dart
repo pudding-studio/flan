@@ -4,6 +4,7 @@ import '../database/database_helper.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_message_metadata.dart';
 import '../models/chat/chat_room.dart';
+import '../models/chat/branch_tree.dart';
 
 typedef _Row = Map<String, Object?>;
 
@@ -12,6 +13,24 @@ class ChatBranchService {
 
   static final ChatBranchService instance = ChatBranchService._();
   ChatBranchService._();
+
+  Future<BranchTree> tree({int? characterId}) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT r.id, r.character_id, c.name AS character_name, r.name,
+        r.branch_parent_id, r.branch_position, m.id IS NOT NULL AS source_found
+      FROM chat_rooms r
+      INNER JOIN characters c ON r.character_id = c.id
+      LEFT JOIN chat_messages m ON m.id = r.branch_message_id
+        AND m.chat_room_id = r.branch_parent_id
+      ${characterId == null ? '' : 'WHERE r.character_id = ?'}
+      ORDER BY c.name COLLATE NOCASE, c.id, r.created_at, r.id
+    ''',
+      [if (characterId != null) characterId],
+    );
+    return BranchTree(rows.map(BranchRoom.fromRow));
+  }
 
   Future<String> generateBranchName(ChatRoom source) async =>
       _nextName(await _db.database, source);
@@ -80,7 +99,11 @@ class ChatBranchService {
 
       final now = DateTime.now().toIso8601String();
       final roomId = await copy('chat_rooms', rooms.single, {
-        'name': await _nextName(txn, source),
+        'name': await _nextName(txn, ChatRoom.fromMap(rooms.single)),
+        'branch_parent_id': sourceId,
+        'branch_message_id': selected.last.id,
+        'branch_position': selected.length,
+        'community_draft': null,
         'total_token_count': selected.fold<int>(
           0,
           (sum, m) => sum + m.tokenCount,
@@ -139,7 +162,9 @@ class ChatBranchService {
         });
       }
       for (final post in await rows('community_posts')) {
-        final postId = await clone('community_posts', post);
+        final postId = await clone('community_posts', post, {
+          'community_draft': null,
+        });
         await txn.rawInsert(
           '''
           INSERT INTO community_comments (post_id, author, time, content)

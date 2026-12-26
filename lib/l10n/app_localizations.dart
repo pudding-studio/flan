@@ -964,6 +964,66 @@ abstract class AppLocalizations {
   /// **'중지한 요청도 제공업체에서 비용이 발생할 수 있습니다.'**
   String get aiRequestStopNote;
 
+  /// No description provided for @branchTree.
+  ///
+  /// In ko, this message translates to:
+  /// **'채팅 분기 트리'**
+  String get branchTree;
+
+  /// No description provided for @branchRoot.
+  ///
+  /// In ko, this message translates to:
+  /// **'시작 방'**
+  String get branchRoot;
+
+  /// No description provided for @branchCurrent.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 방'**
+  String get branchCurrent;
+
+  /// No description provided for @branchFrom.
+  ///
+  /// In ko, this message translates to:
+  /// **'분기 지점'**
+  String get branchFrom;
+
+  /// No description provided for @branchSourceGone.
+  ///
+  /// In ko, this message translates to:
+  /// **'원본 메시지 삭제됨'**
+  String get branchSourceGone;
+
+  /// No description provided for @branchDetached.
+  ///
+  /// In ko, this message translates to:
+  /// **'원본 방 없음'**
+  String get branchDetached;
+
+  /// No description provided for @branchLeave.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 입력한 메시지를 지우고 다른 방으로 이동할까요?'**
+  String get branchLeave;
+
+  /// No description provided for @branchExpand.
+  ///
+  /// In ko, this message translates to:
+  /// **'하위 분기 펼치기'**
+  String get branchExpand;
+
+  /// No description provided for @branchCollapse.
+  ///
+  /// In ko, this message translates to:
+  /// **'하위 분기 접기'**
+  String get branchCollapse;
+
+  /// No description provided for @branchDepth.
+  ///
+  /// In ko, this message translates to:
+  /// **'단계'**
+  String get branchDepth;
+
   /// No description provided for @auxLanguageNative.
   ///
   /// In ko, this message translates to:
