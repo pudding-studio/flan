@@ -3448,6 +3448,30 @@ abstract class AppLocalizations {
   /// **'등록된 API 키가 없습니다'**
   String get chatModelNoApiKey;
 
+  /// No description provided for @apiKeyDeleted.
+  ///
+  /// In ko, this message translates to:
+  /// **'API 키를 삭제했습니다.'**
+  String get apiKeyDeleted;
+
+  /// No description provided for @apiKeyDeleteFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'API 키를 삭제하지 못했습니다. {error}'**
+  String apiKeyDeleteFailed(String error);
+
+  /// No description provided for @apiKeyActivated.
+  ///
+  /// In ko, this message translates to:
+  /// **'{number}번 API 키를 사용합니다.'**
+  String apiKeyActivated(int number);
+
+  /// No description provided for @apiKeyNumber.
+  ///
+  /// In ko, this message translates to:
+  /// **'키 {number}'**
+  String apiKeyNumber(int number);
+
   /// No description provided for @apiKeyMultiInfo.
   ///
   /// In ko, this message translates to:

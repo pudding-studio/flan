@@ -869,6 +869,31 @@
   "chatModelJsonAdd": "Add JSON",
   "chatModelKeyAdd": "Add Key",
   "chatModelNoApiKey": "No API keys registered",
+  "apiKeyDeleted": "API key deleted.",
+  "apiKeyDeleteFailed": "Could not delete the API key. {error}",
+  "@apiKeyDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "apiKeyActivated": "API key {number} is now active.",
+  "@apiKeyActivated": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKeyNumber": "Key {number}",
+  "@apiKeyNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "apiKeyMultiInfo": "You can register multiple API keys per provider.",
   "apiKeyRetryDescription": "When a request fails with an error, every request to this provider (chat, summaries, SNS, ...) is sent again automatically up to this many times.",
 

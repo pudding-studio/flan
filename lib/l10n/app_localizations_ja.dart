@@ -1817,6 +1817,24 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatModelNoApiKey => '登録されたAPIキーがありません';
 
   @override
+  String get apiKeyDeleted => 'API キーを削除しました。';
+
+  @override
+  String apiKeyDeleteFailed(String error) {
+    return 'API キーを削除できませんでした。$error';
+  }
+
+  @override
+  String apiKeyActivated(int number) {
+    return 'API キー $number を使用します。';
+  }
+
+  @override
+  String apiKeyNumber(int number) {
+    return 'キー $number';
+  }
+
+  @override
   String get apiKeyMultiInfo => 'プロバイダーごとに複数のAPIキーを登録できます。';
 
   @override

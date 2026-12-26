@@ -1857,6 +1857,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatModelNoApiKey => 'No API keys registered';
 
   @override
+  String get apiKeyDeleted => 'API key deleted.';
+
+  @override
+  String apiKeyDeleteFailed(String error) {
+    return 'Could not delete the API key. $error';
+  }
+
+  @override
+  String apiKeyActivated(int number) {
+    return 'API key $number is now active.';
+  }
+
+  @override
+  String apiKeyNumber(int number) {
+    return 'Key $number';
+  }
+
+  @override
   String get apiKeyMultiInfo =>
       'You can register multiple API keys per provider.';
 

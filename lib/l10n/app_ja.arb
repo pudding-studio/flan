@@ -869,6 +869,31 @@
   "chatModelJsonAdd": "JSONを追加",
   "chatModelKeyAdd": "キーを追加",
   "chatModelNoApiKey": "登録されたAPIキーがありません",
+  "apiKeyDeleted": "API キーを削除しました。",
+  "apiKeyDeleteFailed": "API キーを削除できませんでした。{error}",
+  "@apiKeyDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "apiKeyActivated": "API キー {number} を使用します。",
+  "@apiKeyActivated": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKeyNumber": "キー {number}",
+  "@apiKeyNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "apiKeyMultiInfo": "プロバイダーごとに複数のAPIキーを登録できます。",
   "apiKeyRetryDescription": "リクエストがエラーで失敗した場合、このプロバイダーへのすべてのリクエスト(チャット・要約・SNSなど)を設定した回数まで自動で再送します。",
 

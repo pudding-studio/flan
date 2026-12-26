@@ -869,6 +869,31 @@
   "chatModelJsonAdd": "JSON 추가",
   "chatModelKeyAdd": "키 추가",
   "chatModelNoApiKey": "등록된 API 키가 없습니다",
+  "apiKeyDeleted": "API 키를 삭제했습니다.",
+  "apiKeyDeleteFailed": "API 키를 삭제하지 못했습니다. {error}",
+  "@apiKeyDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "apiKeyActivated": "{number}번 API 키를 사용합니다.",
+  "@apiKeyActivated": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKeyNumber": "키 {number}",
+  "@apiKeyNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "apiKeyMultiInfo": "각 제공사별로 여러 개의 API 키를 등록할 수 있습니다.",
   "apiKeyRetryDescription": "요청이 오류로 실패하면 이 제공사의 모든 요청(채팅·요약·SNS 등)을 설정한 횟수만큼 자동으로 다시 보냅니다.",
 
