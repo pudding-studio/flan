@@ -28,9 +28,10 @@ import '../models/community/community_comment.dart';
 import '../models/diary/diary_entry.dart';
 import '../models/news/news_article.dart';
 import '../utils/metadata_parser.dart';
+import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 61;
+  static const schemaVersion = 62;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -1646,6 +1647,33 @@ class DatabaseHelper {
           'INTEGER NOT NULL DEFAULT 0');
       await db.execute(
           'UPDATE chat_message_metadata SET agent_summarized = 1 WHERE is_pinned = 1');
+    }
+
+    if (oldVersion < 62) {
+      // Only read the HTTP preamble and error prefix. A full logged prompt
+      // can exceed Android's cursor window. Preserve the remaining payload
+      // in SQLite, counting Unicode characters with SQLite's own substr.
+      for (final column in ['request', 'response']) {
+        var lastId = 0;
+        while (true) {
+          final rows = await db.rawQuery(
+            'SELECT id, substr($column, 1, 4096) AS prefix FROM chat_logs '
+            'WHERE id > ? AND $column LIKE ? ORDER BY id LIMIT 32',
+            [lastId, column == 'request' ? 'POST %' : 'Error:%'],
+          );
+          if (rows.isEmpty) break;
+          for (final row in rows) {
+            lastId = row['id'] as int;
+            final prefix = row['prefix'] as String;
+            final clean = LogRedaction.clean(prefix);
+            if (clean == prefix) continue;
+            await db.rawUpdate(
+              'UPDATE chat_logs SET $column = ? || substr($column, 4097) WHERE id = ?',
+              [clean, lastId],
+            );
+          }
+        }
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../utils/log_redaction.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -169,10 +170,10 @@ class GeminiService {
       final usageMetadata = _extractUsageMetadata(responseData);
 
       if (text.isEmpty) {
-        debugPrint('Empty AI response - status: ${response.statusCode}, body: ${response.body}');
+        debugPrint('Empty AI response - status: ${response.statusCode}');
         await _saveChatLog(
           request: requestJson,
-          response: response.body,
+          response: LogRedaction.clean(response.body, secret: apiKey),
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -187,7 +188,7 @@ class GeminiService {
 
       await _saveChatLog(
         request: requestJson,
-        response: response.body,
+        response: LogRedaction.clean(response.body, secret: apiKey),
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -196,14 +197,16 @@ class GeminiService {
 
       return GeminiResponse(text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: requestJson,
-        response: 'Error: $e',
+        response: 'Error: $diagnostic',
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
         type: logType,
       );
+      if (diagnostic != e.toString()) throw Exception(diagnostic);
       rethrow;
     }
   }

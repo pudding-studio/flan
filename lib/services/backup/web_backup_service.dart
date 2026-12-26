@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../database/database_helper.dart';
+import '../../utils/log_redaction.dart';
+import 'backup_preferences.dart';
 
 /// Web-only backup format: a single JSON file dumping all user tables and a
 /// whitelisted subset of SharedPreferences. BLOB columns (e.g. character image
@@ -15,7 +17,7 @@ class WebBackupService {
 
   /// Whitelisted prefs keys that round-trip through a web backup. API key
   /// related entries are deliberately omitted — users must re-enter keys after
-  /// restoring a web backup. See also [_sanitizedCustomJsonKeys].
+  /// restoring a web backup.
   static const List<String> prefsKeys = [
     'theme_mode',
     'theme_color',
@@ -26,14 +28,6 @@ class WebBackupService {
     'custom_models',
     'custom_providers',
   ];
-
-  /// Prefs keys whose values are JSON-encoded lists of objects that each carry
-  /// an `apiKey` field. These values are preserved in the backup, but the
-  /// `apiKey` field on every entry is stripped before dumping.
-  static const Set<String> _sanitizedCustomJsonKeys = {
-    'custom_models',
-    'custom_providers',
-  };
 
   /// Tables that must not appear in the dump (sqlite internals + leftover backup
   /// metadata from older native backups that may live alongside user data).
@@ -58,20 +52,11 @@ class WebBackupService {
       final name = row['name'] as String;
       if (_shouldSkipTable(name)) continue;
       final rows = await db.rawQuery('SELECT * FROM "$name"');
-      tables[name] = rows.map(_encodeRow).toList();
+      tables[name] = rows.map((row) => _encodeRow(
+          name == 'chat_logs' ? LogRedaction.row(row) : row)).toList();
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final prefsData = <String, Object?>{};
-    for (final key in prefsKeys) {
-      final value = prefs.get(key);
-      if (value == null) continue;
-      if (_sanitizedCustomJsonKeys.contains(key) && value is String) {
-        prefsData[key] = _stripApiKeyFromJsonList(value);
-      } else {
-        prefsData[key] = value;
-      }
-    }
+    final prefsData = await BackupPreferences.snapshot(native: false);
 
     final envelope = <String, Object?>{
       'format': 'flan_web_backup',
@@ -130,7 +115,7 @@ class WebBackupService {
           final decoded = _decodeRow(row);
           await txn.insert(
             tableName,
-            decoded,
+            tableName == 'chat_logs' ? LogRedaction.row(decoded) : decoded,
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
@@ -164,27 +149,6 @@ class WebBackupService {
       createdAt: envelope['created_at'] as String?,
       tableCount: tables.length,
     );
-  }
-
-  // ── sanitization helpers ───────────────────────────────────────────────────
-
-  /// Parses a JSON-encoded list of objects, removes the `apiKey` field from
-  /// every object, and returns the re-encoded string. On parse failure the
-  /// original value is dropped (returns empty list) so secrets never leak.
-  static String _stripApiKeyFromJsonList(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return raw;
-      final sanitized = decoded.map((entry) {
-        if (entry is Map<String, dynamic>) {
-          return Map<String, dynamic>.from(entry)..remove('apiKey');
-        }
-        return entry;
-      }).toList();
-      return jsonEncode(sanitized);
-    } catch (_) {
-      return jsonEncode(const []);
-    }
   }
 
   // ── encode/decode helpers ──────────────────────────────────────────────────

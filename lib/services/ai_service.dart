@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../utils/log_redaction.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,7 +76,7 @@ class AiService {
           return null;
       }
     } catch (e) {
-      return 'API 키 검증 실패: $e';
+      return LogRedaction.clean('API 키 검증 실패: $e', secret: apiKey);
     }
   }
 
@@ -127,7 +128,7 @@ class AiService {
           message.toString().contains('API_KEY_INVALID')) {
         return '유효하지 않은 API 키입니다';
       }
-      return '키 검증 실패: $message';
+      return LogRedaction.clean('키 검증 실패: $message', secret: apiKey);
     }
     return '키 검증 실패: HTTP ${response.statusCode}';
   }
@@ -356,7 +357,7 @@ class AiService {
     final url = Uri.parse(
         '$_geminiBaseUrl/$modelId:generateContent?key=$apiKey');
     final reqHeaders = {'Content-Type': 'application/json'};
-    final fullRequest = _buildFullRequest(
+    final fullRequest = LogRedaction.request(
         url, reqHeaders, jsonEncode(ContextPdf.redactForLog(requestBody)));
 
     try {
@@ -377,10 +378,10 @@ class AiService {
 
       if (text.isEmpty) {
         debugPrint(
-            'Empty AI response - status: ${response.statusCode}, body: ${response.body}');
+            'Empty AI response - status: ${response.statusCode}');
         await _saveChatLog(
           request: fullRequest,
-          response: response.body,
+          response: LogRedaction.clean(response.body, secret: apiKey),
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -397,7 +398,7 @@ class AiService {
 
       await _saveChatLog(
         request: fullRequest,
-        response: response.body,
+        response: LogRedaction.clean(response.body, secret: apiKey),
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -408,15 +409,17 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: fullRequest,
-        response: 'Error: $e',
+        response: 'Error: $diagnostic',
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
         type: logType,
         modelName: modelName,
       );
+      if (diagnostic != e.toString()) throw Exception(diagnostic);
       rethrow;
     }
   }
@@ -548,8 +551,9 @@ class AiService {
     final logJson = jsonEncode(ContextPdf.redactForLog(requestBody));
     String fullRequest = logJson;
 
+    String? accessToken;
     try {
-      final accessToken =
+      accessToken =
           await _vertexAuth.getAccessToken(serviceAccountJson);
       final projectId =
           VertexAuthService.extractProjectId(serviceAccountJson);
@@ -567,7 +571,7 @@ class AiService {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $accessToken',
       };
-      fullRequest = _buildFullRequest(url, reqHeaders, logJson);
+      fullRequest = LogRedaction.request(url, reqHeaders, logJson);
 
       final response = await http.post(
         url,
@@ -586,10 +590,10 @@ class AiService {
 
       if (text.isEmpty) {
         debugPrint(
-            'Empty AI response - status: ${response.statusCode}, body: ${response.body}');
+            'Empty AI response - status: ${response.statusCode}');
         await _saveChatLog(
           request: fullRequest,
-          response: response.body,
+          response: LogRedaction.clean(response.body, secret: accessToken),
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -606,7 +610,7 @@ class AiService {
 
       await _saveChatLog(
         request: fullRequest,
-        response: response.body,
+        response: LogRedaction.clean(response.body, secret: accessToken),
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -617,15 +621,17 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      final diagnostic = LogRedaction.clean(e.toString(), secret: accessToken);
       await _saveChatLog(
         request: fullRequest,
-        response: 'Error: $e',
+        response: 'Error: $diagnostic',
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
         type: logType,
         modelName: modelName,
       );
+      if (diagnostic != e.toString()) throw Exception(diagnostic);
       rethrow;
     }
   }
@@ -683,7 +689,7 @@ class AiService {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $apiKey',
     };
-    final fullRequest = _buildFullRequest(url, reqHeaders, requestJson);
+    final fullRequest = LogRedaction.request(url, reqHeaders, requestJson);
 
     try {
       final response = await http.post(
@@ -703,10 +709,10 @@ class AiService {
 
       if (text.isEmpty) {
         debugPrint(
-            'Empty AI response - status: ${response.statusCode}, body: ${response.body}');
+            'Empty AI response - status: ${response.statusCode}');
         await _saveChatLog(
           request: fullRequest,
-          response: response.body,
+          response: LogRedaction.clean(response.body, secret: apiKey),
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -718,7 +724,7 @@ class AiService {
 
       await _saveChatLog(
         request: fullRequest,
-        response: response.body,
+        response: LogRedaction.clean(response.body, secret: apiKey),
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -729,15 +735,17 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: fullRequest,
-        response: 'Error: $e',
+        response: 'Error: $diagnostic',
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
         type: logType,
         modelName: modelName,
       );
+      if (diagnostic != e.toString()) throw Exception(diagnostic);
       rethrow;
     }
   }
@@ -846,7 +854,7 @@ class AiService {
       reqHeaders['x-api-key'] = apiKey;
       reqHeaders['anthropic-version'] = '2023-06-01';
     }
-    final fullRequest = _buildFullRequest(url, reqHeaders, requestJson);
+    final fullRequest = LogRedaction.request(url, reqHeaders, requestJson);
 
     try {
       final response = await http.post(
@@ -866,10 +874,10 @@ class AiService {
 
       if (text.isEmpty) {
         debugPrint(
-            'Empty AI response - status: ${response.statusCode}, body: ${response.body}');
+            'Empty AI response - status: ${response.statusCode}');
         await _saveChatLog(
           request: fullRequest,
-          response: response.body,
+          response: LogRedaction.clean(response.body, secret: apiKey),
           timestamp: startTime,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -881,7 +889,7 @@ class AiService {
 
       await _saveChatLog(
         request: fullRequest,
-        response: response.body,
+        response: LogRedaction.clean(response.body, secret: apiKey),
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
@@ -892,15 +900,17 @@ class AiService {
       return AiResponse(
           text: text, usageMetadata: usageMetadata, modelId: modelId);
     } catch (e) {
+      final diagnostic = LogRedaction.clean(e.toString(), secret: apiKey);
       await _saveChatLog(
         request: fullRequest,
-        response: 'Error: $e',
+        response: 'Error: $diagnostic',
         timestamp: startTime,
         chatRoomId: chatRoomId,
         characterId: characterId,
         type: logType,
         modelName: modelName,
       );
+      if (diagnostic != e.toString()) throw Exception(diagnostic);
       rethrow;
     }
   }
@@ -939,24 +949,6 @@ class AiService {
   }
 
   // ── Chat log ──
-
-  String _buildFullRequest(Uri url, Map<String, String> headers, String body) {
-    final buf = StringBuffer();
-    buf.writeln('POST ${url.toString()}');
-    buf.writeln();
-    for (final entry in headers.entries) {
-      final lower = entry.key.toLowerCase();
-      if (lower == 'authorization' || lower == 'x-api-key') {
-        final v = entry.value;
-        buf.writeln('${entry.key}: ${v.substring(0, (v.length * 0.3).round().clamp(0, 20))}...');
-      } else {
-        buf.writeln('${entry.key}: ${entry.value}');
-      }
-    }
-    buf.writeln();
-    buf.write(body);
-    return buf.toString();
-  }
 
   Future<void> _saveChatLog({
     required String request,
