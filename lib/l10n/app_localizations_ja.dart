@@ -1159,6 +1159,9 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get characterEditDiscardDraft => '下書きを削除';
+
+  @override
   String get characterEditDraftLoad => '復元';
 
   @override

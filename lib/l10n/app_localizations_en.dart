@@ -1183,6 +1183,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get characterEditDiscardDraft => 'Discard draft';
+
+  @override
   String get characterEditDraftLoad => 'Restore';
 
   @override

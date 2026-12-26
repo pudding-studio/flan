@@ -1165,6 +1165,9 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get characterEditDiscardDraft => '초안 삭제';
+
+  @override
   String get characterEditDraftLoad => '불러오기';
 
   @override

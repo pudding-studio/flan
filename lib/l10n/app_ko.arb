@@ -562,6 +562,7 @@
       "timestamp": { "type": "String" }
     }
   },
+  "characterEditDiscardDraft": "초안 삭제",
   "characterEditDraftLoad": "불러오기",
   "characterEditJustNow": "방금 전",
   "characterEditMinutesAgo": "{minutes}분 전",

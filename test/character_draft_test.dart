@@ -51,6 +51,46 @@ void main() {
     return prefs;
   }
 
+  testWidgets('cancelling or dismissing recovery preserves the draft', (
+    tester,
+  ) async {
+    final draft = jsonEncode({
+      'name': '남길 초안',
+      'timestamp': DateTime.now().toIso8601String(),
+    });
+    for (final cancel in [true, false]) {
+      final prefs = await open(tester, draft: draft);
+      if (cancel) {
+        await tester.tap(find.text('취소'));
+      } else {
+        await tester.tapAt(const Offset(4, 4));
+      }
+      await tester.pumpAndSettle();
+      expect(prefs.getString('autosave_character_new'), draft);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('an older draft is recoverable until explicitly discarded', (
+    tester,
+  ) async {
+    final draft = jsonEncode({
+      'name': '오래된 초안',
+      'timestamp':
+          DateTime.now().subtract(const Duration(days: 40)).toIso8601String(),
+    });
+    final prefs = await open(tester, draft: draft);
+    await tester.tap(find.text('불러오기'));
+    await tester.pumpAndSettle();
+    expect(find.text('오래된 초안'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    await tester.tap(find.text('초안 삭제'));
+    await tester.pumpAndSettle();
+    expect(prefs.containsKey('autosave_character_new'), isFalse);
+    expect(find.text('오래된 초안'), findsNothing);
+  });
+
   testWidgets('closing immediately keeps work before a character has a name', (
     tester,
   ) async {

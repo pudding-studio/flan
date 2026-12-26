@@ -32,6 +32,8 @@ import 'tabs/character_book_tab.dart';
 import 'tabs/persona_tab.dart';
 import 'tabs/start_scenario_tab.dart';
 
+enum _DraftAction { discard, restore }
+
 class CharacterEditScreen extends StatefulWidget {
   final int? characterId;
 
@@ -375,32 +377,50 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
       final data = jsonDecode(autoSaveData) as Map<String, dynamic>;
       final timestamp = DateTime.parse(data['timestamp'] as String);
 
-      // 자동 저장된 시간이 너무 오래되었으면 무시 (7일)
-      if (DateTime.now().difference(timestamp).inDays > 7) {
-        await prefs.remove(_getAutoSaveKey());
-        return;
-      }
-
-      // 편집 모드에서는 자동 저장 데이터가 있으면 복원 여부 묻기
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
-
       setState(() => _choosingDraft = true);
-      final shouldRestore = await CommonDialog.showConfirmation(
+      final choice = await showDialog<_DraftAction>(
         context: context,
-        title: l10n.characterEditDraftFoundTitle,
-        content: l10n.characterEditDraftFoundContent(
-          _formatTimestamp(timestamp, l10n),
-        ),
-        confirmText: l10n.characterEditDraftLoad,
-        cancelText: l10n.commonCancel,
+        builder:
+            (dialogContext) => AlertDialog(
+              scrollable: true,
+              title: Text(l10n.characterEditDraftFoundTitle),
+              content: Text(
+                l10n.characterEditDraftFoundContent(
+                  _formatTimestamp(timestamp, l10n),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(l10n.commonCancel),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(dialogContext).colorScheme.error,
+                  ),
+                  onPressed:
+                      () => Navigator.pop(dialogContext, _DraftAction.discard),
+                  child: Text(l10n.characterEditDiscardDraft),
+                ),
+                FilledButton(
+                  onPressed:
+                      () => Navigator.pop(dialogContext, _DraftAction.restore),
+                  child: Text(l10n.characterEditDraftLoad),
+                ),
+              ],
+            ),
       );
-
-      if (shouldRestore == true && mounted) {
-        _restoreDraft(data);
-      } else if (shouldRestore == false) {
-        // 사용자가 취소를 선택하면 자동 저장 데이터 삭제
-        await prefs.remove(_getAutoSaveKey());
+      if (!mounted) return;
+      switch (choice) {
+        case _DraftAction.restore:
+          _restoreDraft(data);
+        case _DraftAction.discard:
+          await prefs.remove(_getAutoSaveKey());
+        case null:
+          // Do not let an empty editor overwrite the draft after cancellation.
+          await Navigator.maybePop(context);
       }
     } catch (e) {
       if (!mounted) return;
