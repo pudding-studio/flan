@@ -13,6 +13,7 @@ import 'package:flan/providers/localization_provider.dart';
 import 'package:flan/screens/community/community_screen.dart';
 import 'package:flan/screens/diary/diary_screen.dart';
 import 'package:flan/screens/news/news_screen.dart';
+import 'package:flan/screens/settings/auxiliary_prompt_edit_screen.dart';
 import 'package:flan/services/agent_summary_service.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flutter/material.dart';
@@ -400,6 +401,53 @@ void main() {
       );
       await helper.deleteChatRoom(chat.room);
       expect(await replace([]), isFalse);
+    },
+  );
+
+  testWidgets(
+    'translation changes only the selected example and retains its role',
+    (tester) async {
+      const key = AuxiliaryPromptKey.snsGenerate;
+      await tester.runAsync(() async {
+        await configure(key, sns: true);
+        await service.get(AuxiliaryPromptKey.chatTranslation);
+      });
+      await _open(
+        tester,
+        const AuxiliaryPromptEditScreen(promptKey: key, title: 'SNS'),
+      );
+      final translate = find.byIcon(Icons.translate).at(1);
+      await tester.ensureVisible(translate);
+      await tester.pumpAndSettle();
+      answer = 'translated {{user}} {{char}} {{output_language}}';
+      await http.runWithClient(() async {
+        await tester.tap(translate);
+        await _waitFor(
+          tester,
+          () => find.text('Translation completed').evaluate().isNotEmpty,
+        );
+      }, client);
+      expect(calls.single.last, {
+        'role': 'user',
+        'content': '{{user}} {{char}} {{output_language}}',
+      });
+      expect(find.text(answer), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await _waitFor(tester, () => find.text('Saved').evaluate().isNotEmpty);
+      final saved = (await tester.runAsync(() => service.get(key)))!;
+      expect(saved.messages.map((m) => m.role), AuxiliaryPromptRole.values);
+      expect(saved.messages.map((m) => m.contentEnglish), [
+        '',
+        answer,
+        'sample reply',
+      ]);
+      expect(
+        saved.messages[1].contentNative,
+        '{{user}} {{char}} {{output_language}}',
+      );
+      expect(saved.useEnglish, isTrue);
     },
   );
 

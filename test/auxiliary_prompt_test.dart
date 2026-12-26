@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flan/database/database_helper.dart';
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
