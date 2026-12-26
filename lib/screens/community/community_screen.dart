@@ -84,8 +84,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
       try {
         await _store.saveDraft(target,draft);
       } catch (_) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content:Text(AppLocalizations.of(context).snsDraftFailed)));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context).snsDraftFailed)),
+          );
+        }
       }
     });
   }

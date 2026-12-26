@@ -288,6 +288,43 @@ class AppLocalizationsJa extends AppLocalizations {
   String get newsPending => '保存待ちの記事があります。失敗した段階から再試行してください。';
 
   @override
+  String get auxPreview => '送信プレビュー';
+
+  @override
+  String get auxPreviewHelp =>
+      '編集中の内容と下の入力例を組み合わせます。テスト時は選択したモデルに送信され、料金が発生する場合があります。投稿や会話には反映しません。';
+
+  @override
+  String get auxPreviewInput => '入力例';
+
+  @override
+  String get auxPreviewRun => 'テスト実行';
+
+  @override
+  String get auxPreviewResult => 'テスト結果';
+
+  @override
+  String get auxPreviewTokens => '推定トークン数';
+
+  @override
+  String get auxPreviewBlank => '空のメッセージを除外';
+
+  @override
+  String get auxPreviewUnknown => '未設定または未対応の変数';
+
+  @override
+  String get auxPreviewMissing => '使用するモデルを確認してください。';
+
+  @override
+  String get auxPreviewFailed => 'リクエストに失敗しました。モデルと API 設定を確認してください。';
+
+  @override
+  String get auxPreviewNative => '英語が空のため自国語を使用';
+
+  @override
+  String get auxPreviewMood => 'コミュニティの雰囲気';
+
+  @override
   String get auxLanguageNative => '自国語';
 
   @override

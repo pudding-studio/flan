@@ -646,6 +646,78 @@ abstract class AppLocalizations {
   /// **'저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.'**
   String get newsPending;
 
+  /// No description provided for @auxPreview.
+  ///
+  /// In ko, this message translates to:
+  /// **'전송 미리보기'**
+  String get auxPreview;
+
+  /// No description provided for @auxPreviewHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'현재 편집본과 아래 예시 입력을 조합합니다. 테스트를 누르면 선택한 모델에 요청이 전송되며 비용이 발생할 수 있습니다. 실제 대화와 생성 결과에는 반영하지 않습니다.'**
+  String get auxPreviewHelp;
+
+  /// No description provided for @auxPreviewInput.
+  ///
+  /// In ko, this message translates to:
+  /// **'예시 입력'**
+  String get auxPreviewInput;
+
+  /// No description provided for @auxPreviewRun.
+  ///
+  /// In ko, this message translates to:
+  /// **'테스트 실행'**
+  String get auxPreviewRun;
+
+  /// No description provided for @auxPreviewResult.
+  ///
+  /// In ko, this message translates to:
+  /// **'테스트 응답'**
+  String get auxPreviewResult;
+
+  /// No description provided for @auxPreviewTokens.
+  ///
+  /// In ko, this message translates to:
+  /// **'예상 토큰'**
+  String get auxPreviewTokens;
+
+  /// No description provided for @auxPreviewBlank.
+  ///
+  /// In ko, this message translates to:
+  /// **'빈 메시지 제외'**
+  String get auxPreviewBlank;
+
+  /// No description provided for @auxPreviewUnknown.
+  ///
+  /// In ko, this message translates to:
+  /// **'값이 없거나 지원하지 않는 변수'**
+  String get auxPreviewUnknown;
+
+  /// No description provided for @auxPreviewMissing.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용할 모델을 확인하세요.'**
+  String get auxPreviewMissing;
+
+  /// No description provided for @auxPreviewFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청에 실패했습니다. 모델과 API 설정을 확인하세요.'**
+  String get auxPreviewFailed;
+
+  /// No description provided for @auxPreviewNative.
+  ///
+  /// In ko, this message translates to:
+  /// **'영어가 비어 자국어 사용'**
+  String get auxPreviewNative;
+
+  /// No description provided for @auxPreviewMood.
+  ///
+  /// In ko, this message translates to:
+  /// **'커뮤니티 분위기'**
+  String get auxPreviewMood;
+
   /// No description provided for @auxLanguageNative.
   ///
   /// In ko, this message translates to:

@@ -16,8 +16,9 @@ class CommunityDraft {
     if (value is! String) return null;
     try {
       final v = jsonDecode(value);
-      if (v is List && v.length == 3 && v.every((s) => s is String))
+      if (v is List && v.length == 3 && v.every((s) => s is String)) {
         return CommunityDraft(v[0], v[1], v[2]);
+      }
     } on FormatException {
       return null;
     }
@@ -121,8 +122,9 @@ class CommunityStore {
       await _checkRoom(tx);
       final ids = <int>[];
       for (final article in articles) {
-        if (article.chatRoomId != room || article.content.trim().isEmpty)
+        if (article.chatRoomId != room || article.content.trim().isEmpty) {
           throw ArgumentError('Invalid article');
+        }
         ids.add(
           await tx.insert('news_articles', article.toMap()..remove('id')),
         );

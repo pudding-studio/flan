@@ -29,8 +29,7 @@ class AgentService {
 
   AgentService(DatabaseHelper db) : _executor = AgentExecutor(db);
 
-  Future<AuxiliaryPromptRequest> _buildPrompt(String outputLanguage) {
-    final toolDescriptions = _executor.toolSchemas.map((schema) {
+  String get toolDescriptions => _executor.toolSchemas.map((schema) {
       final params = (schema['parameters'] as List)
           .map((p) {
             final req = p['required'] == true ? ' (required)' : ' (optional)';
@@ -41,6 +40,7 @@ class AgentService {
       return '- ${schema['name']}: ${schema['description']}$paramSection';
     }).join('\n\n');
 
+  Future<AuxiliaryPromptRequest> _buildPrompt(String outputLanguage) {
     return AuxiliaryPromptService.instance.prepare(
       AuxiliaryPromptKey.flanAgentSystem,
       variables: {'tools': toolDescriptions, 'output_language': outputLanguage},

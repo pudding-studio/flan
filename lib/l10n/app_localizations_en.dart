@@ -293,6 +293,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newsPending => 'Articles are pending. Retry from the failed step.';
 
   @override
+  String get auxPreview => 'Preview request';
+
+  @override
+  String get auxPreviewHelp =>
+      'Combines this draft with the sample input below. Running the test sends a request to the selected model and may incur charges. It does not publish content or change chats.';
+
+  @override
+  String get auxPreviewInput => 'Sample input';
+
+  @override
+  String get auxPreviewRun => 'Run test';
+
+  @override
+  String get auxPreviewResult => 'Test response';
+
+  @override
+  String get auxPreviewTokens => 'Estimated tokens';
+
+  @override
+  String get auxPreviewBlank => 'Empty message skipped';
+
+  @override
+  String get auxPreviewUnknown => 'Missing or unsupported variable';
+
+  @override
+  String get auxPreviewMissing => 'Check the selected model.';
+
+  @override
+  String get auxPreviewFailed =>
+      'Request failed. Check the model and API settings.';
+
+  @override
+  String get auxPreviewNative => 'Using native text for missing English';
+
+  @override
+  String get auxPreviewMood => 'Community mood';
+
+  @override
   String get auxLanguageNative => 'Native';
 
   @override

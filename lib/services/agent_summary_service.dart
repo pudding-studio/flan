@@ -286,11 +286,11 @@ class AgentSummaryService {
     try {
       return await AuxiliaryPromptService.instance.prepare(
         AuxiliaryPromptKey.agentSummary,
-        fallback: _fallbackExtractionPrompt,
+        fallback: fallbackExtractionPrompt,
       );
     } catch (e) {
       _logError('Failed to load extraction prompt: $e');
-      return AuxiliaryPromptRequest.system(_fallbackExtractionPrompt);
+      return AuxiliaryPromptRequest.system(fallbackExtractionPrompt);
     }
   }
 
@@ -710,7 +710,7 @@ class AgentSummaryService {
     return chronologicalEpisodes.where(selected.contains).toList();
   }
 
-  static const _fallbackExtractionPrompt = '''
+  static const fallbackExtractionPrompt = '''
 You are a world-building data extraction agent for a roleplay chat application.
 Analyze the provided messages and existing world data, then output a JSON object with the following structure:
 

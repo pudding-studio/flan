@@ -34,6 +34,7 @@ const String _defaultTranslationSystemPrompt =
 /// Prepared instructions and turns in the same internal format as chat.
 /// A feature always appends its own input after the editable messages.
 class AuxiliaryPromptRequest {
+  static final _placeholder = RegExp(r'\{\{([^{}\n]*)\}\}');
   final String systemPrompt;
   final List<Map<String, dynamic>> _turns;
 
@@ -46,18 +47,34 @@ class AuxiliaryPromptRequest {
     Map<String, String> variables = const {},
     String suffix = '',
     String fallback = '',
+    void Function(int index)? onBlank,
+    void Function(String variable)? onUnresolved,
   }) {
     final system = <String>[];
     final turns = <Map<String, dynamic>>[];
-    var first = true;
-    for (final message in prompt.messages) {
+    for (final (index, message) in prompt.messages.indexed) {
       var text = message.text(prompt.useEnglish);
-      if (first) text += suffix;
-      first = false;
-      for (final entry in variables.entries) {
-        text = text.replaceAll('{{${entry.key}}}', entry.value);
+      if (index == 0) text += suffix;
+      // Resolve the template once. User-provided values are literal text.
+      text = text.replaceAllMapped(_placeholder, (match) {
+        final key = match[1]!;
+        final value = variables[key];
+        if ((value == null || value.trim().isEmpty) &&
+            !(prompt.key == AuxiliaryPromptKey.chatTranslation &&
+                const {
+                  'name',
+                  'user',
+                  'char',
+                  'agent_context',
+                }.contains(key))) {
+          onUnresolved?.call(match[0]!);
+        }
+        return value ?? match[0]!;
+      });
+      if (text.trim().isEmpty) {
+        onBlank?.call(index + 1);
+        continue;
       }
-      if (text.trim().isEmpty) continue;
       if (message.role == AuxiliaryPromptRole.system) {
         system.add(text);
       } else {

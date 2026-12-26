@@ -289,6 +289,43 @@ class AppLocalizationsKo extends AppLocalizations {
   String get newsPending => '저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.';
 
   @override
+  String get auxPreview => '전송 미리보기';
+
+  @override
+  String get auxPreviewHelp =>
+      '현재 편집본과 아래 예시 입력을 조합합니다. 테스트를 누르면 선택한 모델에 요청이 전송되며 비용이 발생할 수 있습니다. 실제 대화와 생성 결과에는 반영하지 않습니다.';
+
+  @override
+  String get auxPreviewInput => '예시 입력';
+
+  @override
+  String get auxPreviewRun => '테스트 실행';
+
+  @override
+  String get auxPreviewResult => '테스트 응답';
+
+  @override
+  String get auxPreviewTokens => '예상 토큰';
+
+  @override
+  String get auxPreviewBlank => '빈 메시지 제외';
+
+  @override
+  String get auxPreviewUnknown => '값이 없거나 지원하지 않는 변수';
+
+  @override
+  String get auxPreviewMissing => '사용할 모델을 확인하세요.';
+
+  @override
+  String get auxPreviewFailed => '요청에 실패했습니다. 모델과 API 설정을 확인하세요.';
+
+  @override
+  String get auxPreviewNative => '영어가 비어 자국어 사용';
+
+  @override
+  String get auxPreviewMood => '커뮤니티 분위기';
+
+  @override
   String get auxLanguageNative => '자국어';
 
   @override

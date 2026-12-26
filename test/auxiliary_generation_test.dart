@@ -163,6 +163,87 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('preview tests unsaved messages without changing the preset', (
+    tester,
+  ) async {
+    const key = AuxiliaryPromptKey.snsGenerate;
+    await tester.runAsync(() => configure(key, sns: true));
+    await _open(
+      tester,
+      const AuxiliaryPromptEditScreen(promptKey: key, title: 'SNS'),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('aux-text-0-false')),
+      'Draft {{char}} {{unknown}}',
+    );
+    await tester.tap(find.byTooltip('Preview request'));
+    await _waitFor(tester, () => find.text('Run test').evaluate().isNotEmpty);
+    expect(find.text('Draft Character {{unknown}}'), findsOneWidget);
+    expect(
+      find.textContaining('Missing or unsupported variable'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Estimated tokens'), findsOneWidget);
+    expect(find.textContaining('3 · Assistant · ≈'), findsOneWidget);
+    expect(calls, isEmpty);
+    await tester.enterText(
+      find.byKey(const ValueKey('Sample input')),
+      'one test',
+    );
+    await tester.pump();
+    final run = find.text('Run test');
+    await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    answer = 'preview only';
+    await http.runWithClient(() async {
+      await tester.tap(run);
+      await _waitFor(tester, () => find.text(answer).evaluate().isNotEmpty);
+    }, client);
+    expect(calls.single.map((m) => m['content']), [
+      'Draft Character {{unknown}}',
+      'User Character Japanese',
+      'sample reply',
+      'one test',
+    ]);
+    expect(
+      (await tester.runAsync(() => service.get(key)))!.contentNative,
+      key.name,
+    );
+  });
+
+  test(
+    'preview reports skipped blanks and treats substituted values literally',
+    () {
+      final skipped = <int>[];
+      final missing = <String>[];
+      final draft = AuxiliaryPrompt(
+        key: AuxiliaryPromptKey.snsGenerate,
+        contentNative: '   ',
+        contentEnglish: '',
+        useEnglish: false,
+        updatedAt: DateTime.now(),
+        additionalMessages: const [
+          AuxiliaryPromptMessage(
+            role: AuxiliaryPromptRole.user,
+            contentNative: '{{user}} {{char}} {{missing}}',
+          ),
+        ],
+      );
+      final payload = AuxiliaryPromptRequest.fromPrompt(
+        draft,
+        variables: {'user': '{{char}}', 'char': ''},
+        onBlank: skipped.add,
+        onUnresolved: missing.add,
+      );
+      expect(skipped, [1]);
+      expect(missing, ['{{char}}', '{{missing}}']);
+      expect(
+        payload.withHistory([]).single['parts'].first['text'],
+        '{{char}}  {{missing}}',
+      );
+    },
+  );
+
   testWidgets('SNS generation applies world overrides to the selected roles', (
     tester,
   ) async {

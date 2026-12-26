@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
+import '../../screens/settings/auxiliary_preview_screen.dart';
 import '../../services/prompt_translation_service.dart';
 import '../../utils/common_dialog.dart';
 
@@ -101,6 +102,25 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   }
 
   void _changed() => widget.onDirtyChanged?.call(true);
+
+  AuxiliaryPrompt _snapshot() => AuxiliaryPrompt(
+    key: widget.promptKey,
+    role: _drafts.first.role,
+    contentNative: _drafts.first.native.text,
+    contentEnglish: _drafts.first.english.text,
+    additionalMessages: _drafts.skip(1).map((d) => d.toMessage()).toList(),
+    useEnglish: _useEnglish,
+    updatedAt: DateTime.now(),
+  );
+
+  void _preview() {
+    FocusScope.of(context).unfocus();
+    final prompt = _snapshot();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => AuxiliaryPreviewScreen(prompt: prompt)),
+    );
+  }
 
   Future<void> _save({bool reset = false}) async {
     final l10n = AppLocalizations.of(context);
@@ -304,6 +324,11 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
           minimum: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(
             children: [
+              IconButton(
+                tooltip: l10n.auxPreview,
+                icon: const Icon(Icons.preview_outlined),
+                onPressed: _busy ? null : _preview,
+              ),
               IconButton(
                 tooltip: l10n.auxResetToDefaults,
                 icon: const Icon(Icons.restart_alt),
