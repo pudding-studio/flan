@@ -1226,7 +1226,7 @@
   "backupCreateButton": "バックアップファイルを作成",
   "backupRestoreTitle": "バックアップを復元",
   "backupRestoreDesc": "バックアップの.zipファイルを選んでデータを復元します。(旧.dbファイルも対応)",
-  "backupRestoreWarning": "注意: 既存のデータはすべて削除されます。復元後はアプリの再起動が必要です。",
+  "backupRestoreWarning": "注意: 現在のデータはバックアップの内容に置き換えられます。",
   "backupRestoreButton": "バックアップファイルを選択",
   "backupProcessing": "処理中...",
   "backupProgressDb": "データベース準備中...",
@@ -1277,7 +1277,7 @@
   },
   "backupRestoreConfirmButton": "復元",
   "backupRestoreSuccessTitle": "復元完了",
-  "backupRestoreSuccessContent": "バックアップデータを復元しました。\n変更を完全に反映するにはアプリを再起動してください。",
+  "backupRestoreSuccessContent": "復元が完了しました。確認すると、復元したデータでホーム画面を開きます。",
   "backupRestoreFailed": "復元に失敗しました: {error}",
   "@backupRestoreFailed": {
     "placeholders": {

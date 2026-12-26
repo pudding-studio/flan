@@ -2666,7 +2666,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupRestoreWarning =>
-      'Warning: All existing data will be erased. The app must be restarted after restore.';
+      'Warning: The backup will replace your current data.';
 
   @override
   String get backupRestoreButton => 'Select Backup File';
@@ -2736,7 +2736,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupRestoreSuccessContent =>
-      'Backup data restored.\nPlease restart the app to apply changes.';
+      'Backup restored. Select OK to return to the home screen with your restored data.';
 
   @override
   String backupRestoreFailed(String error) {

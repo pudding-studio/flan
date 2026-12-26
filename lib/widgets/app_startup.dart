@@ -10,12 +10,28 @@ class AppStartup extends StatefulWidget {
   final Future<void> Function() initialize;
   final Widget child;
 
+  /// Restored records and images can reuse the previous database's IDs and
+  /// file paths. Rebuild navigation and providers from the new storage.
+  static void reloadAfterRestore(BuildContext context) {
+    final startup = context.findAncestorStateOfType<_AppStartupState>();
+    if (startup == null) return;
+    imageCache.clear();
+    imageCache.clearLiveImages();
+    startup._reload();
+  }
+
   @override
   State<AppStartup> createState() => _AppStartupState();
 }
 
 class _AppStartupState extends State<AppStartup> {
   late Future<void> _ready = Future.sync(widget.initialize);
+
+  void _reload() {
+    setState(() {
+      _ready = Future.sync(widget.initialize);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +40,7 @@ class _AppStartupState extends State<AppStartup> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done &&
             !snapshot.hasError) {
-          return widget.child;
+          return KeyedSubtree(key: ObjectKey(_ready), child: widget.child);
         }
         return MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -58,11 +74,7 @@ class _AppStartupState extends State<AppStartup> {
           const SizedBox(height: 16),
           FilledButton.icon(
             icon: const Icon(Icons.refresh),
-            onPressed: () {
-              setState(() {
-                _ready = Future.sync(widget.initialize);
-              });
-            },
+            onPressed: _reload,
             label: Text(l10n.commonRetry),
           ),
         ],

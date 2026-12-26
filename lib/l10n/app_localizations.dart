@@ -4933,7 +4933,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupRestoreWarning.
   ///
   /// In ko, this message translates to:
-  /// **'주의: 기존 데이터가 모두 삭제됩니다. 복구 후 앱 재시작이 필요합니다.'**
+  /// **'주의: 현재 데이터가 백업 내용으로 대체됩니다.'**
   String get backupRestoreWarning;
 
   /// No description provided for @backupRestoreButton.
@@ -5047,7 +5047,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupRestoreSuccessContent.
   ///
   /// In ko, this message translates to:
-  /// **'백업 데이터가 복구되었습니다.\n변경사항을 완전히 적용하려면 앱을 재시작해주세요.'**
+  /// **'백업 복구를 마쳤습니다. 확인을 누르면 복구한 데이터로 첫 화면을 다시 엽니다.'**
   String get backupRestoreSuccessContent;
 
   /// No description provided for @backupRestoreFailed.

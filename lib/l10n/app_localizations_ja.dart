@@ -2610,7 +2610,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupRestoreDesc => 'バックアップの.zipファイルを選んでデータを復元します。(旧.dbファイルも対応)';
 
   @override
-  String get backupRestoreWarning => '注意: 既存のデータはすべて削除されます。復元後はアプリの再起動が必要です。';
+  String get backupRestoreWarning => '注意: 現在のデータはバックアップの内容に置き換えられます。';
 
   @override
   String get backupRestoreButton => 'バックアップファイルを選択';
@@ -2680,7 +2680,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupRestoreSuccessContent =>
-      'バックアップデータを復元しました。\n変更を完全に反映するにはアプリを再起動してください。';
+      '復元が完了しました。確認すると、復元したデータでホーム画面を開きます。';
 
   @override
   String backupRestoreFailed(String error) {

@@ -1226,7 +1226,7 @@
   "backupCreateButton": "Create Backup File",
   "backupRestoreTitle": "Restore Backup",
   "backupRestoreDesc": "Select a .zip backup file to restore your data. (Legacy .db files also supported)",
-  "backupRestoreWarning": "Warning: All existing data will be erased. The app must be restarted after restore.",
+  "backupRestoreWarning": "Warning: The backup will replace your current data.",
   "backupRestoreButton": "Select Backup File",
   "backupProcessing": "Processing...",
   "backupProgressDb": "Preparing database...",
@@ -1277,7 +1277,7 @@
   },
   "backupRestoreConfirmButton": "Restore",
   "backupRestoreSuccessTitle": "Restore Complete",
-  "backupRestoreSuccessContent": "Backup data restored.\nPlease restart the app to apply changes.",
+  "backupRestoreSuccessContent": "Backup restored. Select OK to return to the home screen with your restored data.",
   "backupRestoreFailed": "Restore failed: {error}",
   "@backupRestoreFailed": {
     "placeholders": {

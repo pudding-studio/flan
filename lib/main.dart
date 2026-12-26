@@ -41,8 +41,13 @@ bool get _isFirebaseSupported {
       defaultTargetPlatform == TargetPlatform.iOS;
 }
 
+bool _factoryInitialized = false;
+
 Future<void> _initializeStorage() async {
-  initDatabaseFactoryForPlatform();
+  if (!_factoryInitialized) {
+    initDatabaseFactoryForPlatform();
+    _factoryInitialized = true;
+  }
   await DefaultSeederService().seedAllDefaults();
   await DatabaseHelper.instance.deleteOldChatLogs();
 }

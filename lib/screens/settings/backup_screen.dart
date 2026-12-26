@@ -11,6 +11,7 @@ import '../../services/backup/web_backup_service.dart';
 import '../../utils/character_image_storage.dart';
 import '../../services/backup/web_download.dart';
 import '../../utils/common_dialog.dart';
+import '../../widgets/app_startup.dart';
 import '../../widgets/common/common_appbar.dart';
 
 bool acceptsBackupFile(String name, {bool web = kIsWeb}) {
@@ -159,11 +160,7 @@ class _BackupScreenState extends State<BackupScreen> {
         confirm: (createdAt) => _confirmRestore(l10n, createdAt),
       );
       if (restored && mounted) {
-        await CommonDialog.showInfo(
-          context: context,
-          title: l10n.backupRestoreSuccessTitle,
-          content: l10n.backupRestoreSuccessContent,
-        );
+        await _finishRestore(l10n);
       }
     } catch (e) {
       if (mounted) {
@@ -241,25 +238,42 @@ class _BackupScreenState extends State<BackupScreen> {
       confirm: (createdAt) => _confirmRestore(l10n, createdAt),
     );
     if (!mounted || restored == null) return;
+    await _finishRestore(
+      l10n,
+      versionInfo:
+          restored.hasSchemaMismatch
+              ? '\n(v${restored.backupSchemaVersion} → v${restored.currentSchemaVersion})'
+              : '',
+    );
+  }
+
+  Future<void> _finishRestore(
+    AppLocalizations l10n, {
+    String versionInfo = '',
+  }) async {
     await CommonDialog.showInfo(
       context: context,
       title: l10n.backupRestoreSuccessTitle,
-      content:
-          restored.hasSchemaMismatch
-              ? '${l10n.backupRestoreSuccessContent}\n(v${restored.backupSchemaVersion} → v${restored.currentSchemaVersion})'
-              : l10n.backupRestoreSuccessContent,
+      content: '${l10n.backupRestoreSuccessContent}$versionInfo',
     );
+    if (mounted) AppStartup.reloadAfterRestore(context);
   }
 
   String _pad(int n) => n.toString().padLeft(2, '0');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_isProcessing, child: _buildContent(context));
+
+  Widget _buildContent(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: CommonAppBar(title: AppLocalizations.of(context).backupTitle),
+      appBar: CommonAppBar(
+        title: l10n.backupTitle,
+        showBackButton: !_isProcessing,
+      ),
       body: Stack(
         children: [
           ListView(
