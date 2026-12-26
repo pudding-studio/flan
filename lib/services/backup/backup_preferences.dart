@@ -12,6 +12,8 @@ class BackupPreferences {
     'theme_color',
     'app_locale',
     'ai_response_locale',
+    'agent_model_preset',
+    'agent_selected_model_id',
     'chat_model_provider',
     'chat_model',
     'chat_model_custom_provider_id',

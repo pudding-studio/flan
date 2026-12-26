@@ -1,20 +1,17 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../database/database_helper.dart';
 import '../models/character/character_book_folder.dart';
 import '../models/chat/agent_entry.dart';
 import '../utils/character_book_lore.dart';
-import '../models/chat/chat_model.dart';
 import '../models/chat/chat_message.dart';
-import '../models/chat/custom_model.dart';
-import '../models/chat/custom_provider.dart';
 import '../models/chat/unified_model.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import '../models/prompt/prompt_parameters.dart';
 import '../providers/tokenizer_provider.dart';
 import '../utils/token_counter.dart';
 import 'ai_service.dart';
+import 'chat_model_resolver.dart';
 import 'auxiliary_prompt_service.dart';
 
 class AgentSummaryService {
@@ -184,8 +181,8 @@ class AgentSummaryService {
       parameters = PromptParameters.fromJson(jsonDecode(settings.parameters!));
     }
     final model = settings.useSubModel
-        ? await _resolveSubModel()
-        : await _resolveModel(settings.summaryModel);
+        ? await ChatModelResolver.loadSecondary()
+        : await ChatModelResolver.loadStored(settings.summaryModel);
     return (model: model, parameters: parameters);
   }
 
@@ -719,32 +716,6 @@ class AgentSummaryService {
     }
 
     return chronologicalEpisodes.where(selected.contains).toList();
-  }
-
-  Future<UnifiedModel> _resolveModel(String storedValue) async {
-    if (storedValue.startsWith('custom:')) {
-      final customId = storedValue.replaceFirst('custom:', '');
-      final customModels = await CustomModelRepository.loadAll();
-      final custom = customModels.where((m) => m.id == customId).firstOrNull;
-      if (custom != null) {
-        final providers = await CustomProviderRepository.loadAll();
-        final cp = custom.providerId != null
-            ? providers.where((p) => p.id == custom.providerId).firstOrNull
-            : null;
-        return UnifiedModel.fromCustomModel(custom, provider: cp);
-      }
-    }
-    final resolved = ChatModel.resolveFromStoredValue(storedValue);
-    return UnifiedModel.fromChatModel(resolved);
-  }
-
-  Future<UnifiedModel> _resolveSubModel() async {
-    final prefs = await SharedPreferences.getInstance();
-    final subModelString = prefs.getString('sub_model');
-    if (subModelString != null) {
-      return _resolveModel(subModelString);
-    }
-    return UnifiedModel.fromChatModel(ChatModel.geminiFlash25);
   }
 
   static const _fallbackExtractionPrompt = '''

@@ -56,6 +56,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
 
   /// Returns "{provider name} > {model name}" for the primary model.
   String get primaryModelLabel {
+    if (hasPrimaryLoadFailed) return _unresolvedPrimaryModelId!;
     final providerName = _selectedProvider == ChatModelProvider.custom &&
             _selectedCustomProviderId != null
         ? _customProviders
@@ -69,6 +70,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
 
   /// Returns "{provider name} > {model name}" for the secondary model.
   String get subModelLabel {
+    if (hasSubLoadFailed) return _unresolvedSubModelId!;
     final providerName = _subProvider == ChatModelProvider.custom &&
             _subCustomProviderId != null
         ? _customProviders
@@ -104,24 +106,28 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     _loadSettings().then((_) {
       if (!_initCompleter.isCompleted) _initCompleter.complete();
     }).catchError((e) {
+      _unresolvedPrimaryModelId ??= _modelKey;
+      _unresolvedSubModelId ??= _subModelKey;
       if (!_initCompleter.isCompleted) _initCompleter.complete();
     });
   }
 
   void _refreshSelectedModels() {
-    final primary = _resolveModelOrNull(_selectedModel.id);
+    final primaryId = _unresolvedPrimaryModelId ?? _selectedModel.id;
+    final primary = findModel(primaryId);
     if (primary != null) {
       _selectedModel = primary;
       _unresolvedPrimaryModelId = null;
     } else {
-      _unresolvedPrimaryModelId = _selectedModel.id;
+      _unresolvedPrimaryModelId = primaryId;
     }
-    final sub = _resolveModelOrNull(_subModel.id);
+    final subId = _unresolvedSubModelId ?? _subModel.id;
+    final sub = findModel(subId);
     if (sub != null) {
       _subModel = sub;
       _unresolvedSubModelId = null;
     } else {
-      _unresolvedSubModelId = _subModel.id;
+      _unresolvedSubModelId = subId;
     }
   }
 
@@ -129,33 +135,19 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   /// Returns null when the identifier no longer matches any built-in or
   /// custom model — callers must handle this explicitly instead of
   /// substituting a default.
-  UnifiedModel? _resolveModelOrNull(String modelString) {
-    if (modelString.startsWith('custom:')) {
-      final customId = modelString.substring(7);
-      final custom = _customModels.where((m) => m.id == customId);
-      if (custom.isNotEmpty) {
-        final cp = custom.first.providerId != null
-            ? _customProviders
-                .where((p) => p.id == custom.first.providerId)
-                .firstOrNull
-            : null;
-        return UnifiedModel.fromCustomModel(custom.first, provider: cp);
-      }
-    } else {
-      final builtIn = ChatModel.tryResolveStored(modelString);
-      if (builtIn != null) return UnifiedModel.fromChatModel(builtIn);
-    }
-    return null;
-  }
+  UnifiedModel? findModel(String id) =>
+      UnifiedModel.find(id, _customModels, _customProviders);
 
   /// Re-attempts resolution of the primary model from its saved identifier
   /// after refreshing custom models/providers from disk. Used at send time
   /// to recover from a load failure without falling back to a default.
   Future<bool> retryLoadPrimary() async {
-    if (_unresolvedPrimaryModelId == null) return true;
+    final id = _unresolvedPrimaryModelId;
+    if (id == null) return true;
     _customProviders = await CustomProviderRepository.loadAll();
     _customModels = await CustomModelRepository.loadAll();
-    final resolved = _resolveModelOrNull(_unresolvedPrimaryModelId!);
+    if (_unresolvedPrimaryModelId != id) return _unresolvedPrimaryModelId == null;
+    final resolved = findModel(id);
     if (resolved != null) {
       _selectedModel = resolved;
       _unresolvedPrimaryModelId = null;
@@ -167,10 +159,12 @@ class ChatModelSettingsProvider extends ChangeNotifier {
 
   /// Same as [retryLoadPrimary] but for the secondary model.
   Future<bool> retryLoadSub() async {
-    if (_unresolvedSubModelId == null) return true;
+    final id = _unresolvedSubModelId;
+    if (id == null) return true;
     _customProviders = await CustomProviderRepository.loadAll();
     _customModels = await CustomModelRepository.loadAll();
-    final resolved = _resolveModelOrNull(_unresolvedSubModelId!);
+    if (_unresolvedSubModelId != id) return _unresolvedSubModelId == null;
+    final resolved = findModel(id);
     if (resolved != null) {
       _subModel = resolved;
       _unresolvedSubModelId = null;
@@ -185,6 +179,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   Future<void> refreshCustomCatalog() async {
     _customProviders = await CustomProviderRepository.loadAll();
     _customModels = await CustomModelRepository.loadAll();
+    _refreshSelectedModels();
     notifyListeners();
   }
 
@@ -209,7 +204,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     }
 
     if (modelString != null) {
-      final resolved = _resolveModelOrNull(modelString);
+      final resolved = findModel(modelString);
       if (resolved != null) {
         _selectedModel = resolved;
         _unresolvedPrimaryModelId = null;
@@ -236,7 +231,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     }
 
     if (subModelString != null) {
-      final resolved = _resolveModelOrNull(subModelString);
+      final resolved = findModel(subModelString);
       if (resolved != null) {
         _subModel = resolved;
         _unresolvedSubModelId = null;
@@ -293,6 +288,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     if (!models.contains(_selectedModel) && models.isNotEmpty) {
       _selectedModel = models.first;
     }
+    _unresolvedPrimaryModelId = models.isEmpty ? _selectedModel.id : null;
 
     notifyListeners();
 
@@ -303,6 +299,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   }
 
   Future<void> setCustomProviderSelection(String customProviderId) async {
+    if (!_customModels.any((m) => m.providerId == customProviderId)) return;
     _selectedProvider = ChatModelProvider.custom;
     _selectedCustomProviderId = customProviderId;
 
@@ -311,6 +308,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     if (!models.contains(_selectedModel) && models.isNotEmpty) {
       _selectedModel = models.first;
     }
+    _unresolvedPrimaryModelId = models.isEmpty ? _selectedModel.id : null;
 
     notifyListeners();
 
@@ -322,6 +320,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
 
   Future<void> setModel(UnifiedModel model) async {
     _selectedModel = model;
+    _unresolvedPrimaryModelId = null;
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
@@ -339,6 +338,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     if (!models.contains(_subModel) && models.isNotEmpty) {
       _subModel = models.first;
     }
+    _unresolvedSubModelId = models.isEmpty ? _subModel.id : null;
 
     notifyListeners();
 
@@ -349,6 +349,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   }
 
   Future<void> setSubCustomProviderSelection(String customProviderId) async {
+    if (!_customModels.any((m) => m.providerId == customProviderId)) return;
     _subProvider = ChatModelProvider.custom;
     _subCustomProviderId = customProviderId;
 
@@ -357,6 +358,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     if (!models.contains(_subModel) && models.isNotEmpty) {
       _subModel = models.first;
     }
+    _unresolvedSubModelId = models.isEmpty ? _subModel.id : null;
 
     notifyListeners();
 
@@ -368,6 +370,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
 
   Future<void> setSubModel(UnifiedModel model) async {
     _subModel = model;
+    _unresolvedSubModelId = null;
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
@@ -377,6 +380,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   Future<void> addCustomModel(CustomModel model) async {
     await CustomModelRepository.add(model);
     _customModels = await CustomModelRepository.loadAll();
+    _refreshSelectedModels();
     notifyListeners();
   }
 
@@ -384,23 +388,14 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     await CustomModelRepository.update(model);
     _customModels = await CustomModelRepository.loadAll();
 
-    if (_selectedModel.isCustom &&
-        _selectedModel.id == 'custom:${model.id}') {
-      _selectedModel = UnifiedModel.fromCustomModel(model);
-    }
-
+    _refreshSelectedModels();
     notifyListeners();
   }
 
   Future<void> deleteCustomModel(String id) async {
-    if (_selectedModel.isCustom && _selectedModel.id == 'custom:$id') {
-      _selectedModel = UnifiedModel.fromChatModel(ChatModel.geminiPro31Preview);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_modelKey, _selectedModel.id);
-    }
-
     await CustomModelRepository.delete(id);
     _customModels = await CustomModelRepository.loadAll();
+    _refreshSelectedModels();
     notifyListeners();
   }
 
@@ -418,17 +413,6 @@ class ChatModelSettingsProvider extends ChangeNotifier {
   }
 
   Future<void> deleteCustomProvider(String id) async {
-    // Reset selected model if it belongs to this provider
-    final childIds = _customModels
-        .where((m) => m.providerId == id)
-        .map((m) => 'custom:${m.id}')
-        .toSet();
-    if (childIds.contains(_selectedModel.id)) {
-      _selectedModel = UnifiedModel.fromChatModel(ChatModel.geminiPro31Preview);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_modelKey, _selectedModel.id);
-    }
-
     // Delete all child models
     final remaining = _customModels.where((m) => m.providerId != id).toList();
     await CustomModelRepository.saveAll(remaining);
@@ -436,6 +420,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
 
     await CustomProviderRepository.delete(id);
     _customProviders = await CustomProviderRepository.loadAll();
+    _refreshSelectedModels();
     notifyListeners();
   }
 

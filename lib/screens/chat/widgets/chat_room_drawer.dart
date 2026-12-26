@@ -14,7 +14,7 @@ import '../../../models/prompt/prompt_condition.dart';
 import '../../../models/prompt/prompt_condition_option.dart';
 import '../../../models/prompt/prompt_condition_preset.dart';
 import '../../../models/prompt/prompt_condition_preset_value.dart';
-import '../../../models/chat/chat_model.dart';
+import '../../../widgets/chat/feature_model_selector.dart';
 import '../../../models/chat/model_preset.dart';
 import '../../../providers/chat_background_provider.dart';
 import '../../../providers/chat_model_provider.dart';
@@ -508,24 +508,6 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     final l10n = AppLocalizations.of(context);
     final modelProvider = context.watch<ChatModelSettingsProvider>();
     final currentPreset = ModelPreset.fromString(widget.chatRoom.modelPreset);
-    final providerOptions = ProviderOption.buildOptions(modelProvider.customProviders);
-
-    // Determine current provider option for custom mode
-    ProviderOption? currentProviderOption;
-    if (currentPreset == ModelPreset.custom) {
-      if (modelProvider.selectedProvider == ChatModelProvider.custom &&
-          modelProvider.selectedCustomProviderId != null) {
-        currentProviderOption = providerOptions.where(
-          (o) => o.customProviderId == modelProvider.selectedCustomProviderId,
-        ).firstOrNull;
-      } else {
-        currentProviderOption = providerOptions.where(
-          (o) => o.builtInProvider == modelProvider.selectedProvider,
-        ).firstOrNull;
-      }
-      currentProviderOption ??= providerOptions.firstOrNull;
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -565,38 +547,11 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
         ],
         if (currentPreset == ModelPreset.custom) ...[
           const SizedBox(height: 8),
-          _buildVerticalSettingRow(
-            label: l10n.drawerProvider,
-            child: CommonDropdownButton<ProviderOption>(
-              value: currentProviderOption,
-              items: providerOptions,
-              onChanged: (option) async {
-                if (option == null) return;
-                final settingsProvider = context.read<ChatModelSettingsProvider>();
-                if (option.isCustom) {
-                  await settingsProvider.setCustomProviderSelection(option.customProviderId!);
-                } else {
-                  await settingsProvider.setProvider(option.builtInProvider!);
-                }
-                if (!mounted) return;
-                widget.onModelChanged(settingsProvider.selectedModel);
-              },
-              labelBuilder: (option) => option.displayName,
-              size: CommonDropdownButtonSize.xsmall,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _buildVerticalSettingRow(
-            label: l10n.drawerChatModel,
-            child: CommonDropdownButton<UnifiedModel>(
-              value: modelProvider.selectedModel,
-              items: modelProvider.availableModels,
-              onChanged: (model) {
-                if (model != null) widget.onModelChanged(model);
-              },
-              labelBuilder: (model) => model.displayName,
-              size: CommonDropdownButtonSize.xsmall,
-            ),
+          FeatureModelSelector(
+            modelId: widget.chatRoom.selectedModelId,
+            providerLabel: l10n.drawerProvider,
+            modelLabel: l10n.drawerChatModel,
+            onChanged: widget.onModelChanged,
           ),
         ],
         const SizedBox(height: 8),

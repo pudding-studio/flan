@@ -531,13 +531,6 @@ enum ChatModel {
   static ChatModel resolveFromStoredValue(String storedValue) {
     final resolved = tryResolveStored(storedValue);
     if (resolved != null) return resolved;
-    // Legacy: geminiPro3Preview → redirect to 3.1 Pro Preview
-    if (storedValue == 'geminiPro3Preview' || storedValue == 'gemini-3-pro-preview') {
-      return ChatModel.geminiPro31Preview;
-    }
-    if (storedValue == 'vertexGeminiPro3Preview') {
-      return ChatModel.vertexGeminiPro31Preview;
-    }
     return ChatModel.geminiFlash3Preview;
   }
 
@@ -546,6 +539,13 @@ enum ChatModel {
   static ChatModel? tryResolveStored(String storedValue) {
     for (final model in ChatModel.values) {
       if (model.name == storedValue) return model;
+    }
+    // Legacy: geminiPro3Preview → redirect to 3.1 Pro Preview
+    if (storedValue == 'geminiPro3Preview' || storedValue == 'gemini-3-pro-preview') {
+      return ChatModel.geminiPro31Preview;
+    }
+    if (storedValue == 'vertexGeminiPro3Preview') {
+      return ChatModel.vertexGeminiPro31Preview;
     }
     final retired = RetiredChatModel.tryParse(storedValue);
     if (retired != null) return retired.successor;

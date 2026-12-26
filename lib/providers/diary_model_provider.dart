@@ -12,6 +12,9 @@ class DiaryModelProvider extends ChangeNotifier {
   static const String _presetKey = 'diary_model_preset';
   static const String _autoGenerateKey = 'diary_auto_generate';
 
+  String? _savedModelId;
+  String get selectedModelId => _savedModelId ?? _selectedModel.id;
+
   ChatModelProvider _selectedProvider = ChatModelProvider.googleAIStudio;
   UnifiedModel _selectedModel = UnifiedModel.fromChatModel(ChatModel.geminiPro31Preview);
   List<CustomModel> _customModels = [];
@@ -52,6 +55,7 @@ class DiaryModelProvider extends ChangeNotifier {
 
     final savedId = prefs.getString(_modelIdKey);
     if (savedId != null) {
+      _savedModelId = savedId;
       final id = ChatModel.migrateStoredId(savedId);
       final match = availableModels.where((m) => m.id == id);
       if (match.isNotEmpty) _selectedModel = match.first;
@@ -81,6 +85,7 @@ class DiaryModelProvider extends ChangeNotifier {
     final models = availableModels;
     if (models.isNotEmpty && !models.any((m) => m.id == _selectedModel.id)) {
       _selectedModel = models.first;
+      _savedModelId = _selectedModel.id;
       await prefs.setString(_modelIdKey, _selectedModel.id);
     }
     notifyListeners();
@@ -88,7 +93,10 @@ class DiaryModelProvider extends ChangeNotifier {
 
   Future<void> setModel(UnifiedModel model) async {
     _selectedModel = model;
+    _savedModelId = model.id;
+    _selectedProvider = model.provider;
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_providerKey, model.provider.name);
     await prefs.setString(_modelIdKey, model.id);
     notifyListeners();
   }

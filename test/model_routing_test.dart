@@ -1,0 +1,200 @@
+import 'dart:convert';
+
+import 'package:flan/l10n/app_localizations.dart';
+import 'package:flan/l10n/app_localizations_ko.dart';
+import 'package:flan/models/chat/chat_model.dart';
+import 'package:flan/models/chat/custom_model.dart';
+import 'package:flan/models/chat/custom_provider.dart';
+import 'package:flan/models/chat/model_preset.dart';
+import 'package:flan/models/chat/unified_model.dart';
+import 'package:flan/providers/chat_model_provider.dart';
+import 'package:flan/providers/community_model_provider.dart';
+import 'package:flan/providers/diary_model_provider.dart';
+import 'package:flan/screens/chat/chat_send_errors.dart';
+import 'package:flan/services/chat_model_resolver.dart';
+import 'package:flan/widgets/chat/feature_model_selector.dart';
+import 'package:flan/widgets/common/common_dropdown_button.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  const owner = CustomProvider(
+    id: '1',
+    name: 'Demo',
+    baseUrl: 'https://example.invalid',
+    apiKey: 'test',
+    apiFormat: ApiFormat.claude,
+    retryCount: 2,
+  );
+  const model = CustomModel(
+    id: 'child',
+    providerId: '1',
+    modelId: 'demo',
+    displayName: 'Demo model',
+  );
+  late ChatModelSettingsProvider provider;
+  late SharedPreferences prefs;
+  Future<UnifiedModel> resolve(ModelPreset preset, [String? id]) =>
+      ChatModelResolver.resolve(
+        provider: provider,
+        preset: preset,
+        customModelId: id,
+        l10n: AppLocalizationsKo(),
+      );
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'chat_model': 'geminiCarbon4',
+      'chat_model_provider': 'googleAIStudio',
+      'sub_model': 'gpt63Astra',
+      'sub_model_provider': 'openai',
+      'custom_models': jsonEncode([model.toJson()]),
+      'custom_providers': jsonEncode([owner.toJson()]),
+    });
+    prefs = await SharedPreferences.getInstance();
+    provider = ChatModelSettingsProvider();
+    await provider.initialized;
+  });
+
+  test('room-specific providers do not change either global preset', () async {
+    for (final id in ['vertexGeminiArgon4', 'custom:child', 'gpt63Astra']) {
+      expect((await resolve(ModelPreset.custom, id)).id, id);
+    }
+    expect(
+      (await resolve(ModelPreset.custom, 'geminiArgon4')).id,
+      'geminiCarbon4',
+    );
+    expect((await resolve(ModelPreset.primary)).id, 'geminiCarbon4');
+    expect((await resolve(ModelPreset.secondary)).id, 'gpt63Astra');
+    expect(prefs.getString('chat_model'), 'geminiCarbon4');
+    expect(prefs.getString('chat_model_provider'), 'googleAIStudio');
+    expect(prefs.getString('sub_model'), 'gpt63Astra');
+  });
+
+  test(
+    'failed saved choices stay unavailable until explicitly replaced',
+    () async {
+      await provider.setCustomProviderSelection(owner.id);
+      await provider.setSubCustomProviderSelection(owner.id);
+      await provider.deleteCustomModel(model.id);
+      for (final type in ModelPreset.values) {
+        await expectLater(
+          resolve(type, 'custom:child'),
+          throwsA(isA<ChatModelLoadException>()),
+        );
+      }
+      await expectLater(ChatModelResolver.loadSecondary(), throwsStateError);
+      await expectLater(
+        ChatModelResolver.loadStored('unknown'),
+        throwsStateError,
+      );
+      await provider.setProvider(ChatModelProvider.vertexAi);
+      await provider.setSubProvider(ChatModelProvider.openai);
+      expect(
+        (await resolve(ModelPreset.primary)).provider,
+        ChatModelProvider.vertexAi,
+      );
+      expect(
+        (await resolve(ModelPreset.secondary)).provider,
+        ChatModelProvider.openai,
+      );
+    },
+  );
+
+  test(
+    'a missing custom owner is never silently replaced with built-in credentials',
+    () async {
+      await CustomProviderRepository.delete(owner.id);
+      await provider.refreshCustomCatalog();
+      expect(provider.findModel('custom:child'), isNull);
+      await expectLater(
+        resolve(ModelPreset.custom, 'custom:child'),
+        throwsA(isA<ChatModelLoadException>()),
+      );
+      await expectLater(
+        ChatModelResolver.loadStored('custom:child'),
+        throwsStateError,
+      );
+    },
+  );
+
+  test('both presets follow edited provider settings and model IDs', () async {
+    await provider.setCustomProviderSelection(owner.id);
+    await provider.setSubCustomProviderSelection(owner.id);
+    await provider.updateCustomProvider(owner.copyWith(apiKey: 'changed'));
+    await provider.updateCustomModel(model.copyWith(modelId: 'demo2'));
+    for (final preset in ModelPreset.values) {
+      final selected = await resolve(preset, 'custom:child');
+      expect(selected.apiKey, 'changed');
+      expect(selected.modelId, 'demo2');
+      expect(selected.apiFormat, ApiFormat.claude);
+      expect(selected.retryCount, 2);
+    }
+    await provider.deleteCustomProvider(owner.id);
+    expect(provider.hasPrimaryLoadFailed, isTrue);
+    expect(provider.hasSubLoadFailed, isTrue);
+    await provider.setModel(UnifiedModel.fromChatModel(ChatModel.gpt63Astra));
+    await provider.setSubModel(
+      UnifiedModel.fromChatModel(ChatModel.vertexGeminiArgon4),
+    );
+    expect(provider.hasPrimaryLoadFailed, isFalse);
+    expect(provider.hasSubLoadFailed, isFalse);
+  });
+
+  test('diary and community IDs survive restart and missing models', () async {
+    final diary = DiaryModelProvider();
+    final community = CommunityModelProvider();
+    await Future.wait([diary.initialized, community.initialized]);
+    await diary.setModel(provider.findModel('custom:child')!);
+    await community.setModel(provider.findModel('vertexGeminiArgon4')!);
+    await provider.deleteCustomProvider(owner.id);
+    final d = DiaryModelProvider();
+    final c = CommunityModelProvider();
+    await Future.wait([d.initialized, c.initialized]);
+    expect(d.selectedModelId, 'custom:child');
+    expect(c.selectedModelId, 'vertexGeminiArgon4');
+    expect(c.selectedModel.provider, ChatModelProvider.vertexAi);
+    await expectLater(
+      resolve(ModelPreset.custom, d.selectedModelId),
+      throwsA(isA<ChatModelLoadException>()),
+    );
+  });
+
+  testWidgets(
+    'room picker displays its own provider and only matching models',
+    (tester) async {
+      UnifiedModel? changed;
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: FeatureModelSelector(
+                modelId: 'custom:child',
+                providerLabel: 'Provider',
+                modelLabel: 'Model',
+                onChanged: (value) => changed = value,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final dropdown = tester.widget<CommonDropdownButton<ProviderOption>>(
+        find.byType(CommonDropdownButton<ProviderOption>),
+      );
+      expect(dropdown.value?.customProviderId, owner.id);
+      final models = tester.widget<CommonDropdownButton<UnifiedModel>>(
+        find.byType(CommonDropdownButton<UnifiedModel>),
+      );
+      expect(models.items.single.id, 'custom:child');
+      dropdown.onChanged!(ProviderOption.builtIn(ChatModelProvider.vertexAi));
+      expect(changed?.apiKeyType, 'vertex_ai');
+      expect(provider.selectedProvider, ChatModelProvider.googleAIStudio);
+    },
+  );
+}

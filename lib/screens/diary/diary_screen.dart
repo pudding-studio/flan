@@ -9,8 +9,9 @@ import '../../models/character/start_scenario.dart';
 import '../../models/chat/chat_message.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/chat_room.dart';
-import '../../models/chat/chat_model.dart';
+import '../../services/chat_model_resolver.dart';
 import '../../models/chat/model_preset.dart';
+import '../../widgets/chat/feature_model_selector.dart';
 import '../../models/chat/unified_model.dart';
 import '../../models/diary/diary_entry.dart';
 import '../../providers/chat_model_provider.dart';
@@ -152,11 +153,13 @@ class _DiaryScreenState extends State<DiaryScreen> {
   Future<UnifiedModel> _getModel() async {
     final diaryProvider = context.read<DiaryModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
-    return ModelPreset.resolveModel(
-      featureInitialized: diaryProvider.initialized,
+    final l10n = AppLocalizations.of(context);
+    await diaryProvider.initialized;
+    return ChatModelResolver.resolve(
+      provider: chatProvider,
       preset: diaryProvider.modelPreset,
-      customModel: diaryProvider.selectedModel,
-      chatProvider: chatProvider,
+      customModelId: diaryProvider.selectedModelId,
+      l10n: l10n,
     );
   }
 
@@ -722,16 +725,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
           child: Consumer<DiaryModelProvider>(
             builder: (context, provider, _) {
               final l10n = AppLocalizations.of(context);
-              final providerOptions = ProviderOption.buildOptions(provider.customProviders);
-
-              ProviderOption? currentProviderOption;
-              if (provider.modelPreset == ModelPreset.custom) {
-                currentProviderOption = providerOptions.where(
-                  (o) => o.builtInProvider == provider.selectedProvider,
-                ).firstOrNull;
-                currentProviderOption ??= providerOptions.firstOrNull;
-              }
-
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -770,33 +763,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   ],
                   if (provider.modelPreset == ModelPreset.custom) ...[
                     const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.diaryProvider,
-                      child: CommonDropdownButton<ProviderOption>(
-                        value: currentProviderOption,
-                        items: providerOptions,
-                        onChanged: (option) {
-                          if (option == null) return;
-                          if (option.isCustom) {
-                            provider.setProvider(ChatModelProvider.custom);
-                          } else {
-                            provider.setProvider(option.builtInProvider!);
-                          }
-                        },
-                        labelBuilder: (o) => o.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.diaryChatModel,
-                      child: CommonDropdownButton<UnifiedModel>(
-                        value: provider.selectedModel,
-                        items: provider.availableModels,
-                        onChanged: (m) { if (m != null) provider.setModel(m); },
-                        labelBuilder: (m) => m.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
+                    FeatureModelSelector(
+                      modelId: provider.selectedModelId,
+                      providerLabel: l10n.diaryProvider,
+                      modelLabel: l10n.diaryChatModel,
+                      onChanged: provider.setModel,
                     ),
                   ],
                   const SizedBox(height: 24),

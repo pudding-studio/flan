@@ -18,8 +18,9 @@ import '../../models/chat/chat_summary.dart';
 import '../../models/community/community_post.dart';
 import '../../models/news/news_article.dart';
 import '../../models/community/community_comment.dart';
-import '../../models/chat/chat_model.dart';
+import '../../services/chat_model_resolver.dart';
 import '../../models/chat/model_preset.dart';
+import '../../widgets/chat/feature_model_selector.dart';
 import '../../models/chat/unified_model.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../providers/community_model_provider.dart';
@@ -144,11 +145,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<UnifiedModel> _getModel() async {
     final communityProvider = context.read<CommunityModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
-    return ModelPreset.resolveModel(
-      featureInitialized: communityProvider.initialized,
+    final l10n = AppLocalizations.of(context);
+    await communityProvider.initialized;
+    return ChatModelResolver.resolve(
+      provider: chatProvider,
       preset: communityProvider.modelPreset,
-      customModel: communityProvider.selectedModel,
-      chatProvider: chatProvider,
+      customModelId: communityProvider.selectedModelId,
+      l10n: l10n,
     );
   }
 
@@ -792,16 +795,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
           padding: const EdgeInsets.all(16),
           child: Consumer<CommunityModelProvider>(
             builder: (context, provider, _) {
-              final providerOptions = ProviderOption.buildOptions(provider.customProviders);
-
-              ProviderOption? currentProviderOption;
-              if (provider.modelPreset == ModelPreset.custom) {
-                currentProviderOption = providerOptions.where(
-                  (o) => o.builtInProvider == provider.selectedProvider,
-                ).firstOrNull;
-                currentProviderOption ??= providerOptions.firstOrNull;
-              }
-
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -840,35 +833,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ],
                   if (provider.modelPreset == ModelPreset.custom) ...[
                     const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.communityProvider,
-                      child: CommonDropdownButton<ProviderOption>(
-                        value: currentProviderOption,
-                        items: providerOptions,
-                        onChanged: (option) {
-                          if (option == null) return;
-                          if (option.isCustom) {
-                            // CommunityModelProvider doesn't support custom provider selection yet,
-                            // fall back to setting the built-in provider
-                            provider.setProvider(ChatModelProvider.custom);
-                          } else {
-                            provider.setProvider(option.builtInProvider!);
-                          }
-                        },
-                        labelBuilder: (o) => o.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    CommonSettingRow(
-                      label: l10n.communityChatModel,
-                      child: CommonDropdownButton<UnifiedModel>(
-                        value: provider.selectedModel,
-                        items: provider.availableModels,
-                        onChanged: (m) { if (m != null) provider.setModel(m); },
-                        labelBuilder: (m) => m.displayName,
-                        size: CommonDropdownButtonSize.xsmall,
-                      ),
+                    FeatureModelSelector(
+                      modelId: provider.selectedModelId,
+                      providerLabel: l10n.communityProvider,
+                      modelLabel: l10n.communityChatModel,
+                      onChanged: provider.setModel,
                     ),
                   ],
                 if (_character != null) ...[

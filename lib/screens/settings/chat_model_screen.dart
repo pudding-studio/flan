@@ -91,6 +91,7 @@ class _ModelTab extends StatelessWidget {
         }
         for (final cp in provider.customProviders) {
           dropdownItems.add(DropdownMenuItem(
+            enabled: provider.getModelsByProvider(cp.id).isNotEmpty,
             value: 'custom:${cp.id}',
             child: Text(cp.name),
           ));
@@ -120,7 +121,8 @@ class _ModelTab extends StatelessWidget {
               child: DropdownButton<String>(
                 value: dropdownItems.any((i) => i.value == selectedKey)
                     ? selectedKey
-                    : ChatModelProvider.googleAIStudio.name,
+                    : null,
+                hint: Text(l10n.autoSummaryNoModel),
                 isExpanded: true,
                 underline: const SizedBox(),
                 borderRadius: BorderRadius.circular(16),
@@ -153,9 +155,11 @@ class _ModelTab extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: DropdownButton<UnifiedModel>(
-                value: availableModels.contains(currentModel)
+                value: availableModels.contains(currentModel) &&
+                        !(isSubModel ? provider.hasSubLoadFailed : provider.hasPrimaryLoadFailed)
                     ? currentModel
-                    : (availableModels.isNotEmpty ? availableModels.first : null),
+                    : null,
+                hint: Text(l10n.autoSummaryNoModel),
                 isExpanded: true,
                 underline: const SizedBox(),
                 borderRadius: BorderRadius.circular(16),

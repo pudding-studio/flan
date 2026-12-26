@@ -36,6 +36,7 @@ import '../../services/chat_model_resolver.dart';
 import '../../services/emotion_service.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/unified_model.dart';
+import '../../models/chat/model_preset.dart';
 import '../../utils/metadata_parser.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../providers/chat_background_provider.dart';
@@ -118,11 +119,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   List<ChatPrompt> _chatPrompts = [];
   List<Persona> _personas = [];
   List<PromptRegexRule> _regexRules = [];
-  // Set when chatRoom.modelPreset == 'custom' and the saved selectedModelId
-  // is not present in the provider's available models. Send-time code
-  // re-checks this and aborts with a clear error rather than silently
-  // sending with whatever model the provider currently exposes.
-  String? _customModelLoadFailedId;
   final FocusNode _messageFocusNode = FocusNode();
 
   late final ChatSearchController _searchController = ChatSearchController(
@@ -324,25 +320,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       if (!mounted) return;
 
-      // Restore per-room model selection (only for custom preset).
-      // If the saved model is missing we record the failure instead of
-      // silently leaving the provider on its current default — send-time
-      // code will retry the lookup and surface a clear error if it
-      // still cannot be resolved.
-      String? customModelLoadFailedId;
-      if (chatRoom.modelPreset == 'custom' && chatRoom.selectedModelId != null) {
-        final modelProvider = context.read<ChatModelSettingsProvider>();
-        final savedId = chatRoom.selectedModelId!;
-        final available = modelProvider.availableModels;
-        final match = available.where((m) => m.id == savedId);
-        if (match.isNotEmpty) {
-          if (modelProvider.selectedModel.id != savedId) {
-            await modelProvider.setModel(match.first);
-          }
-        } else {
-          customModelLoadFailedId = savedId;
-        }
-      }
       setState(() {
         _chatRoom = chatRoom;
         _character = character;
@@ -360,7 +337,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _chatPrompts = chatPrompts;
         _personas = personas;
         _regexRules = regexRules;
-        _customModelLoadFailedId = customModelLoadFailedId;
         _isLoading = false;
       });
 
@@ -413,6 +389,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     String? replyText;
     var pinCreated = false;
     try {
+      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
+      final model = await _resolveModel();
+      if (!mounted) return;
       // Fetch and prepend unused favorite community posts
       final favoritePosts = await _db.readUnusedFavoritePosts(widget.chatRoomId);
       String favoritePrefix = '';
@@ -427,8 +406,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         favoritePrefix = '【SNS|${parts.join('\n\n')}】';
       }
 
-      final tokenizerProvider = context.read<TokenizerProvider>();
-      final tokenizer = tokenizerProvider.selectedTokenizer;
       String combinedUserMessage;
       int excludeId;
 
@@ -481,14 +458,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         await _db.markFavoritePostsAsUsed(favoritePosts.map((p) => p.id!).toList());
       }
 
-      _messageController.clear();
-
-      // The model decides whether the context may go out as a PDF, so it is
-      // resolved before the request is assembled.
-      final modelProvider = context.read<ChatModelSettingsProvider>();
-      await modelProvider.initialized;
-      final model = await _resolveModel();
-
+      if (!mounted) return;
+      if (_messageController.text.trim() == text) _messageController.clear();
       final apiData = await _buildApiData(
         model: model,
         userMessage: combinedUserMessage,
@@ -900,7 +871,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void _pickEmotion(int messageId, String reply) {
     final character = _character;
     if (character == null) return;
-    final model = context.read<ChatModelSettingsProvider>().subModel;
+    if (!mounted) return;
+    final provider = context.read<ChatModelSettingsProvider>();
+    if (provider.hasSubLoadFailed) return;
+    final model = provider.subModel;
     final history = List<ChatMessage>.of(_messages);
     unawaited(_emotionService
         .pickForReply(
@@ -980,50 +954,35 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  /// Resolves the model to use for the next API call. Unlike a simple
-  /// getter, this verifies that the saved choice (primary, sub, or this
-  /// chat room's per-room custom model) actually resolves to an available
-  /// model. If the saved choice is missing it retries once after
-  /// refreshing the catalog from disk, and only throws if the model is
-  /// still unavailable. Throwing is intentional: it prevents send paths
-  /// from silently substituting a default (e.g. Google AIS Gemini Pro)
-  /// when the user's chosen model can't be found.
-  Future<UnifiedModel> _resolveModel() async {
-    final provider = context.read<ChatModelSettingsProvider>();
-    final l10n = AppLocalizations.of(context);
-    final resolution = await ChatModelResolver.resolve(
-      provider: provider,
-      chatRoom: _chatRoom,
-      customModelLoadFailedId: _customModelLoadFailedId,
-      subModelLoadFailedMessage: l10n.chatRoomSubModelLoadFailed,
-      primaryModelLoadFailedMessage: l10n.chatRoomMainModelLoadFailed,
-      customModelLoadFailedMessage: l10n.chatRoomCustomModelLoadFailed,
-    );
-    if (resolution.clearCustomLoadFailedFlag && mounted) {
-      setState(() => _customModelLoadFailedId = null);
-    }
-    return resolution.model;
-  }
+  Future<UnifiedModel> _resolveModel() => ChatModelResolver.resolve(
+    provider: context.read<ChatModelSettingsProvider>(),
+    preset: ModelPreset.fromString(_chatRoom?.modelPreset),
+    customModelId: _chatRoom?.selectedModelId,
+    l10n: AppLocalizations.of(context),
+  );
 
   Future<void> _onModelPresetChanged(String preset) async {
     if (_chatRoom == null) return;
+    final provider = context.read<ChatModelSettingsProvider>();
+    await provider.initialized;
+    if (!mounted || _chatRoom == null) return;
     final updated = _chatRoom!.copyWith(
+      selectedModelId: _chatRoom!.selectedModelId ??
+          (preset == ModelPreset.custom.name && !provider.hasPrimaryLoadFailed
+              ? provider.selectedModel.id
+              : null),
       modelPreset: preset,
       updatedAt: DateTime.now(),
     );
     await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    if (mounted) setState(() => _chatRoom = updated);
   }
 
   Future<void> _onModelChanged(UnifiedModel model) async {
-    final provider = context.read<ChatModelSettingsProvider>();
-    await provider.setModel(model);
-
-    if (_chatRoom != null) {
-      final updated = _chatRoom!.copyWith(selectedModelId: model.id);
-      await _db.updateChatRoom(updated);
-      _chatRoom = updated;
-    }
+    if (_chatRoom == null) return;
+    final updated = _chatRoom!.copyWith(selectedModelId: model.id);
+    await _db.updateChatRoom(updated);
+    if (mounted) setState(() => _chatRoom = updated);
   }
 
   Future<void> _onPromptChanged(int? promptId) async {
@@ -1033,7 +992,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       updatedAt: DateTime.now(),
     );
     await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    if (mounted) setState(() => _chatRoom = updated);
   }
 
   Future<void> _onPresetChanged(int? presetId) async {
@@ -1043,7 +1002,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       updatedAt: DateTime.now(),
     );
     await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    if (mounted) setState(() => _chatRoom = updated);
   }
 
   Future<void> _onShowImagesChanged(bool value) async {
@@ -1053,7 +1012,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       updatedAt: DateTime.now(),
     );
     await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    if (mounted) setState(() => _chatRoom = updated);
   }
 
   Future<void> _onPersonaChanged(int? personaId) async {
@@ -1077,7 +1036,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       updatedAt: DateTime.now(),
     );
     await _db.updateChatRoom(updated);
-    setState(() => _chatRoom = updated);
+    if (mounted) setState(() => _chatRoom = updated);
   }
 
   Future<void> _resendLastUserMessage() async {

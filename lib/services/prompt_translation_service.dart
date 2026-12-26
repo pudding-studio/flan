@@ -1,10 +1,6 @@
-import 'package:shared_preferences/shared_preferences.dart';
-import '../models/chat/chat_model.dart';
-import '../models/chat/custom_model.dart';
-import '../models/chat/custom_provider.dart';
-import '../models/chat/unified_model.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import 'ai_service.dart';
+import 'chat_model_resolver.dart';
 import 'auxiliary_prompt_service.dart';
 
 /// Translates prompt-item bodies into English using the user's auxiliary
@@ -18,35 +14,13 @@ import 'auxiliary_prompt_service.dart';
 class PromptTranslationService {
   final AiService _aiService = AiService();
 
-  Future<UnifiedModel> _resolveSubModel() async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString('sub_model');
-    if (stored != null) {
-      if (stored.startsWith('custom:')) {
-        final customId = stored.replaceFirst('custom:', '');
-        final customModels = await CustomModelRepository.loadAll();
-        final custom = customModels.where((m) => m.id == customId).firstOrNull;
-        if (custom != null) {
-          final providers = await CustomProviderRepository.loadAll();
-          final cp = custom.providerId != null
-              ? providers.where((p) => p.id == custom.providerId).firstOrNull
-              : null;
-          return UnifiedModel.fromCustomModel(custom, provider: cp);
-        }
-      }
-      final resolved = ChatModel.resolveFromStoredValue(stored);
-      return UnifiedModel.fromChatModel(resolved);
-    }
-    return UnifiedModel.fromChatModel(ChatModel.geminiFlash25);
-  }
-
   /// Translate [nativeContent] to English. Preserves placeholder tokens of
   /// the form `{{name}}` verbatim so prompt keyword substitution keeps
   /// working after translation.
   Future<String> translateToEnglish(String nativeContent) async {
     if (nativeContent.trim().isEmpty) return '';
 
-    final model = await _resolveSubModel();
+    final model = await ChatModelResolver.loadSecondary();
 
     final systemPrompt = await AuxiliaryPromptService.instance
         .getEffectiveContent(AuxiliaryPromptKey.chatTranslation);

@@ -13,7 +13,7 @@ import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/chat_summary.dart';
 import '../../models/chat/agent_entry.dart';
 import '../../models/news/news_article.dart';
-import '../../models/chat/model_preset.dart';
+import '../../services/chat_model_resolver.dart';
 import '../../models/chat/unified_model.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../providers/community_model_provider.dart';
@@ -100,11 +100,13 @@ class _NewsScreenState extends State<NewsScreen> {
   Future<UnifiedModel> _getModel() async {
     final communityProvider = context.read<CommunityModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
-    return ModelPreset.resolveModel(
-      featureInitialized: communityProvider.initialized,
+    final l10n = AppLocalizations.of(context);
+    await communityProvider.initialized;
+    return ChatModelResolver.resolve(
+      provider: chatProvider,
       preset: communityProvider.modelPreset,
-      customModel: communityProvider.selectedModel,
-      chatProvider: chatProvider,
+      customModelId: communityProvider.selectedModelId,
+      l10n: l10n,
     );
   }
 
