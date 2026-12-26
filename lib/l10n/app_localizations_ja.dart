@@ -2566,8 +2566,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupSectionTitle => 'バックアップを作成';
 
   @override
+  String get backupWebSectionDesc =>
+      'キャラクター、画像、チャット、プロンプト、カスタムモデル、設定をJSONファイルに保存します。ウェブ版のバックアップにAPIキーは含まれません。';
+
+  @override
+  String get backupWebRestoreDesc =>
+      'Flanのウェブ版で作成した.jsonファイルを選択してください。復元後、必要なAPIキーを再入力してください。';
+
+  @override
+  String get backupWebInvalidFile => 'Flanのウェブ版で作成した.jsonファイルを選択してください。';
+
+  @override
   String get backupSectionDesc =>
-      'キャラクター(画像含む)、チャット履歴、プロンプト、カスタムモデル、設定など、すべてのデータを一つのファイルにエクスポートします。';
+      'キャラクター、画像、チャット、プロンプト、カスタムモデル、設定をZIPファイルに保存します。保存済みのAPIキーが含まれる場合があるため、安全に保管してください。';
 
   @override
   String get backupCreateButton => 'バックアップファイルを作成';

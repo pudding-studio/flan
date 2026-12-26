@@ -53,6 +53,23 @@ void main() {
     return Uint8List.fromList(utf8.encode(jsonEncode(data)));
   }
 
+  test(
+    'confirmation uses the creation date and cancellation preserves current data',
+    () async {
+      final date = jsonDecode(utf8.decode(snapshot))['created_at'];
+      final before = await helper.readCharacter(id);
+      final result = await backups.restoreWithConfirmation(
+        snapshot,
+        confirm: (timestamp) async {
+          expect(timestamp, date);
+          return false;
+        },
+      );
+      expect(result, isNull);
+      expect((await helper.readCharacter(id))?.name, before?.name);
+    },
+  );
+
   test('full snapshot restores images and settings without API keys', () async {
     expect(utf8.decode(snapshot), isNot(contains('private-value')));
     expect(utf8.decode(snapshot), isNot(contains('local-test-key')));

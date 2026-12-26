@@ -1212,7 +1212,10 @@
 
   "backupTitle": "Backup & Restore",
   "backupSectionTitle": "Create Backup",
-  "backupSectionDesc": "Export all data — characters (with images), chat history, prompts, custom models, and settings — into a single backup file.",
+  "backupWebSectionDesc": "Save characters, images, chats, prompts, custom models and settings to a JSON file. Web backups exclude API keys.",
+  "backupWebRestoreDesc": "Choose a .json file created by Flan on the web. Re-enter any missing API keys after restoring.",
+  "backupWebInvalidFile": "Choose a Flan web backup with the .json extension.",
+  "backupSectionDesc": "Save characters, images, chats, prompts, custom models and settings to a ZIP file. Keep it private because it may contain saved API keys.",
   "backupCreateButton": "Create Backup File",
   "backupRestoreTitle": "Restore Backup",
   "backupRestoreDesc": "Select a .zip backup file to restore your data. (Legacy .db files also supported)",

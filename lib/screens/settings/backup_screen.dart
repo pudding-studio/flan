@@ -13,6 +13,11 @@ import '../../services/backup/web_download.dart';
 import '../../utils/common_dialog.dart';
 import '../../widgets/common/common_appbar.dart';
 
+bool acceptsBackupFile(String name, {bool web = kIsWeb}) {
+  final extension = p.extension(name).toLowerCase();
+  return web ? extension == '.json' : {'.zip', '.db'}.contains(extension);
+}
+
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
 
@@ -130,12 +135,15 @@ class _BackupScreenState extends State<BackupScreen> {
       }
 
       final result = await FilePicker.platform.pickFiles(type: FileType.any);
-      if (result == null || result.files.single.path == null || !mounted) {
+      if (!mounted ||
+          result == null ||
+          result.files.isEmpty ||
+          result.files.single.path == null) {
         return;
       }
       final file = result.files.single;
       final extension = p.extension(file.name).toLowerCase();
-      if (!{'.zip', '.db'}.contains(extension)) {
+      if (!acceptsBackupFile(file.name)) {
         CommonDialog.showSnackBar(
           context: context,
           message: l10n.backupInvalidFile,
@@ -148,21 +156,7 @@ class _BackupScreenState extends State<BackupScreen> {
       final restored = await NativeBackupService(root).restore(
         source: file.path!,
         zipped: extension == '.zip',
-        confirm: (createdAt) async {
-          if (!mounted) return false;
-          final confirmed = await CommonDialog.showConfirmation(
-            context: context,
-            title: l10n.backupRestoreConfirmTitle,
-            content: l10n.backupRestoreConfirmContent(
-              createdAt ?? l10n.backupCreatedAtUnknown,
-            ),
-            confirmText: l10n.backupRestoreConfirmButton,
-            isDestructive: true,
-          );
-          if (!mounted || confirmed != true) return false;
-          _updateProgress(l10n.backupRestoreProgressDb);
-          return true;
-        },
+        confirm: (createdAt) => _confirmRestore(l10n, createdAt),
       );
       if (restored && mounted) {
         await CommonDialog.showInfo(
@@ -188,82 +182,73 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
-  // ── Web backup (JSON dump → browser download) ─────────────────────────────
+  Future<bool> _confirmRestore(AppLocalizations l10n, String? createdAt) async {
+    if (!mounted) return false;
+    final date = DateTime.tryParse(createdAt ?? '')?.toLocal();
+    final material = MaterialLocalizations.of(context);
+    final timestamp =
+        date == null
+            ? l10n.backupCreatedAtUnknown
+            : '${material.formatFullDate(date)} ${TimeOfDay.fromDateTime(date).format(context)}';
+    final confirmed = await CommonDialog.showConfirmation(
+      context: context,
+      title: l10n.backupRestoreConfirmTitle,
+      content: l10n.backupRestoreConfirmContent(timestamp),
+      confirmText: l10n.backupRestoreConfirmButton,
+      isDestructive: true,
+    );
+    if (!mounted || confirmed != true) return false;
+    _updateProgress(l10n.backupRestoreProgressDb);
+    return true;
+  }
 
   Future<void> _createBackupWeb(AppLocalizations l10n) async {
-    try {
-      final bytes = await WebBackupService().exportToBytes();
-      final now = DateTime.now();
-      final timestamp =
-          '${now.year}${_pad(now.month)}${_pad(now.day)}_${_pad(now.hour)}${_pad(now.minute)}${_pad(now.second)}';
-      final fileName = 'flan_web_backup_$timestamp.json';
-      await downloadBytesAsFile(bytes, fileName);
-
-      if (mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.backupSuccessDownloads(fileName),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.backupFailed(e.toString()),
-        );
-      }
+    _updateProgress(l10n.backupProgressDb);
+    final bytes = await WebBackupService().exportToBytes();
+    if (!mounted) return;
+    final now = DateTime.now();
+    final timestamp =
+        '${now.year}${_pad(now.month)}${_pad(now.day)}_${_pad(now.hour)}${_pad(now.minute)}${_pad(now.second)}';
+    final fileName = 'flan_web_backup_$timestamp.json';
+    await downloadBytesAsFile(bytes, fileName);
+    if (mounted) {
+      CommonDialog.showSnackBar(
+        context: context,
+        message: l10n.backupSuccessIos(fileName),
+      );
     }
   }
 
   Future<void> _restoreBackupWeb(AppLocalizations l10n) async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        withData: true,
-      );
-      if (result == null || result.files.single.bytes == null) return;
-
-      final bytes = result.files.single.bytes!;
-
-      if (!mounted) return;
-      final confirm = await CommonDialog.showConfirmation(
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      withData: true,
+    );
+    if (!mounted || result == null || result.files.isEmpty) return;
+    final file = result.files.single;
+    final bytes = file.bytes;
+    if (!acceptsBackupFile(file.name) || bytes == null) {
+      CommonDialog.showSnackBar(
         context: context,
-        title: l10n.backupRestoreConfirmTitle,
-        content: l10n.backupRestoreConfirmContent(result.files.single.name),
-        confirmText: l10n.backupRestoreConfirmButton,
-        isDestructive: true,
+        message: l10n.backupWebInvalidFile,
       );
-      if (confirm != true) return;
-
-      setState(() => _isProcessing = true);
-      final restored = await WebBackupService().restoreFromBytes(bytes);
-
-      if (mounted) {
-        await CommonDialog.showInfo(
-          context: context,
-          title: l10n.backupRestoreSuccessTitle,
-          content:
-              restored.hasSchemaMismatch
-                  ? '${l10n.backupRestoreSuccessContent}\n(schema v${restored.backupSchemaVersion} → v${restored.currentSchemaVersion})'
-                  : l10n.backupRestoreSuccessContent,
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.backupRestoreFailed(e.toString()),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isProcessing = false;
-          _progressText = '';
-        });
-      }
+      return;
     }
+    _updateProgress(l10n.backupRestoreProgressReading);
+    final restored = await WebBackupService().restoreWithConfirmation(
+      bytes,
+      confirm: (createdAt) => _confirmRestore(l10n, createdAt),
+    );
+    if (!mounted || restored == null) return;
+    await CommonDialog.showInfo(
+      context: context,
+      title: l10n.backupRestoreSuccessTitle,
+      content:
+          restored.hasSchemaMismatch
+              ? '${l10n.backupRestoreSuccessContent}\n(v${restored.backupSchemaVersion} → v${restored.currentSchemaVersion})'
+              : l10n.backupRestoreSuccessContent,
+    );
   }
 
   String _pad(int n) => n.toString().padLeft(2, '0');
@@ -300,7 +285,9 @@ class _BackupScreenState extends State<BackupScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        l10n.backupSectionDesc,
+                        kIsWeb
+                            ? l10n.backupWebSectionDesc
+                            : l10n.backupSectionDesc,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -339,7 +326,9 @@ class _BackupScreenState extends State<BackupScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        l10n.backupRestoreDesc,
+                        kIsWeb
+                            ? l10n.backupWebRestoreDesc
+                            : l10n.backupRestoreDesc,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),

@@ -67,6 +67,13 @@ class WebBackupService {
   /// every dumped table before inserting; preferences in the whitelist are
   /// overwritten in-place.
   Future<RestoreResult> restoreFromBytes(Uint8List bytes) async {
+    return (await restoreWithConfirmation(bytes, confirm: (_) async => true))!;
+  }
+
+  Future<RestoreResult?> restoreWithConfirmation(
+    Uint8List bytes, {
+    required Future<bool> Function(String createdAt) confirm,
+  }) async {
     final Map<String, Object?> envelope;
     try {
       envelope = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
@@ -105,6 +112,7 @@ class WebBackupService {
       throw const FormatException('Incomplete backup tables');
     }
 
+    if (!await confirm(createdAt)) return null;
     await BackupPreferences.restore(prefs, (apply) async {
       await db.transaction((txn) async {
         for (final name in expected) {

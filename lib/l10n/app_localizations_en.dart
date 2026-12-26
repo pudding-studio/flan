@@ -2618,8 +2618,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupSectionTitle => 'Create Backup';
 
   @override
+  String get backupWebSectionDesc =>
+      'Save characters, images, chats, prompts, custom models and settings to a JSON file. Web backups exclude API keys.';
+
+  @override
+  String get backupWebRestoreDesc =>
+      'Choose a .json file created by Flan on the web. Re-enter any missing API keys after restoring.';
+
+  @override
+  String get backupWebInvalidFile =>
+      'Choose a Flan web backup with the .json extension.';
+
+  @override
   String get backupSectionDesc =>
-      'Export all data — characters (with images), chat history, prompts, custom models, and settings — into a single backup file.';
+      'Save characters, images, chats, prompts, custom models and settings to a ZIP file. Keep it private because it may contain saved API keys.';
 
   @override
   String get backupCreateButton => 'Create Backup File';

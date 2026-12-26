@@ -4852,10 +4852,28 @@ abstract class AppLocalizations {
   /// **'백업 생성'**
   String get backupSectionTitle;
 
+  /// No description provided for @backupWebSectionDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 JSON 파일로 저장합니다. 웹 백업에는 API 키가 포함되지 않습니다.'**
+  String get backupWebSectionDesc;
+
+  /// No description provided for @backupWebRestoreDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'Flan 웹에서 만든 .json 파일을 선택하세요. 복원 후 필요한 API 키를 다시 입력하세요.'**
+  String get backupWebRestoreDesc;
+
+  /// No description provided for @backupWebInvalidFile.
+  ///
+  /// In ko, this message translates to:
+  /// **'Flan 웹 백업 .json 파일을 선택해주세요.'**
+  String get backupWebInvalidFile;
+
   /// No description provided for @backupSectionDesc.
   ///
   /// In ko, this message translates to:
-  /// **'캐릭터(이미지 포함), 채팅 기록, 프롬프트, 커스텀 모델, 설정 등 모든 데이터를 하나의 백업 파일로 내보냅니다.'**
+  /// **'캐릭터와 이미지, 대화, 프롬프트, 커스텀 모델과 설정을 ZIP 파일로 저장합니다. 저장된 API 키가 포함될 수 있으므로 파일을 안전하게 보관하세요.'**
   String get backupSectionDesc;
 
   /// No description provided for @backupCreateButton.
