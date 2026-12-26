@@ -2680,7 +2680,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at ASC',
+      orderBy: 'created_at ASC, id ASC',
     );
     return result.map((map) => ChatMessage.fromMap(map)).toList();
   }
@@ -2691,7 +2691,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: 1,
     );
     if (result.isEmpty) return null;
@@ -2705,7 +2705,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: 20,
     );
     if (result.isEmpty) return null;
@@ -2779,7 +2779,7 @@ class DatabaseHelper {
       'chat_messages',
       where: "chat_room_id = ? AND role = 'assistant'",
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: count,
     );
     return result.reversed.map((map) => ChatMessage.fromMap(map)).toList();
@@ -2792,7 +2792,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at DESC, id DESC',
       limit: limit,
     );
     return result.reversed.map((map) => ChatMessage.fromMap(map)).toList();
@@ -2822,7 +2822,7 @@ class DatabaseHelper {
       'chat_messages',
       where: 'chat_room_id = ?',
       whereArgs: [chatRoomId],
-      orderBy: 'created_at ASC',
+      orderBy: 'created_at ASC, id ASC',
       limit: take,
     );
     return result.map((map) => ChatMessage.fromMap(map)).toList();
