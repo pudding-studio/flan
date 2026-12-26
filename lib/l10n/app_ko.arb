@@ -1046,6 +1046,8 @@
       "error": { "type": "String" }
     }
   },
+  "diaryIncompleteResponse": "일기 본문이 비어 있어 저장하지 않았습니다. 다시 시도해 주세요.",
+  "diaryChangedWhileGenerating": "생성 중에 일기가 변경되어 새 내용으로 덮어쓰지 않았습니다.",
   "diaryGenerateTitle": "일기 생성",
   "diaryGenerateContent": "{date}의 일기를 생성할까요?",
   "@diaryGenerateContent": {
@@ -1056,7 +1058,7 @@
   "diaryDeleteTitle": "일기 삭제",
   "diaryDeleteContent": "이 일기를 삭제할까요?",
   "diaryRegenerateTitle": "일기 재생성",
-  "diaryRegenerateContent": "{date}의 일기를 모두 삭제하고 다시 생성할까요?",
+  "diaryRegenerateContent": "{date}의 일기를 다시 생성할까요? 새 일기가 완성되면 기존 일기를 교체합니다.",
   "@diaryRegenerateContent": {
     "placeholders": {
       "date": { "type": "String" }

@@ -1046,6 +1046,8 @@
       "error": { "type": "String" }
     }
   },
+  "diaryIncompleteResponse": "日記の本文が空のため保存できませんでした。もう一度お試しください。",
+  "diaryChangedWhileGenerating": "生成中に日記が変更されたため、上書きしませんでした。",
   "diaryGenerateTitle": "日記を生成",
   "diaryGenerateContent": "{date}の日記を生成しますか？",
   "@diaryGenerateContent": {
@@ -1056,7 +1058,7 @@
   "diaryDeleteTitle": "日記を削除",
   "diaryDeleteContent": "この日記を削除しますか？",
   "diaryRegenerateTitle": "日記を再生成",
-  "diaryRegenerateContent": "{date}の日記をすべて削除して再生成しますか？",
+  "diaryRegenerateContent": "{date}の日記を再生成しますか？ 新しい日記が完成したら既存の日記を置き換えます。",
   "@diaryRegenerateContent": {
     "placeholders": {
       "date": { "type": "String" }

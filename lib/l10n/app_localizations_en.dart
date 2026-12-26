@@ -2197,6 +2197,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get diaryIncompleteResponse =>
+      'The response contained no diary text. Please try again.';
+
+  @override
+  String get diaryChangedWhileGenerating =>
+      'The diary changed during generation. Your edits have been kept.';
+
+  @override
   String get diaryGenerateTitle => 'Generate Diary';
 
   @override
@@ -2215,7 +2223,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String diaryRegenerateContent(String date) {
-    return 'Delete and regenerate the diary for $date?';
+    return 'Regenerate the diary for $date? The new entries will replace the existing ones when ready.';
   }
 
   @override

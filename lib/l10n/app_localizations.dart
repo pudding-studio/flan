@@ -4048,6 +4048,18 @@ abstract class AppLocalizations {
   /// **'일기 생성 실패: {error}'**
   String diaryGenerateFailed(String error);
 
+  /// No description provided for @diaryIncompleteResponse.
+  ///
+  /// In ko, this message translates to:
+  /// **'일기 본문이 비어 있어 저장하지 않았습니다. 다시 시도해 주세요.'**
+  String get diaryIncompleteResponse;
+
+  /// No description provided for @diaryChangedWhileGenerating.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성 중에 일기가 변경되어 새 내용으로 덮어쓰지 않았습니다.'**
+  String get diaryChangedWhileGenerating;
+
   /// No description provided for @diaryGenerateTitle.
   ///
   /// In ko, this message translates to:
@@ -4081,7 +4093,7 @@ abstract class AppLocalizations {
   /// No description provided for @diaryRegenerateContent.
   ///
   /// In ko, this message translates to:
-  /// **'{date}의 일기를 모두 삭제하고 다시 생성할까요?'**
+  /// **'{date}의 일기를 다시 생성할까요? 새 일기가 완성되면 기존 일기를 교체합니다.'**
   String diaryRegenerateContent(String date);
 
   /// No description provided for @diarySettingsTooltip.

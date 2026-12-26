@@ -3653,6 +3653,42 @@ class DatabaseHelper {
     return await db.insert('diary_entries', map);
   }
 
+  /// Replace a day only if its entries still match what the user saw before
+  /// generation. A late response must not overwrite edits or recreate a room.
+  Future<bool> replaceDiaryDay({
+    required int chatRoomId,
+    required String date,
+    required List<DiaryEntry> expected,
+    required List<DiaryEntry> entries,
+  }) async {
+    if (entries.isEmpty ||
+        entries.any((e) => e.chatRoomId != chatRoomId ||
+            e.date != date || e.content.trim().isEmpty)) {
+      throw ArgumentError('Invalid diary entries');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final room = await txn.query('chat_rooms',
+          columns: ['id'], where: 'id = ?', whereArgs: [chatRoomId]);
+      if (room.isEmpty) return false;
+
+      const where = 'chat_room_id = ? AND date = ?';
+      final args = [chatRoomId, date];
+      final rows = await txn.query('diary_entries', where: where, whereArgs: args);
+      if (rows.length != expected.length) return false;
+      final previous = {for (final entry in expected) entry.id: entry.toMap()};
+      for (final row in rows) {
+        final stored = DiaryEntry.fromMap(row);
+        if (!mapEquals(previous[stored.id], stored.toMap())) return false;
+      }
+      await txn.delete('diary_entries', where: where, whereArgs: args);
+      for (final entry in entries) {
+        await txn.insert('diary_entries', entry.toMap()..remove('id'));
+      }
+      return true;
+    });
+  }
+
   Future<List<DiaryEntry>> readDiaryEntries(int chatRoomId) async {
     final db = await database;
     final maps = await db.query(

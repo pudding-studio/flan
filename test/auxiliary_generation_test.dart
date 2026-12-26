@@ -4,6 +4,7 @@ import 'package:flan/database/database_helper.dart';
 import 'package:flan/l10n/app_localizations.dart';
 import 'package:flan/models/chat/chat_model.dart';
 import 'package:flan/models/chat/unified_model.dart';
+import 'package:flan/models/diary/diary_entry.dart';
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
 import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/providers/community_model_provider.dart';
@@ -20,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 
 import 'chat_fixture.dart';
 import 'test_database.dart';
@@ -288,6 +290,116 @@ void main() {
       }, client);
       expect(calls, hasLength(1));
       checkCall(0, AuxiliaryPromptKey.diaryGenerate, 'Target date: 2025.01.01');
+    },
+  );
+
+  testWidgets(
+    'diary regeneration keeps the old entry on unusable output and can retry',
+    (tester) async {
+      await tester.runAsync(() async {
+        await configure(AuxiliaryPromptKey.diaryGenerate);
+        await (await helper.database).update('diary_entries', {
+          'date': '2025.01.01',
+        });
+      });
+      await _open(
+        tester,
+        DiaryScreen(characterId: chat.character, chatRoomId: chat.room),
+      );
+      await tester.tap(find.text('1'));
+      await _waitFor(
+        tester,
+        () => find.byIcon(Icons.refresh).evaluate().isNotEmpty,
+      );
+
+      Future<void> regenerate(String output) async {
+        answer = output;
+        final before = calls.length;
+        await http.runWithClient(() async {
+          await tester.tap(find.byIcon(Icons.refresh));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('OK'));
+          await _waitFor(
+            tester,
+            () =>
+                calls.length > before &&
+                find.byType(CircularProgressIndicator).evaluate().isEmpty,
+          );
+        }, client);
+      }
+
+      Future<List<String>> titles() async {
+        final rows = await tester.runAsync(
+          () => helper.readDiaryEntriesByDate(chat.room, '2025.01.01'),
+        );
+        return rows!.map((entry) => entry.title).toList();
+      }
+
+      await regenerate('[Diary]Author:\'A\'|Title:\'Incomplete\'');
+      expect(await titles(), ['title']);
+      expect(find.text('title'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await regenerate("[Diary]Author:'A'|Title:'Updated'|Content:'body'");
+      expect(await titles(), ['Updated']);
+      expect(find.text('Updated'), findsOneWidget);
+    },
+  );
+
+  test(
+    'diary replacement rolls back a late failure and rejects stale edits',
+    () async {
+      final db = await helper.database;
+      const day = '2025-01-01';
+      final existing = await helper.readDiaryEntriesByDate(chat.room, day);
+      final original = existing.single;
+      await helper.createDiaryEntry(original.copyWith(date: 'next day'));
+      final entries = [
+        original.copyWith(content: 'first'),
+        original.copyWith(content: 'second'),
+      ];
+      Future<bool> replace(List<DiaryEntry> previous) => helper.replaceDiaryDay(
+        chatRoomId: chat.room,
+        date: day,
+        expected: previous,
+        entries: entries,
+      );
+      await db.execute("""
+      CREATE TRIGGER fail_insert BEFORE INSERT ON diary_entries
+      WHEN NEW.content = 'second'
+      BEGIN SELECT RAISE(ABORT, 'failed to insert'); END;
+    """);
+      await expectLater(replace(existing), throwsA(isA<DatabaseException>()));
+      expect(
+        (await helper.readDiaryEntriesByDate(chat.room, day)).single.toMap(),
+        original.toMap(),
+      );
+      await db.execute('DROP TRIGGER fail_insert');
+      await helper.updateDiaryEntryText(
+        original.id!,
+        title: 'edited',
+        content: 'manual change',
+      );
+      expect(await replace(existing), isFalse);
+      final changed = await helper.readDiaryEntriesByDate(chat.room, day);
+      expect(changed.single.content, 'manual change');
+      expect(await replace(changed), isTrue);
+      expect(
+        (await helper.readDiaryEntriesByDate(
+          chat.room,
+          day,
+        )).map((e) => e.content),
+        ['first', 'second'],
+      );
+      expect(
+        (await helper.readDiaryEntriesByDate(
+          chat.room,
+          'next day',
+        )).single.content,
+        original.content,
+      );
+      await helper.deleteChatRoom(chat.room);
+      expect(await replace([]), isFalse);
     },
   );
 

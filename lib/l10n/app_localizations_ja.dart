@@ -2150,6 +2150,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get diaryIncompleteResponse => '日記の本文が空のため保存できませんでした。もう一度お試しください。';
+
+  @override
+  String get diaryChangedWhileGenerating => '生成中に日記が変更されたため、上書きしませんでした。';
+
+  @override
   String get diaryGenerateTitle => '日記を生成';
 
   @override
@@ -2168,7 +2174,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String diaryRegenerateContent(String date) {
-    return '$dateの日記をすべて削除して再生成しますか？';
+    return '$dateの日記を再生成しますか？ 新しい日記が完成したら既存の日記を置き換えます。';
   }
 
   @override

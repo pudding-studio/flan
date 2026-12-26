@@ -1046,6 +1046,8 @@
       "error": { "type": "String" }
     }
   },
+  "diaryIncompleteResponse": "The response contained no diary text. Please try again.",
+  "diaryChangedWhileGenerating": "The diary changed during generation. Your edits have been kept.",
   "diaryGenerateTitle": "Generate Diary",
   "diaryGenerateContent": "Generate a diary entry for {date}?",
   "@diaryGenerateContent": {
@@ -1056,7 +1058,7 @@
   "diaryDeleteTitle": "Delete Diary",
   "diaryDeleteContent": "Delete this diary entry?",
   "diaryRegenerateTitle": "Regenerate Diary",
-  "diaryRegenerateContent": "Delete and regenerate the diary for {date}?",
+  "diaryRegenerateContent": "Regenerate the diary for {date}? The new entries will replace the existing ones when ready.",
   "@diaryRegenerateContent": {
     "placeholders": {
       "date": { "type": "String" }

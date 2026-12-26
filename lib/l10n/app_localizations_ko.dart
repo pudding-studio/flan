@@ -2158,6 +2158,12 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get diaryIncompleteResponse => '일기 본문이 비어 있어 저장하지 않았습니다. 다시 시도해 주세요.';
+
+  @override
+  String get diaryChangedWhileGenerating => '생성 중에 일기가 변경되어 새 내용으로 덮어쓰지 않았습니다.';
+
+  @override
   String get diaryGenerateTitle => '일기 생성';
 
   @override
@@ -2176,7 +2182,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String diaryRegenerateContent(String date) {
-    return '$date의 일기를 모두 삭제하고 다시 생성할까요?';
+    return '$date의 일기를 다시 생성할까요? 새 일기가 완성되면 기존 일기를 교체합니다.';
   }
 
   @override
