@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import '../database/database_helper.dart';
 import '../models/prompt/auxiliary_prompt.dart';
+import '../models/prompt/auxiliary_catalog.dart';
 import '../providers/localization_provider.dart';
 
 /// Source metadata that tells the service how to seed a given prompt key
@@ -36,11 +37,14 @@ const String _defaultTranslationSystemPrompt =
 class AuxiliaryPromptRequest {
   static final _placeholder = RegExp(r'\{\{([^{}\n]*)\}\}');
   final String systemPrompt;
+  final AuxiliaryGeneration generation;
   final List<Map<String, dynamic>> _turns;
 
-  const AuxiliaryPromptRequest.system(this.systemPrompt) : _turns = const [];
+  const AuxiliaryPromptRequest.system(this.systemPrompt)
+    : generation = const AuxiliaryGeneration(),
+      _turns = const [];
 
-  AuxiliaryPromptRequest._(this.systemPrompt, this._turns);
+  AuxiliaryPromptRequest._(this.systemPrompt, this._turns, this.generation);
 
   factory AuxiliaryPromptRequest.fromPrompt(
     AuxiliaryPrompt prompt, {
@@ -87,9 +91,13 @@ class AuxiliaryPromptRequest {
       }
     }
     if (system.isEmpty && turns.isEmpty) {
-      return AuxiliaryPromptRequest.system(fallback);
+      return AuxiliaryPromptRequest._(fallback, const [], prompt.generation);
     }
-    return AuxiliaryPromptRequest._(system.join('\n\n'), turns);
+    return AuxiliaryPromptRequest._(
+      system.join('\n\n'),
+      turns,
+      prompt.generation,
+    );
   }
 
   static Map<String, dynamic> _turn(String role, String text) => {
@@ -147,21 +155,42 @@ class AuxiliaryPromptService {
 
   /// Load the prompt for [key], seeding from defaults on first access.
   // Read on each request. Restoring a backup can replace all rows in place.
-  Future<AuxiliaryPrompt> get(AuxiliaryPromptKey key) async {
-    final existing = await _db.readAuxiliaryPromptByKey(key.storageKey);
+  Future<AuxiliaryCatalog> catalog(AuxiliaryPromptKey key) async {
+    final existing = await _db.readCatalog(key);
     if (existing != null) return existing;
-    final prompt = await _defaultPrompt(key);
-    await _db.seedAuxiliaryPrompt(prompt);
-    return await _db.readAuxiliaryPromptByKey(key.storageKey) ?? prompt;
+    await _db.seedAuxiliaryPrompt(await defaultPrompt(key));
+    return (await _db.readCatalog(key))!;
+  }
+
+  Future<AuxiliaryPrompt> get(
+    AuxiliaryPromptKey key, {
+    int? characterId,
+  }) async => (await catalog(key)).resolve(characterId);
+
+  Future<AuxiliaryCatalog> edit(
+    AuxiliaryPromptKey key,
+    void Function(AuxiliaryCatalog) change,
+  ) async {
+    await catalog(key);
+    return _db.updateCatalog(key, change);
+  }
+
+  Future<void> save(AuxiliaryPrompt prompt, {int presetId = 0}) async {
+    if (presetId == 0) {
+      await _db.upsertAuxiliaryPrompt(prompt);
+    } else {
+      await edit(prompt.key, (catalog) => catalog.replace(presetId, prompt));
+    }
   }
 
   Future<AuxiliaryPromptRequest> prepare(
     AuxiliaryPromptKey key, {
+    int? characterId,
     Map<String, String> variables = const {},
     String suffix = '',
     String fallback = '',
   }) async => AuxiliaryPromptRequest.fromPrompt(
-    await get(key),
+    await get(key, characterId: characterId),
     variables: variables,
     suffix: suffix,
     fallback: fallback,
@@ -189,19 +218,19 @@ class AuxiliaryPromptService {
   }
 
   Future<AuxiliaryPrompt> resetToDefaults(AuxiliaryPromptKey key) async {
-    final prompt = await _defaultPrompt(key);
+    final prompt = await defaultPrompt(key);
     final id = await _db.upsertAuxiliaryPrompt(prompt);
     return prompt.copyWith(id: id);
   }
 
   Future<void> resetAllToDefaults() async {
     final prompts = await Future.wait(
-      AuxiliaryPromptKey.values.map(_defaultPrompt),
+      AuxiliaryPromptKey.values.map(defaultPrompt),
     );
-    await _db.saveAuxiliaryPrompts(prompts);
+    await _db.saveAuxiliaryPrompts(prompts, clearSelections: true);
   }
 
-  Future<AuxiliaryPrompt> _defaultPrompt(AuxiliaryPromptKey key) async {
+  Future<AuxiliaryPrompt> defaultPrompt(AuxiliaryPromptKey key) async {
     final defaults = await loadDefaults(key);
     if (defaults.native.isEmpty && defaults.english.isEmpty) {
       throw StateError('Missing prompt asset: ${key.storageKey}');

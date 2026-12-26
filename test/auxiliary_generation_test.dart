@@ -72,11 +72,13 @@ void main() {
   final helper = DatabaseHelper.instance;
   final service = AuxiliaryPromptService.instance;
   final calls = <List<dynamic>>[];
+  final requests = <Map<String, dynamic>>[];
   late ChatFixture chat;
   late String answer;
 
   MockClient client() => MockClient((request) async {
-    calls.add(jsonDecode(request.body)['messages']);
+    requests.add(jsonDecode(request.body));
+    calls.add(requests.last['messages']);
     return http.Response(
       jsonEncode({
         'choices': [
@@ -91,6 +93,7 @@ void main() {
 
   setUp(() async {
     calls.clear();
+    requests.clear();
     final db = await helper.database;
     chat = await seedChat(db, 'Test');
     await db.update('characters', {
@@ -167,7 +170,18 @@ void main() {
     tester,
   ) async {
     const key = AuxiliaryPromptKey.snsGenerate;
-    await tester.runAsync(() => configure(key, sns: true));
+    await tester.runAsync(() async {
+      await configure(key, sns: true);
+      await service.save(
+        (await service.get(key)).copyWith(
+          generation: AuxiliaryGeneration(
+            modelId: ChatModel.gpt62Astra.name,
+            temperature: 0.15,
+            maxOutputTokens: 222,
+          ),
+        ),
+      );
+    });
     await _open(
       tester,
       const AuxiliaryPromptEditScreen(promptKey: key, title: 'SNS'),
@@ -199,6 +213,9 @@ void main() {
       await tester.tap(run);
       await _waitFor(tester, () => find.text(answer).evaluate().isNotEmpty);
     }, client);
+    expect(requests.single['model'], ChatModel.gpt62Astra.modelId);
+    expect(requests.single['temperature'], 0.15);
+    expect(requests.single['max_tokens'], 222);
     expect(calls.single.map((m) => m['content']), [
       'Draft Character {{unknown}}',
       'User Character Japanese',
@@ -241,6 +258,55 @@ void main() {
         payload.withHistory([]).single['parts'].first['text'],
         '{{char}}  {{missing}}',
       );
+    },
+  );
+
+  testWidgets(
+    'character overrides send the preset model and parameters, missing models fail closed',
+    (tester) async {
+      const key = AuxiliaryPromptKey.snsGenerate;
+      final model = ChatModel.gpt62Astra;
+      late int id;
+      await tester.runAsync(() async {
+        final base = await service.get(key);
+        await service.edit(key, (c) {
+          id = c.add(
+            'alt',
+            base.copyWith(
+              contentNative: 'character override',
+              useEnglish: false,
+              generation: AuxiliaryGeneration(
+                modelId: model.name,
+                temperature: 0.23,
+                maxOutputTokens: 456,
+              ),
+            ),
+          );
+          c.assign(id, characterId: chat.character);
+        });
+      });
+      await _open(
+        tester,
+        CommunityScreen(characterId: chat.character, chatRoomId: chat.room),
+      );
+      answer =
+          "[Post]Auther:'A'|Title:'Variant'|Time:'203004011000'|Content:'x'";
+      await refresh(tester);
+      expect(requests.single['model'], model.modelId);
+      expect(requests.single['temperature'], 0.23);
+      expect(requests.single['max_tokens'], 456);
+      expect(calls.single.first['content'], contains('character override'));
+      await tester.runAsync(() async {
+        final original = await service.get(key, characterId: chat.character);
+        await service.save(
+          original.copyWith(
+            generation: const AuxiliaryGeneration(modelId: 'custom:missing'),
+          ),
+          presetId: id,
+        );
+      });
+      await refresh(tester);
+      expect(calls, hasLength(1));
     },
   );
 

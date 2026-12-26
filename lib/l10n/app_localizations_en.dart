@@ -331,6 +331,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get auxPreviewMood => 'Community mood';
 
   @override
+  String get auxPreset => 'Preset';
+
+  @override
+  String get auxBase => 'Base prompt';
+
+  @override
+  String get auxPresetSaveAs => 'Save draft as new preset';
+
+  @override
+  String get auxPresetSelect => 'Use as global default';
+
+  @override
+  String get auxPresetCharacters => 'Assign to characters';
+
+  @override
+  String get auxPresetInherit => 'Follow global setting';
+
+  @override
+  String get auxPresetRename => 'Rename';
+
+  @override
+  String get auxPresetNameError => 'Enter a unique, non-empty name.';
+
+  @override
+  String get auxPresetNoCharacter => 'No characters yet.';
+
+  @override
+  String get auxPresetGeneration => 'Generation settings';
+
+  @override
+  String get auxPresetTemperature => 'Temperature (0–2)';
+
+  @override
+  String get auxPresetLimit => 'Maximum output tokens';
+
+  @override
+  String get auxPresetModel => 'Model';
+
+  @override
+  String get auxPresetInvalid =>
+      'Enter a temperature from 0 to 2 and a positive integer token limit.';
+
+  @override
+  String get auxPresetImport => 'Import new preset from JSON';
+
+  @override
+  String get auxPresetExport => 'Export draft to JSON';
+
+  @override
+  String get auxPresetBadFile =>
+      'Check that the file is a valid preset for this feature.';
+
+  @override
+  String get auxPresetInherited => 'Use feature settings';
+
+  @override
+  String get auxPresetAssignmentHelp =>
+      'Unassigned characters use the global default.';
+
+  @override
   String get auxLanguageNative => 'Native';
 
   @override

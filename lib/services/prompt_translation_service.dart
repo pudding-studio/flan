@@ -20,15 +20,16 @@ class PromptTranslationService {
   Future<String> translateToEnglish(String nativeContent) async {
     if (nativeContent.trim().isEmpty) return '';
 
-    final model = await ChatModelResolver.loadSecondary();
-
     final prompt = await AuxiliaryPromptService.instance.prepare(
       AuxiliaryPromptKey.chatTranslation,
     );
     final response = await _aiService.sendMessage(
       systemPrompt: prompt.systemPrompt,
       contents: prompt.withUser(nativeContent),
-      model: model,
+      model: prompt.generation.modelId == null
+          ? await ChatModelResolver.loadSecondary()
+          : await ChatModelResolver.loadStored(prompt.generation.modelId!),
+      promptParameters: prompt.generation.parameters(),
       logType: 'prompt_translation',
     );
 

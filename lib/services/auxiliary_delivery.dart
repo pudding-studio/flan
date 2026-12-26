@@ -18,6 +18,31 @@ class AuxiliaryDelivery {
   const AuxiliaryDelivery(this.model, [this.parameters]);
 
   static Future<AuxiliaryDelivery> resolve(AuxiliaryPrompt prompt) async {
+    final generation = prompt.generation;
+    final id = generation.modelId;
+    if (id != null) {
+      final settings =
+          prompt.key == AuxiliaryPromptKey.agentSummary
+              ? await DatabaseHelper.instance.getAutoSummarySettings(0)
+              : null;
+      final parameters = settings?.parameters;
+      return AuxiliaryDelivery(
+        await ChatModelResolver.loadStored(id),
+        generation.parameters(
+          parameters?.isNotEmpty == true
+              ? PromptParameters.fromJson(jsonDecode(parameters!))
+              : null,
+        ),
+      );
+    }
+    final fallback = await _default(prompt);
+    return AuxiliaryDelivery(
+      fallback.model,
+      generation.parameters(fallback.parameters),
+    );
+  }
+
+  static Future<AuxiliaryDelivery> _default(AuxiliaryPrompt prompt) async {
     final prefs = await SharedPreferences.getInstance();
     final key = prompt.key;
     if (key == AuxiliaryPromptKey.agentSummary) {

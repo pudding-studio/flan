@@ -18,6 +18,7 @@ import '../models/prompt/prompt_condition_preset.dart';
 import '../models/prompt/prompt_condition_preset_value.dart';
 import '../models/prompt/prompt_regex_rule.dart';
 import '../models/prompt/auxiliary_prompt.dart';
+import '../models/prompt/auxiliary_catalog.dart';
 import '../models/chat/chat_room.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_log.dart';
@@ -34,7 +35,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 65;
+  static const schemaVersion = 66;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -733,7 +734,9 @@ class DatabaseHelper {
         use_english INTEGER NOT NULL DEFAULT 0,
         updated_at $textType,
         role TEXT NOT NULL DEFAULT 'system',
-        additional_messages TEXT NOT NULL DEFAULT '[]'
+        additional_messages TEXT NOT NULL DEFAULT '[]',
+        catalog TEXT NOT NULL DEFAULT '{}',
+        generation TEXT NOT NULL DEFAULT '{}'
       )
     ''');
   }
@@ -1704,6 +1707,12 @@ class DatabaseHelper {
         await _ensureColumn(db, t, 'community_draft', 'TEXT');
       }
     }
+    if (oldVersion < 66) {
+      for (final column in ['catalog', 'generation']) {
+        await _ensureColumn(db, 'auxiliary_prompts', column,
+            "TEXT NOT NULL DEFAULT '{}'");
+      }
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -1802,6 +1811,13 @@ class DatabaseHelper {
       final exists = await txn.query('characters',
           columns: ['id'], where: 'id = ?', whereArgs: [id]);
       if (exists.isEmpty) return 0;
+      for (final row in await txn.query('auxiliary_prompts', where: "catalog != '{}'")) {
+        final catalog = AuxiliaryCatalog.fromRow(row);
+        if (catalog.assignments.remove(id) != null) {
+          await txn.update('auxiliary_prompts', {'catalog': catalog.encode()},
+              where: 'id = ?', whereArgs: [row['id']]);
+        }
+      }
       final images = await txn.query('cover_images',
           columns: ['path'], where: 'character_id = ?', whereArgs: [id]);
       paths.addAll(images.map((row) => row['path']).whereType<String>());
@@ -3778,6 +3794,29 @@ class DatabaseHelper {
 
   // ==================== 보조 프롬프트 ====================
 
+  Future<AuxiliaryCatalog?> readCatalog(AuxiliaryPromptKey key) async {
+    final db = await database;
+    final rows = await db.query('auxiliary_prompts',
+        where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+    return rows.isEmpty ? null : AuxiliaryCatalog.fromRow(rows.single);
+  }
+
+  Future<AuxiliaryCatalog> updateCatalog(
+    AuxiliaryPromptKey key,
+    void Function(AuxiliaryCatalog) edit,
+  ) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('auxiliary_prompts',
+          where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+      final catalog = AuxiliaryCatalog.fromRow(rows.single);
+      edit(catalog);
+      await txn.update('auxiliary_prompts', {'catalog': catalog.encode()},
+          where: 'prompt_key = ?', whereArgs: [key.storageKey]);
+      return catalog;
+    });
+  }
+
   Future<AuxiliaryPrompt?> readAuxiliaryPromptByKey(String promptKey) async {
     final db = await database;
     final rows = await db.query(
@@ -3799,11 +3838,21 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> saveAuxiliaryPrompts(List<AuxiliaryPrompt> prompts) async {
+  Future<void> saveAuxiliaryPrompts(List<AuxiliaryPrompt> prompts, {bool clearSelections = false}) async {
     final db = await database;
     await db.transaction((txn) async {
       for (final prompt in prompts) {
         final map = prompt.toMap()..remove('id');
+        if (clearSelections) {
+          final rows = await txn.query('auxiliary_prompts',
+              where: 'prompt_key = ?', whereArgs: [prompt.key.storageKey]);
+          if (rows.isNotEmpty) {
+            final catalog = AuxiliaryCatalog.fromRow(rows.single);
+            catalog.assign(null);
+            catalog.assignments.clear();
+            map['catalog'] = catalog.encode();
+          }
+        }
         final updated = await txn.update(
           'auxiliary_prompts',
           map,

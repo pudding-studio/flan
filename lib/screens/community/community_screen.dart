@@ -162,7 +162,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return latest;
   }
 
-  Future<UnifiedModel> _getModel() async {
+  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
+    final override = prompt.generation.modelId;
+    if (override != null) return ChatModelResolver.loadStored(override);
     final communityProvider = context.read<CommunityModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
     final l10n = AppLocalizations.of(context);
@@ -185,6 +187,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final user = _persona?.name ?? '';
     return AuxiliaryPromptService.instance.prepare(
       key,
+      characterId: widget.characterId,
       variables: {
         'output_language': language?.isNotEmpty == true ? language! : outputLanguage,
         'user': user.isEmpty ? 'User' : user,
@@ -249,7 +252,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     setState(() => _isGenerating = true);
 
     try {
-      final model = await _getModel();
       // New posts follow the story's clock; the feed lists them first by
       // posting order, whatever times earlier posts carry.
       final storyNow = _worldNow();
@@ -278,7 +280,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
       final response = await _aiService.sendMessage(
         systemPrompt: prompt.systemPrompt,
         contents: prompt.withUser(userMessage),
-        model: model,
+        model: await _getModel(prompt),
+        promptParameters: prompt.generation.parameters(),
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
         logType: 'community',
@@ -470,7 +473,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     required DateTime postTime,
   }) async {
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    final model = await _getModel();
     final prompt = await _communityPrompt(AuxiliaryPromptKey.snsPostReplies, outputLanguage);
     final nowStr = DateFormatter.formatPromptDateTime(postTime);
     final worldview = _buildWorldviewText();
@@ -485,7 +487,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final response = await _aiService.sendMessage(
       systemPrompt: prompt.systemPrompt,
       contents: prompt.withUser(userMessage),
-      model: model,
+      model: await _getModel(prompt),
+      promptParameters: prompt.generation.parameters(),
       characterId: widget.characterId,
       chatRoomId: widget.chatRoomId,
       logType: 'community',
@@ -510,7 +513,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     required bool nameLastCommenter,
   }) async {
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    final model = await _getModel();
     final prompt = await _communityPrompt(AuxiliaryPromptKey.snsCommentReplies, outputLanguage);
     final latestComment = _latestCommentTime(post);
     final nowStr = DateFormatter.formatPromptDateTime(latestComment);
@@ -533,7 +535,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final response = await _aiService.sendMessage(
       systemPrompt: prompt.systemPrompt,
       contents: prompt.withUser(userMessage),
-      model: model,
+      model: await _getModel(prompt),
+      promptParameters: prompt.generation.parameters(),
       characterId: widget.characterId,
       chatRoomId: widget.chatRoomId,
       logType: 'community',

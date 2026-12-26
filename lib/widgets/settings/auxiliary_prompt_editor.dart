@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
+import '../../database/database_helper.dart';
+import '../../models/chat/custom_model.dart';
+import '../../models/chat/custom_provider.dart';
+import '../../models/chat/unified_model.dart';
+import '../../models/prompt/auxiliary_catalog.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
 import '../../screens/settings/auxiliary_preview_screen.dart';
 import '../../services/prompt_translation_service.dart';
 import '../../utils/common_dialog.dart';
+import '../../utils/file_transfer.dart';
+import '../../services/auxiliary_preset_transfer.dart';
+
+part 'auxiliary_preset_controls.dart';
 
 class _MessageDraft {
   AuxiliaryPromptRole role;
@@ -50,16 +59,21 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   final _service = AuxiliaryPromptService.instance;
   final _scroll = ScrollController();
   final _drafts = <_MessageDraft>[];
+  late AuxiliaryCatalog _catalog;
+  int _presetId = 0;
+  bool _dirty = false;
   bool _loading = true;
   bool _saving = false;
+  bool _managing = false;
   bool _useEnglish = false;
+  AuxiliaryGeneration _generation = const AuxiliaryGeneration();
   bool _showEnglish = false;
   _MessageDraft? _translating;
 
   @override
   bool get wantKeepAlive => true;
 
-  bool get _busy => _saving || _translating != null;
+  bool get _busy => _managing || _saving || _translating != null;
 
   @override
   void initState() {
@@ -84,16 +98,19 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   void _apply(AuxiliaryPrompt prompt) {
     _clearDrafts();
     _drafts.addAll(prompt.messages.map(_MessageDraft.new));
+    _generation = prompt.generation;
     _useEnglish = prompt.useEnglish;
     _showEnglish = false;
   }
 
   Future<void> _load() async {
     try {
-      final prompt = await _service.get(widget.promptKey);
+      final catalog = await _service.catalog(widget.promptKey);
       if (!mounted) return;
       setState(() {
-        _apply(prompt);
+        _catalog = catalog;
+        _presetId = catalog.selected;
+        _apply(catalog.prompt(_presetId));
         _loading = false;
       });
     } catch (_) {
@@ -101,11 +118,159 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
     }
   }
 
-  void _changed() => widget.onDirtyChanged?.call(true);
+  void _changed() {
+    _dirty = true;
+    widget.onDirtyChanged?.call(true);
+  }
+
+  Future<void> _select(int? id) async {
+    if (_busy || id == null || id == _presetId) return;
+    final l = AppLocalizations.of(context);
+    if (_dirty &&
+        await CommonDialog.showConfirmation(
+              context: context,
+              title: l.auxUnsavedChangesTitle,
+              content: l.auxUnsavedChangesContent,
+              confirmText: l.auxDiscardChanges,
+              isDestructive: true,
+            ) !=
+            true) {
+      return;
+    }
+    if (!mounted) return;
+    _switchTo(id);
+  }
+
+  void _switchTo(int id) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _presetId = id;
+      _apply(_catalog.prompt(id));
+      _dirty = false;
+    });
+    widget.onDirtyChanged?.call(false);
+  }
+
+  Future<void> _manage([_PresetAction? action]) async {
+    if (_busy) return;
+    final l = AppLocalizations.of(context);
+    final key = widget.promptKey;
+    FocusScope.of(context).unfocus();
+    setState(() => _managing = true);
+    try {
+      switch (action) {
+        case null:
+          setState(() => _saving = true);
+          _catalog = await _service.edit(key, (c) => c.assign(_presetId));
+        case _PresetAction.generation:
+          final generation = await _editGeneration(context, _generation);
+          if (generation == null || !mounted) return;
+          _generation = generation;
+          _changed();
+          return;
+        case _PresetAction.share:
+          final name = _catalog.named[_presetId]?.name ?? l.auxBase;
+          final saved = await FileTransfer.save(
+            '${key.storageKey}-$name.json',
+            AuxiliaryPresetTransfer.encode(name, _snapshot()),
+          );
+          if (saved == null) return;
+        case _PresetAction.load:
+        case _PresetAction.add:
+          NamedPrompt? imported;
+          if (action == _PresetAction.load) {
+            final picked = await FileTransfer.pick(json: true);
+            if (picked == null || !mounted) return;
+            try {
+              imported = AuxiliaryPresetTransfer.decode(picked.bytes, key);
+            } on FormatException {
+              CommonDialog.showSnackBar(
+                context: context,
+                message: l.auxPresetBadFile,
+              );
+              return;
+            }
+            if (_dirty &&
+                await CommonDialog.showConfirmation(
+                      context: context,
+                      title: l.auxUnsavedChangesTitle,
+                      content: l.auxUnsavedChangesContent,
+                      confirmText: l.auxDiscardChanges,
+                    ) !=
+                    true) {
+              return;
+            }
+            if (!mounted) return;
+          }
+          final draft = imported?.prompt ?? _snapshot();
+          final name = await _presetName(
+            context,
+            _catalog,
+            suggested: imported?.name,
+          );
+          if (name == null || !mounted) return;
+          late int id;
+          setState(() => _saving = true);
+          _catalog = await _service.edit(key, (c) => id = c.add(name, draft));
+          if (mounted) _switchTo(id);
+        case _PresetAction.rename:
+          final name = await _presetName(context, _catalog, rename: _presetId);
+          if (name == null || !mounted) return;
+          setState(() => _saving = true);
+          _catalog = await _service.edit(key, (c) => c.rename(_presetId, name));
+        case _PresetAction.delete:
+          if (await CommonDialog.showConfirmation(
+                    context: context,
+                    title: l.commonDeleteConfirmTitle,
+                    content: l.commonDeleteConfirmContent(
+                      _catalog.named[_presetId]!.name,
+                    ),
+                    isDestructive: true,
+                    confirmText: l.commonDelete,
+                  ) !=
+                  true ||
+              !mounted) {
+            return;
+          }
+          setState(() => _saving = true);
+          _catalog = await _service.edit(key, (c) => c.remove(_presetId));
+          if (mounted) _switchTo(_catalog.selected);
+        case _PresetAction.assign:
+          final selected = await _chooseAssignments(context, _catalog);
+          if (selected == null || !mounted) return;
+          setState(() => _saving = true);
+          _catalog = await _service.edit(key, (c) {
+            for (final id in {...selected.keys, ..._catalog.assignments.keys}) {
+              if (selected[id] != _catalog.assignments[id]) {
+                c.assign(selected[id], characterId: id);
+              }
+            }
+          });
+      }
+      if (mounted) {
+        CommonDialog.showSnackBar(context: context, message: l.auxSaveSuccess);
+      }
+    } catch (e) {
+      if (mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: l.auxSaveFailed(e.toString()),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _managing = false;
+        });
+      }
+    }
+  }
 
   AuxiliaryPrompt _snapshot() => AuxiliaryPrompt(
     key: widget.promptKey,
     role: _drafts.first.role,
+    generation: _generation,
     contentNative: _drafts.first.native.text,
     contentEnglish: _drafts.first.english.text,
     additionalMessages: _drafts.skip(1).map((d) => d.toMessage()).toList(),
@@ -137,25 +302,16 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     try {
-      if (reset) {
-        final restored = await _service.resetToDefaults(widget.promptKey);
-        if (!mounted) return;
-        setState(() => _apply(restored));
-        if (_scroll.hasClients) _scroll.jumpTo(0);
-      } else {
-        final first = _drafts.first;
-        await _service.upsert(
-          key: widget.promptKey,
-          role: first.role,
-          contentNative: first.native.text,
-          contentEnglish: first.english.text,
-          additionalMessages: [
-            for (final draft in _drafts.skip(1)) draft.toMessage(),
-          ],
-          useEnglish: _useEnglish,
-        );
-      }
+      final draft =
+          reset ? await _service.defaultPrompt(widget.promptKey) : _snapshot();
+      await _service.save(draft, presetId: _presetId);
+      _catalog = await _service.catalog(widget.promptKey);
       if (!mounted) return;
+      if (reset) {
+        setState(() => _apply(draft));
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      }
+      _dirty = false;
       widget.onDirtyChanged?.call(false);
       CommonDialog.showSnackBar(context: context, message: l10n.auxSaveSuccess);
     } catch (e) {
@@ -278,6 +434,28 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _PresetBar(
+                  catalog: _catalog,
+                  id: _presetId,
+                  onSelect: _busy ? null : _select,
+                  onActivate: _busy ? null : () => _manage(),
+                  onAction: _busy ? null : _manage,
+                ),
+                if (_generation.toJson().isNotEmpty)
+                  TextButton.icon(
+                    icon: const Icon(Icons.tune),
+                    label: Text(
+                      [
+                        if (_generation.modelId != null) _generation.modelId!,
+                        if (_generation.temperature != null)
+                          'T=${_generation.temperature}',
+                        if (_generation.maxOutputTokens != null)
+                          '${l10n.auxPresetLimit} ${_generation.maxOutputTokens}',
+                      ].join(' · '),
+                    ),
+                    onPressed:
+                        _busy ? null : () => _manage(_PresetAction.generation),
+                  ),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,

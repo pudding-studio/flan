@@ -6,6 +6,7 @@ import '../../models/chat/unified_model.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../ai_service.dart';
 import '../auxiliary_prompt_service.dart';
+import '../chat_model_resolver.dart';
 import 'agent_executor.dart';
 import 'agent_tool.dart';
 
@@ -40,7 +41,7 @@ class AgentService {
       return '- ${schema['name']}: ${schema['description']}$paramSection';
     }).join('\n\n');
 
-  Future<AuxiliaryPromptRequest> _buildPrompt(String outputLanguage) {
+  Future<AuxiliaryPromptRequest> buildPrompt(String outputLanguage) {
     return AuxiliaryPromptService.instance.prepare(
       AuxiliaryPromptKey.flanAgentSystem,
       variables: {'tools': toolDescriptions, 'output_language': outputLanguage},
@@ -52,9 +53,13 @@ class AgentService {
     required List<ChatMessage> chatHistory,
     required UnifiedModel model,
     String outputLanguage = 'English',
+    AuxiliaryPromptRequest? prepared,
   }) async {
     final contents = _buildContents(chatHistory, userText);
-    return _executeLoop(contents, model, outputLanguage: outputLanguage);
+    final prompt = prepared ?? await buildPrompt(outputLanguage);
+    final id = prompt.generation.modelId;
+    return _executeLoop(contents, id != null && id != model.id ?
+      await ChatModelResolver.loadStored(id) : model, prompt);
   }
 
   List<Map<String, dynamic>> _buildContents(
@@ -81,18 +86,17 @@ class AgentService {
 
   Future<AgentMessage> _executeLoop(
     List<Map<String, dynamic>> contents,
-    UnifiedModel model, {
-    String outputLanguage = 'English',
-  }) async {
+    UnifiedModel model, AuxiliaryPromptRequest prompt,
+  ) async {
     final allToolResults = <AgentToolResult>[];
     UsageMetadata? lastUsage;
-    final prompt = await _buildPrompt(outputLanguage);
 
     for (int i = 0; i < maxToolIterations; i++) {
       final response = await _aiService.sendMessage(
         systemPrompt: prompt.systemPrompt,
         contents: prompt.withHistory(contents),
         model: model,
+        promptParameters: prompt.generation.parameters(),
         logType: 'agent',
       );
 

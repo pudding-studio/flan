@@ -325,6 +325,63 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auxPreviewMood => 'コミュニティの雰囲気';
 
   @override
+  String get auxPreset => 'プリセット';
+
+  @override
+  String get auxBase => '基本プロンプト';
+
+  @override
+  String get auxPresetSaveAs => '編集中の内容を新規保存';
+
+  @override
+  String get auxPresetSelect => '全体に適用';
+
+  @override
+  String get auxPresetCharacters => 'キャラクター別に設定';
+
+  @override
+  String get auxPresetInherit => '共通設定に従う';
+
+  @override
+  String get auxPresetRename => '名前を変更';
+
+  @override
+  String get auxPresetNameError => '空欄または重複する名前です。';
+
+  @override
+  String get auxPresetNoCharacter => 'キャラクターがありません。';
+
+  @override
+  String get auxPresetGeneration => '生成設定';
+
+  @override
+  String get auxPresetTemperature => '温度 (0～2)';
+
+  @override
+  String get auxPresetLimit => '最大出力トークン';
+
+  @override
+  String get auxPresetModel => 'モデル';
+
+  @override
+  String get auxPresetInvalid => '温度は0～2、トークン上限は正の整数を入力してください。';
+
+  @override
+  String get auxPresetImport => 'JSONから新規プリセットを読み込む';
+
+  @override
+  String get auxPresetExport => '編集中の内容をJSONで書き出す';
+
+  @override
+  String get auxPresetBadFile => 'この機能用のプリセットファイルか確認してください。';
+
+  @override
+  String get auxPresetInherited => '機能設定を使用';
+
+  @override
+  String get auxPresetAssignmentHelp => '未指定の場合は共通設定を使用します。';
+
+  @override
   String get auxLanguageNative => '自国語';
 
   @override

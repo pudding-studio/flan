@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../database/database_helper.dart';
 import '../../database/prompt_persistence.dart';
-import '../../models/prompt/auxiliary_prompt.dart';
+import '../../models/prompt/auxiliary_catalog.dart';
 import '../../utils/log_redaction.dart';
 import 'backup_preferences.dart';
 
@@ -152,7 +152,7 @@ class WebBackupService {
             if (backupSchemaVersion < 61 && name == 'chat_message_metadata') {
               decoded['agent_summarized'] = decoded['is_pinned'] == 1 ? 1 : 0;
             }
-            if (name == 'auxiliary_prompts') AuxiliaryPrompt.fromMap(decoded);
+            if (name == 'auxiliary_prompts') AuxiliaryCatalog.fromRow(decoded);
             batch.insert(
               name,
               name == 'chat_logs' ? LogRedaction.row(decoded) : decoded,

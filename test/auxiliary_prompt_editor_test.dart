@@ -94,6 +94,40 @@ void main() {
     }
   });
 
+  testWidgets('save a draft as a preset and explicitly activate it', (
+    tester,
+  ) async {
+    await _open(tester, single: true, language: 'en');
+    await tester.enterText(_body(0), 'Unsaved variation');
+    await _tap(tester, find.byTooltip('Preset'));
+    await _tap(tester, find.text('Save draft as new preset'));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Example',
+    );
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
+      ),
+    );
+    await _ready(tester);
+    expect(
+      (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+      '원문 snsGenerate',
+    );
+    await _tap(tester, find.byIcon(Icons.star_border));
+    await _ready(tester);
+    expect(
+      (await tester.runAsync(() => _service.get(_generate)))!.contentNative,
+      'Unsaved variation',
+    );
+  });
+
   testWidgets(
     'edit, reorder, delete and save bilingual messages on a small screen',
     (tester) async {

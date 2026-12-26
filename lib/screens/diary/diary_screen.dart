@@ -151,7 +151,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
     });
   }
 
-  Future<UnifiedModel> _getModel() async {
+  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
+    final override = prompt.generation.modelId;
+    if (override != null) return ChatModelResolver.loadStored(override);
     final diaryProvider = context.read<DiaryModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
     final l10n = AppLocalizations.of(context);
@@ -226,9 +228,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
           : summaries;
       final summaryText = relevantSummaries.map((s) => s.summaryContent).join('\n\n');
 
-      final model = await _getModel();
       final prompt = await AuxiliaryPromptService.instance.prepare(
         AuxiliaryPromptKey.diaryGenerate,
+        characterId: widget.characterId,
         variables: {'output_language': outputLanguage},
       );
       final userMessage = 'Target date: $date\n\n'
@@ -239,7 +241,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
       final response = await _aiService.sendMessage(
         systemPrompt: prompt.systemPrompt,
         contents: prompt.withUser(userMessage),
-        model: model,
+        model: await _getModel(prompt),
+        promptParameters: prompt.generation.parameters(),
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
         logType: 'diary',

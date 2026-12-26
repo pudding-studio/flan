@@ -109,6 +109,9 @@ void main() {
       await db.execute(
         'ALTER TABLE auxiliary_prompts DROP COLUMN additional_messages',
       );
+      for (final field in ['generation', 'catalog']) {
+        await db.execute('ALTER TABLE auxiliary_prompts DROP COLUMN $field');
+      }
       await db.setVersion(63);
       await helper.reopenDatabase();
       final read = await service.get(key);
@@ -210,6 +213,10 @@ void main() {
 
       for (final broken in <void Function(dynamic data, dynamic row)>[
         (_, row) => row['role'] = 'other',
+        (_, row) =>
+            row['catalog'] =
+                '{"next":2,"presets":[],"selected":1,"assignments":{}}',
+        (_, row) => row['generation'] = '{"temperature":10}',
         (_, row) => row['additional_messages'] = '{"invalid":true}',
         (_, row) => row['additional_messages'] = '[{"role":"other"}]',
       ]) {
@@ -223,6 +230,8 @@ void main() {
       expect((await service.get(key)).toMap(), saved.toMap());
       final legacy = change((data, row) {
         data['schema_version'] = 63;
+        row.remove('catalog');
+        row.remove('generation');
         row.remove('role');
         row.remove('additional_messages');
       });

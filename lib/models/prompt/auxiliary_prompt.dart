@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'prompt_parameters.dart';
+
 /// Identifies an auxiliary (non-chat) prompt stored in `auxiliary_prompts`.
 /// Each key maps 1:1 to a default asset file and a specific feature that
 /// previously loaded its system prompt directly from bundled text assets.
@@ -16,6 +18,10 @@ enum AuxiliaryPromptKey {
 }
 
 extension AuxiliaryPromptKeyX on AuxiliaryPromptKey {
+  bool get supportsCharacter =>
+      this != AuxiliaryPromptKey.chatTranslation &&
+      this != AuxiliaryPromptKey.flanAgentSystem;
+
   String get storageKey {
     switch (this) {
       case AuxiliaryPromptKey.flanAgentSystem:
@@ -102,7 +108,49 @@ class AuxiliaryPromptMessage {
   }
 }
 
+class AuxiliaryGeneration {
+  final String? modelId;
+  final double? temperature;
+  final int? maxOutputTokens;
+  const AuxiliaryGeneration({
+    this.modelId,
+    this.temperature,
+    this.maxOutputTokens,
+  });
+
+  Map<String, dynamic> toJson() => {
+    if (modelId != null) 'model': modelId,
+    if (temperature != null) 'temperature': temperature,
+    if (maxOutputTokens != null) 'maxOutputTokens': maxOutputTokens,
+  };
+
+  factory AuxiliaryGeneration.fromJson(Map<String, dynamic> data) {
+    final id = data['model'];
+    final t = data['temperature'];
+    final limit = data['maxOutputTokens'];
+    if (id != null && (id is! String || id.trim().isEmpty) ||
+        t != null && (t is! num || !t.isFinite || t < 0 || t > 2) ||
+        limit != null && (limit is! int || limit < 1 || limit > 2147483647)) {
+      throw const FormatException('Invalid generation settings');
+    }
+    return AuxiliaryGeneration(
+      modelId: id,
+      temperature: (t as num?)?.toDouble(),
+      maxOutputTokens: limit,
+    );
+  }
+
+  PromptParameters? parameters([PromptParameters? defaults]) {
+    if (temperature == null && maxOutputTokens == null) return defaults;
+    return (defaults ?? const PromptParameters()).copyWith(
+      temperature: temperature ?? defaults?.temperature,
+      maxOutputTokens: maxOutputTokens ?? defaults?.maxOutputTokens,
+    );
+  }
+}
+
 class AuxiliaryPrompt {
+  final AuxiliaryGeneration generation;
   final int? id;
   final AuxiliaryPromptKey key;
   final List<AuxiliaryPromptMessage> messages;
@@ -111,6 +159,7 @@ class AuxiliaryPrompt {
 
   AuxiliaryPrompt({
     this.id,
+    this.generation = const AuxiliaryGeneration(),
     required this.key,
     required String contentNative,
     required String contentEnglish,
@@ -133,6 +182,7 @@ class AuxiliaryPrompt {
 
   AuxiliaryPrompt copyWith({
     int? id,
+    AuxiliaryGeneration? generation,
     AuxiliaryPromptKey? key,
     String? contentNative,
     String? contentEnglish,
@@ -143,6 +193,7 @@ class AuxiliaryPrompt {
   }) {
     return AuxiliaryPrompt(
       id: id ?? this.id,
+      generation: generation ?? this.generation,
       key: key ?? this.key,
       contentNative: contentNative ?? this.contentNative,
       contentEnglish: contentEnglish ?? this.contentEnglish,
@@ -158,6 +209,7 @@ class AuxiliaryPrompt {
   Map<String, dynamic> toMap() => {
     if (id != null) 'id': id,
     'prompt_key': key.storageKey,
+    'generation': jsonEncode(generation.toJson()),
     ...messages.first.toMap(),
     'additional_messages': jsonEncode([
       for (final m in messages.skip(1)) m.toMap(),
@@ -178,6 +230,9 @@ class AuxiliaryPrompt {
     }
     return AuxiliaryPrompt(
       id: map['id'] as int?,
+      generation: AuxiliaryGeneration.fromJson(
+        jsonDecode(map['generation'] as String? ?? '{}'),
+      ),
       key: key,
       contentNative: map['content_native'] as String? ?? '',
       contentEnglish: map['content_english'] as String? ?? '',

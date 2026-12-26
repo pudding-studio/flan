@@ -326,6 +326,63 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxPreviewMood => '커뮤니티 분위기';
 
   @override
+  String get auxPreset => '프리셋';
+
+  @override
+  String get auxBase => '기본 프롬프트';
+
+  @override
+  String get auxPresetSaveAs => '편집본을 새 프리셋으로 저장';
+
+  @override
+  String get auxPresetSelect => '모두에게 적용';
+
+  @override
+  String get auxPresetCharacters => '캐릭터별 지정';
+
+  @override
+  String get auxPresetInherit => '공통 설정 따르기';
+
+  @override
+  String get auxPresetRename => '이름 바꾸기';
+
+  @override
+  String get auxPresetNameError => '이름이 비어 있거나 중복됩니다.';
+
+  @override
+  String get auxPresetNoCharacter => '등록된 캐릭터가 없습니다.';
+
+  @override
+  String get auxPresetGeneration => '생성 설정';
+
+  @override
+  String get auxPresetTemperature => '온도 (0~2)';
+
+  @override
+  String get auxPresetLimit => '최대 출력 토큰';
+
+  @override
+  String get auxPresetModel => '모델';
+
+  @override
+  String get auxPresetInvalid => '온도는 0~2, 출력 토큰은 양의 정수로 입력하세요.';
+
+  @override
+  String get auxPresetImport => 'JSON에서 새 프리셋 가져오기';
+
+  @override
+  String get auxPresetExport => '편집본을 JSON으로 내보내기';
+
+  @override
+  String get auxPresetBadFile => '이 기능에 맞는 프리셋 파일인지 확인하세요.';
+
+  @override
+  String get auxPresetInherited => '기능 설정 사용';
+
+  @override
+  String get auxPresetAssignmentHelp => '지정하지 않으면 공통 프리셋을 사용합니다.';
+
+  @override
   String get auxLanguageNative => '자국어';
 
   @override

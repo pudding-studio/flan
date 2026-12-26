@@ -718,6 +718,120 @@ abstract class AppLocalizations {
   /// **'커뮤니티 분위기'**
   String get auxPreviewMood;
 
+  /// No description provided for @auxPreset.
+  ///
+  /// In ko, this message translates to:
+  /// **'프리셋'**
+  String get auxPreset;
+
+  /// No description provided for @auxBase.
+  ///
+  /// In ko, this message translates to:
+  /// **'기본 프롬프트'**
+  String get auxBase;
+
+  /// No description provided for @auxPresetSaveAs.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집본을 새 프리셋으로 저장'**
+  String get auxPresetSaveAs;
+
+  /// No description provided for @auxPresetSelect.
+  ///
+  /// In ko, this message translates to:
+  /// **'모두에게 적용'**
+  String get auxPresetSelect;
+
+  /// No description provided for @auxPresetCharacters.
+  ///
+  /// In ko, this message translates to:
+  /// **'캐릭터별 지정'**
+  String get auxPresetCharacters;
+
+  /// No description provided for @auxPresetInherit.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 설정 따르기'**
+  String get auxPresetInherit;
+
+  /// No description provided for @auxPresetRename.
+  ///
+  /// In ko, this message translates to:
+  /// **'이름 바꾸기'**
+  String get auxPresetRename;
+
+  /// No description provided for @auxPresetNameError.
+  ///
+  /// In ko, this message translates to:
+  /// **'이름이 비어 있거나 중복됩니다.'**
+  String get auxPresetNameError;
+
+  /// No description provided for @auxPresetNoCharacter.
+  ///
+  /// In ko, this message translates to:
+  /// **'등록된 캐릭터가 없습니다.'**
+  String get auxPresetNoCharacter;
+
+  /// No description provided for @auxPresetGeneration.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성 설정'**
+  String get auxPresetGeneration;
+
+  /// No description provided for @auxPresetTemperature.
+  ///
+  /// In ko, this message translates to:
+  /// **'온도 (0~2)'**
+  String get auxPresetTemperature;
+
+  /// No description provided for @auxPresetLimit.
+  ///
+  /// In ko, this message translates to:
+  /// **'최대 출력 토큰'**
+  String get auxPresetLimit;
+
+  /// No description provided for @auxPresetModel.
+  ///
+  /// In ko, this message translates to:
+  /// **'모델'**
+  String get auxPresetModel;
+
+  /// No description provided for @auxPresetInvalid.
+  ///
+  /// In ko, this message translates to:
+  /// **'온도는 0~2, 출력 토큰은 양의 정수로 입력하세요.'**
+  String get auxPresetInvalid;
+
+  /// No description provided for @auxPresetImport.
+  ///
+  /// In ko, this message translates to:
+  /// **'JSON에서 새 프리셋 가져오기'**
+  String get auxPresetImport;
+
+  /// No description provided for @auxPresetExport.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집본을 JSON으로 내보내기'**
+  String get auxPresetExport;
+
+  /// No description provided for @auxPresetBadFile.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기능에 맞는 프리셋 파일인지 확인하세요.'**
+  String get auxPresetBadFile;
+
+  /// No description provided for @auxPresetInherited.
+  ///
+  /// In ko, this message translates to:
+  /// **'기능 설정 사용'**
+  String get auxPresetInherited;
+
+  /// No description provided for @auxPresetAssignmentHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'지정하지 않으면 공통 프리셋을 사용합니다.'**
+  String get auxPresetAssignmentHelp;
+
   /// No description provided for @auxLanguageNative.
   ///
   /// In ko, this message translates to:

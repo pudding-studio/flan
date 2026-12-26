@@ -107,7 +107,9 @@ class _NewsScreenState extends State<NewsScreen> {
     });
   }
 
-  Future<UnifiedModel> _getModel() async {
+  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
+    final override = prompt.generation.modelId;
+    if (override != null) return ChatModelResolver.loadStored(override);
     final communityProvider = context.read<CommunityModelProvider>();
     final chatProvider = context.read<ChatModelSettingsProvider>();
     final l10n = AppLocalizations.of(context);
@@ -159,7 +161,6 @@ class _NewsScreenState extends State<NewsScreen> {
     setState(() => _isGenerating = true);
 
     try {
-      final model = await _getModel();
       final worldNow = DateFormatter.parseMetadataDateTime(
             _latestMetadata?.date,
             _latestMetadata?.time,
@@ -172,10 +173,6 @@ class _NewsScreenState extends State<NewsScreen> {
       final topics = List<String>.from(_allTopics)..shuffle();
       final selectedTopics = topics.take(2).toList();
 
-      final prompt = await AuxiliaryPromptService.instance.prepare(
-        AuxiliaryPromptKey.newsGenerate,
-        variables: {'output_language': outputLanguage},
-      );
       String latestArticleInfo = '';
       if (_articles.isNotEmpty) {
         final latestStr = DateFormatter.formatPromptDateTime(_articles.first.time);
@@ -196,10 +193,17 @@ class _NewsScreenState extends State<NewsScreen> {
           '$worldview';
 
       if (!_pending.containsKey(0)) {
+        final prompt = await AuxiliaryPromptService.instance.prepare(
+          AuxiliaryPromptKey.newsGenerate,
+          characterId: widget.characterId,
+          variables: {'output_language': outputLanguage},
+        );
+        if (!mounted) return;
         final response = await _aiService.sendMessage(
           systemPrompt: prompt.systemPrompt,
           contents: prompt.withUser(userMessage),
-          model: model,
+          model: await _getModel(prompt),
+          promptParameters: prompt.generation.parameters(),
           characterId: widget.characterId,
           chatRoomId: widget.chatRoomId,
           logType: 'news',
@@ -209,7 +213,7 @@ class _NewsScreenState extends State<NewsScreen> {
       }
 
       // Step 2: Generate event-based articles
-      await _generateEventArticles(model, nowStr, latestArticleInfo, worldview, outputLanguage);
+      await _generateEventArticles(nowStr, latestArticleInfo, worldview, outputLanguage);
 
       if (!mounted) return;
       final ids=await CommunityStore(widget.chatRoomId).publishNews(
@@ -229,7 +233,6 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   Future<void> _generateEventArticles(
-    UnifiedModel model,
     String nowStr,
     String latestArticleInfo,
     String worldview,
@@ -250,6 +253,7 @@ class _NewsScreenState extends State<NewsScreen> {
 
     final prompt = await AuxiliaryPromptService.instance.prepare(
       AuxiliaryPromptKey.newsEventGenerate,
+      characterId: widget.characterId,
       variables: {'output_language': outputLanguage},
     );
     for (final event in toProcess) {
@@ -267,7 +271,8 @@ class _NewsScreenState extends State<NewsScreen> {
       final eventResponse = await _aiService.sendMessage(
         systemPrompt: prompt.systemPrompt,
         contents: prompt.withUser(eventMessage),
-        model: model,
+        model: await _getModel(prompt),
+        promptParameters: prompt.generation.parameters(),
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
         logType: 'news',

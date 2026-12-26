@@ -119,7 +119,7 @@ class AgentSummaryService {
         return;
       }
 
-      final setup = await _loadExtractionSetup();
+      final setup = await _loadExtractionSetup(chatRoomId);
       if (setup == null) return;
 
       final byId = {for (final m in allMessages) if (m.id != null) m.id!: m};
@@ -160,7 +160,7 @@ class AgentSummaryService {
     );
     if (range == null) throw Exception('No messages found in summary range');
 
-    final setup = await _loadExtractionSetup();
+    final setup = await _loadExtractionSetup(chatRoomId);
     if (setup == null) throw Exception('Auto summary settings not found');
     final byId = {for (final m in allMessages) if (m.id != null) m.id!: m};
     final messages = [for (final id in range.messageIds) byId[id]!];
@@ -172,18 +172,22 @@ class AgentSummaryService {
     _logSuccess('Manual agent summary up to pin $pinMessageId');
   }
 
-  Future<({UnifiedModel model, PromptParameters? parameters})?>
-      _loadExtractionSetup() async {
+  Future<({UnifiedModel model, PromptParameters? parameters, AuxiliaryPromptRequest prompt})?>
+      _loadExtractionSetup(int chatRoomId) async {
     final settings = await _db.getAutoSummarySettings(0);
     if (settings == null) return null;
     PromptParameters? parameters;
     if (settings.parameters != null && settings.parameters!.isNotEmpty) {
       parameters = PromptParameters.fromJson(jsonDecode(settings.parameters!));
     }
-    final model = settings.useSubModel
+    final prompt = await _loadExtractionPrompt(chatRoomId);
+    final override = prompt.generation.modelId;
+    final model = override != null
+        ? await ChatModelResolver.loadStored(override)
+        : settings.useSubModel
         ? await ChatModelResolver.loadSecondary()
         : await ChatModelResolver.loadStored(settings.summaryModel);
-    return (model: model, parameters: parameters);
+    return (model: model, parameters: prompt.generation.parameters(parameters), prompt: prompt);
   }
 
   /// Extracts entries from one range and merges them; false when the AI
@@ -191,11 +195,11 @@ class AgentSummaryService {
   Future<bool> _summarizeRange(
     int chatRoomId,
     List<ChatMessage> messages,
-    ({UnifiedModel model, PromptParameters? parameters}) setup,
+    ({UnifiedModel model, PromptParameters? parameters, AuxiliaryPromptRequest prompt}) setup,
   ) async {
     final context = await _buildContext(chatRoomId, messages);
     final extracted = await _extractStructuredData(
-        context, setup.model, setup.parameters, chatRoomId);
+        context, setup.model, setup.parameters, setup.prompt, chatRoomId);
     if (extracted == null) return false;
     await _mergeEntries(chatRoomId, extracted);
     return true;
@@ -234,9 +238,9 @@ class AgentSummaryService {
     _AgentContext context,
     UnifiedModel model,
     PromptParameters? promptParameters,
+    AuxiliaryPromptRequest prompt,
     int chatRoomId,
   ) async {
-    final prompt = await _loadExtractionPrompt();
     final userContent = _buildExtractionUserContent(context);
 
     _log('Sending extraction request (${context.recentMessages.length} messages, ${context.existingEntries.length} existing entries)');
@@ -282,10 +286,11 @@ class AgentSummaryService {
     return text;
   }
 
-  Future<AuxiliaryPromptRequest> _loadExtractionPrompt() async {
+  Future<AuxiliaryPromptRequest> _loadExtractionPrompt(int chatRoomId) async {
     try {
       return await AuxiliaryPromptService.instance.prepare(
         AuxiliaryPromptKey.agentSummary,
+        characterId: (await _db.readChatRoom(chatRoomId))?.characterId,
         fallback: fallbackExtractionPrompt,
       );
     } catch (e) {

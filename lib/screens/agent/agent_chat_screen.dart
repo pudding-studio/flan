@@ -135,14 +135,20 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
     if (text.isEmpty && !isRetry) return;
 
     final chatModelProvider = context.read<ChatModelSettingsProvider>();
+    final l10n = AppLocalizations.of(context);
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
     setState(() => _isSending = true);
     try {
-      final model = await ChatModelResolver.resolve(
+      final prompt = await _agentService.buildPrompt(outputLanguage);
+      if (!mounted) return;
+      final override = prompt.generation.modelId;
+      final model = override != null
+          ? await ChatModelResolver.loadStored(override)
+          : await ChatModelResolver.resolve(
         provider: chatModelProvider,
         preset: _modelPreset,
         customModelId: _agentModelId,
-        l10n: AppLocalizations.of(context),
+        l10n: l10n,
       );
       if (!mounted) return;
       if (_messageController.text.trim() == text) _messageController.clear();
@@ -179,6 +185,7 @@ class _AgentChatScreenState extends State<AgentChatScreen> {
         chatHistory: _messages.take(_messages.length - 1).toList(),
         model: model,
         outputLanguage: outputLanguage,
+        prepared: prompt,
       );
 
       // Save assistant response (strip tool_call blocks for display)
