@@ -77,6 +77,7 @@ class _CharacterScreenState extends State<CharacterScreen> {
         (e) => e.name == sortMethodString,
         orElse: () => SortMethod.createdAtDesc,
       );
+      _sortCharacters();
     });
   }
 
@@ -185,21 +186,20 @@ class _CharacterScreenState extends State<CharacterScreen> {
   }
 
   Future<void> _reorderCharacters(int oldIndex, int newIndex) async {
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
+    if (oldIndex == newIndex ||
+        oldIndex < 0 || oldIndex >= _characters.length ||
+        newIndex < 0 || newIndex >= _characters.length) {
+      return;
     }
-
-    setState(() {
-      final character = _characters.removeAt(oldIndex);
-      _characters.insert(newIndex, character);
-    });
+    final ordered = List<Character>.of(_characters);
+    ordered.insert(newIndex, ordered.removeAt(oldIndex));
+    for (var i = 0; i < ordered.length; i++) {
+      ordered[i] = ordered[i].copyWith(sortOrder: i);
+    }
+    setState(() => _characters = ordered);
 
     try {
-      for (int i = 0; i < _characters.length; i++) {
-        final updatedCharacter = _characters[i].copyWith(sortOrder: i);
-        await _db.updateCharacter(updatedCharacter);
-        _characters[i] = updatedCharacter;
-      }
+      await _db.updateCharacterOrder(ordered.map((character) => character.id!));
     } catch (e) {
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -845,7 +845,8 @@ class _CharacterScreenState extends State<CharacterScreen> {
       return ReorderableListView.builder(
         padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16.0),
         itemCount: _characters.length,
-        onReorder: _reorderCharacters,
+        // The list reports a slot before removal. The grid reports the final index.
+        onReorder: (from, to) => _reorderCharacters(from, from < to ? to - 1 : to),
         itemBuilder: (context, index) {
           return Padding(
             key: ValueKey(_characters[index].id),

@@ -1753,6 +1753,30 @@ class DatabaseHelper {
     );
   }
 
+  Future<void> updateCharacterOrder(Iterable<int> characterIds) async {
+    final ids = characterIds.toList(growable: false);
+    if (ids.isEmpty) return;
+    if (ids.toSet().length != ids.length) {
+      throw ArgumentError('Duplicate character in order');
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (var index = 0; index < ids.length; index++) {
+        batch.update(
+          'characters',
+          {'sort_order': index},
+          where: 'id = ?',
+          whereArgs: [ids[index]],
+        );
+      }
+      final counts = await batch.commit();
+      if (counts.any((count) => count != 1)) {
+        throw StateError('Character removed during reorder');
+      }
+    });
+  }
+
   Future<int> deleteCharacter(int id) async {
     if (id <= 0) return 0;
     final db = await database;
