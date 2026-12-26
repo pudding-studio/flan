@@ -1707,6 +1707,24 @@ class AppLocalizationsKo extends AppLocalizations {
   String get promptEditTabOther => '기타설정';
 
   @override
+  String get promptTemplateSystem => '시스템';
+
+  @override
+  String get promptTemplateCharacter => '시스템 프롬프트';
+
+  @override
+  String get promptTemplateUser => '사용자 정보';
+
+  @override
+  String get promptTemplateSummary => '요약 기록';
+
+  @override
+  String get promptTemplateHistory => '채팅 기록';
+
+  @override
+  String get promptTemplateInstruction => '시스템 지시';
+
+  @override
   String get promptEditNameLabel => '프롬프트 이름';
 
   @override

@@ -3214,6 +3214,42 @@ abstract class AppLocalizations {
   /// **'기타설정'**
   String get promptEditTabOther;
 
+  /// No description provided for @promptTemplateSystem.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템'**
+  String get promptTemplateSystem;
+
+  /// No description provided for @promptTemplateCharacter.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템 프롬프트'**
+  String get promptTemplateCharacter;
+
+  /// No description provided for @promptTemplateUser.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용자 정보'**
+  String get promptTemplateUser;
+
+  /// No description provided for @promptTemplateSummary.
+  ///
+  /// In ko, this message translates to:
+  /// **'요약 기록'**
+  String get promptTemplateSummary;
+
+  /// No description provided for @promptTemplateHistory.
+  ///
+  /// In ko, this message translates to:
+  /// **'채팅 기록'**
+  String get promptTemplateHistory;
+
+  /// No description provided for @promptTemplateInstruction.
+  ///
+  /// In ko, this message translates to:
+  /// **'시스템 지시'**
+  String get promptTemplateInstruction;
+
   /// No description provided for @promptEditNameLabel.
   ///
   /// In ko, this message translates to:

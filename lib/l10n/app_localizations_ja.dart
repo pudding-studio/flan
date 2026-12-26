@@ -1699,6 +1699,24 @@ class AppLocalizationsJa extends AppLocalizations {
   String get promptEditTabOther => 'その他';
 
   @override
+  String get promptTemplateSystem => 'システム';
+
+  @override
+  String get promptTemplateCharacter => 'システムプロンプト';
+
+  @override
+  String get promptTemplateUser => 'ユーザー情報';
+
+  @override
+  String get promptTemplateSummary => '要約履歴';
+
+  @override
+  String get promptTemplateHistory => 'チャット履歴';
+
+  @override
+  String get promptTemplateInstruction => 'システム指示';
+
+  @override
   String get promptEditNameLabel => 'プロンプト名';
 
   @override

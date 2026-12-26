@@ -1738,6 +1738,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get promptEditTabOther => 'Other';
 
   @override
+  String get promptTemplateSystem => 'System';
+
+  @override
+  String get promptTemplateCharacter => 'System prompt';
+
+  @override
+  String get promptTemplateUser => 'User information';
+
+  @override
+  String get promptTemplateSummary => 'Summaries';
+
+  @override
+  String get promptTemplateHistory => 'Chat history';
+
+  @override
+  String get promptTemplateInstruction => 'System instruction';
+
+  @override
   String get promptEditNameLabel => 'Prompt Name';
 
   @override

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'prompt_persistence.dart';
 import '../utils/character_image_storage.dart';
 import '../models/character/character.dart';
 import '../models/character/character_book_folder.dart';
@@ -2201,18 +2202,7 @@ class DatabaseHelper {
   }
 
   Future<int> deleteChatPrompt(int id) async {
-    final db = await database;
-    final rows = await db.query(
-      'chat_prompts',
-      where: 'id = ? AND is_default = 1',
-      whereArgs: [id],
-    );
-    if (rows.isNotEmpty) return 0;
-    return await db.delete(
-      'chat_prompts',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return PromptPersistence(await database).delete(id);
   }
 
   Future<bool> hasDefaultChatPrompts() async {
@@ -2224,25 +2214,7 @@ class DatabaseHelper {
   }
 
   Future<void> deleteChatPromptWithRelations(int id) async {
-    final db = await database;
-    await db.delete('prompt_condition_preset_values',
-        where: 'preset_id IN (SELECT id FROM prompt_condition_presets WHERE chat_prompt_id = ?)',
-        whereArgs: [id]);
-    await db.delete('prompt_condition_presets',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_condition_options',
-        where: 'condition_id IN (SELECT id FROM prompt_conditions WHERE chat_prompt_id = ?)',
-        whereArgs: [id]);
-    await db.delete('prompt_conditions',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_regex_rules',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_items',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('prompt_item_folders',
-        where: 'chat_prompt_id = ?', whereArgs: [id]);
-    await db.delete('chat_prompts',
-        where: 'id = ?', whereArgs: [id]);
+    await PromptPersistence(await database).delete(id, allowDefault: true);
   }
 
   Future<void> deleteDefaultChatPrompts() async {
