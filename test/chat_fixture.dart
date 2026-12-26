@@ -104,7 +104,7 @@ Future<ChatFixture> seedChat(Database db, String name) async {
     'data': '{}',
     ...dates,
   });
-  final article = {'author': name, 'time': '13:00', 'content': 'content'};
+  final article = {'author': name, 'time': created, 'content': 'content'};
   final postData = {
     ...article,
     'chat_room_id': room,
