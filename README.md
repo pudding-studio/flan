@@ -61,7 +61,7 @@ flutter run
 
 ```bash
 flutter pub get
-dart run sqflite_common_ffi_web:setup
+dart run tool/setup_web_db.dart
 flutter run -d chrome
 ```
 
