@@ -161,13 +161,10 @@ class _NewsScreenState extends State<NewsScreen> {
       final topics = List<String>.from(_allTopics)..shuffle();
       final selectedTopics = topics.take(2).toList();
 
-      final newsTemplate = await AuxiliaryPromptService.instance
-          .getEffectiveContent(AuxiliaryPromptKey.newsGenerate);
-      var systemPrompt = newsTemplate.replaceAll(
-        '{{output_language}}',
-        outputLanguage,
+      final prompt = await AuxiliaryPromptService.instance.prepare(
+        AuxiliaryPromptKey.newsGenerate,
+        variables: {'output_language': outputLanguage},
       );
-
       String latestArticleInfo = '';
       if (_articles.isNotEmpty) {
         final latestStr = DateFormatter.formatPromptDateTime(_articles.first.time);
@@ -188,13 +185,8 @@ class _NewsScreenState extends State<NewsScreen> {
           '$worldview';
 
       final response = await _aiService.sendMessage(
-        systemPrompt: systemPrompt,
-        contents: [
-          {
-            'role': 'user',
-            'parts': [{'text': userMessage}],
-          }
-        ],
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withUser(userMessage),
         model: model,
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
@@ -241,13 +233,10 @@ class _NewsScreenState extends State<NewsScreen> {
     // Limit to 3 most recent uncovered events
     final toProcess = uncovered.length > 3 ? uncovered.sublist(uncovered.length - 3) : uncovered;
 
-    final eventTemplate = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.newsEventGenerate);
-    final eventSystemPrompt = eventTemplate.replaceAll(
-      '{{output_language}}',
-      outputLanguage,
+    final prompt = await AuxiliaryPromptService.instance.prepare(
+      AuxiliaryPromptKey.newsEventGenerate,
+      variables: {'output_language': outputLanguage},
     );
-
     for (final event in toProcess) {
       final tones = List<String>.from(_allTones)..shuffle();
       final selectedTones = tones.take(2).toList();
@@ -259,13 +248,8 @@ class _NewsScreenState extends State<NewsScreen> {
           '$worldview';
 
       final eventResponse = await _aiService.sendMessage(
-        systemPrompt: eventSystemPrompt,
-        contents: [
-          {
-            'role': 'user',
-            'parts': [{'text': eventMessage}],
-          }
-        ],
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withUser(eventMessage),
         model: model,
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,

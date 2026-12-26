@@ -182,7 +182,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get settingsAuxiliaryPromptsSubtitle =>
-      '에이전트/요약/SNS 등 기능별 시스템 프롬프트 편집';
+      '에이전트, 요약, SNS 등의 메시지 역할과 본문 편집';
 
   @override
   String get settingsAutoSummary => '자동 요약';
@@ -206,7 +206,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxPromptFlanAgentTitle => 'Flan 에이전트 프롬프트';
 
   @override
-  String get auxPromptFlanAgentSubtitle => '캐릭터 탭의 캐릭터 생성용 시스템 프롬프트';
+  String get auxPromptFlanAgentSubtitle => '캐릭터 탭의 캐릭터 생성용 프롬프트';
 
   @override
   String get auxPromptChatTranslationTitle => '채팅 프롬프트 번역';
@@ -259,6 +259,25 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get auxTabNewsEventGenerate => '이벤트';
+
+  @override
+  String get auxAddMessage => '메시지 추가';
+
+  @override
+  String get auxMessageHelp =>
+      'System은 하나의 지시문으로 합쳐집니다. User와 Assistant는 작성한 순서대로 실제 입력 앞에 붙습니다.';
+
+  @override
+  String get auxMoveUp => '위로 이동';
+
+  @override
+  String get auxMoveDown => '아래로 이동';
+
+  @override
+  String get auxDeleteMessageConfirm => '이 메시지의 자국어와 영어 내용을 모두 삭제할까요?';
+
+  @override
+  String get auxPromptLoadError => '프롬프트를 불러오지 못했습니다.';
 
   @override
   String get auxLanguageNative => '자국어';

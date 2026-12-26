@@ -1,11 +1,16 @@
 import 'dart:convert';
 
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/models/chat/chat_message.dart';
 import 'package:flan/models/chat/chat_model.dart';
 import 'package:flan/models/chat/custom_model.dart';
 import 'package:flan/models/chat/custom_provider.dart';
 import 'package:flan/models/chat/unified_model.dart';
+import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/services/agent/agent_service.dart';
 import 'package:flan/services/ai_service.dart';
+import 'package:flan/services/auxiliary_prompt_service.dart';
+import 'package:flan/services/prompt_translation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -56,14 +61,14 @@ void main() {
         () => MockClient(handler),
       );
 
-  http.Response answer(ApiFormat format) => http.Response(
+  http.Response answer(ApiFormat format, [String text = 'OK']) => http.Response(
     jsonEncode(switch (format) {
       ApiFormat.gemini => {
         'candidates': [
           {
             'content': {
               'parts': [
-                {'text': 'OK'},
+                {'text': text},
               ],
             },
           },
@@ -72,13 +77,13 @@ void main() {
       ApiFormat.openai => {
         'choices': [
           {
-            'message': {'content': 'OK'},
+            'message': {'content': text},
           },
         ],
       },
       ApiFormat.claude => {
         'content': [
-          {'type': 'text', 'text': 'OK'},
+          {'type': 'text', 'text': text},
         ],
       },
     }),
@@ -119,6 +124,72 @@ void main() {
       },
     );
   }
+
+  test(
+    'agent examples appear once per tool round before prior chat turns',
+    () async {
+      final model = UnifiedModel.fromChatModel(ChatModel.gpt6Astra);
+      await (await SharedPreferences.getInstance()).setString(
+        'api_key_${model.apiKeyType}',
+        secret,
+      );
+      await AuxiliaryPromptService.instance.upsert(
+        key: AuxiliaryPromptKey.flanAgentSystem,
+        contentNative: '{{tools}}',
+        contentEnglish: '',
+        useEnglish: false,
+        additionalMessages: const [
+          AuxiliaryPromptMessage(
+            role: AuxiliaryPromptRole.user,
+            contentNative: 'example {{output_language}}',
+          ),
+          AuxiliaryPromptMessage(
+            role: AuxiliaryPromptRole.assistant,
+            contentNative: 'answer',
+          ),
+        ],
+      );
+      final rounds = <List<dynamic>>[];
+      const call = '```tool_call\n{"tool":"list_characters","args":{}}\n```';
+      final reply = await http.runWithClient(
+        () => AgentService(helper).sendMessage(
+          userText: 'input',
+          outputLanguage: 'Korean',
+          chatHistory: [
+            ChatMessage(chatRoomId: 1, role: MessageRole.user, content: 'prev'),
+            ChatMessage(
+              chatRoomId: 1,
+              role: MessageRole.assistant,
+              content: 'history',
+            ),
+          ],
+          model: model,
+        ),
+        () => MockClient((request) async {
+          rounds.add(jsonDecode(request.body)['messages']);
+          return answer(ApiFormat.openai, rounds.length == 1 ? call : 'done');
+        }),
+      );
+      expect(reply.text, 'done');
+      expect(reply.toolResults, hasLength(1));
+      expect(rounds, hasLength(2));
+      expect(rounds.first.first['content'], contains('list_characters'));
+      expect(rounds.first.skip(1), [
+        {'role': 'user', 'content': 'example Korean'},
+        {'role': 'assistant', 'content': 'answer'},
+        {'role': 'user', 'content': 'prev'},
+        {'role': 'assistant', 'content': 'history'},
+        {'role': 'user', 'content': 'input'},
+      ]);
+      expect(rounds.last.take(6), rounds.first);
+      expect(rounds.last, hasLength(8));
+      expect(rounds.last[6], {'role': 'assistant', 'content': call});
+      expect(
+        rounds.last.last['content'],
+        startsWith('Tool execution results:'),
+      );
+    },
+  );
 
   test(
     'custom Gemini accepts a models base and replaces only the key argument',
@@ -181,6 +252,71 @@ void main() {
         expect(logs.toString(), isNot(contains(secret)));
       },
     );
+    test('translation forwards editable roles to ${model.name}', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('sub_model', model.name);
+      await prefs.setString(
+        'api_key_${UnifiedModel.fromChatModel(model).apiKeyType}',
+        secret,
+      );
+      for (final instruction in ['translate', '']) {
+        await AuxiliaryPromptService.instance.upsert(
+          key: AuxiliaryPromptKey.chatTranslation,
+          contentNative: instruction,
+          contentEnglish: '',
+          useEnglish: false,
+          additionalMessages: const [
+            AuxiliaryPromptMessage(
+              role: AuxiliaryPromptRole.user,
+              contentNative: 'example',
+            ),
+            AuxiliaryPromptMessage(
+              role: AuxiliaryPromptRole.assistant,
+              contentNative: 'reply',
+            ),
+          ],
+        );
+        late Map<String, dynamic> body;
+        final result = await http.runWithClient(
+          () => PromptTranslationService().translateToEnglish('input'),
+          () => MockClient((request) async {
+            body = jsonDecode(request.body);
+            return answer(model.apiFormat);
+          }),
+        );
+        expect(result, 'OK');
+        final turns = [
+          {'role': 'user', 'content': 'example'},
+          {'role': 'assistant', 'content': 'reply'},
+          {'role': 'user', 'content': 'input'},
+        ];
+        switch (model.apiFormat) {
+          case ApiFormat.gemini:
+            expect(
+              body['systemInstruction']?['parts']?[0]?['text'],
+              instruction.isEmpty ? null : instruction,
+            );
+            expect(body['contents'], [
+              for (final turn in turns)
+                {
+                  'role': turn['role'] == 'assistant' ? 'model' : 'user',
+                  'parts': [
+                    {'text': turn['content']},
+                  ],
+                },
+            ]);
+          case ApiFormat.openai:
+            expect(body['messages'], [
+              if (instruction.isNotEmpty)
+                {'role': 'system', 'content': instruction},
+              ...turns,
+            ]);
+          case ApiFormat.claude:
+            expect(body['system'], instruction.isEmpty ? null : instruction);
+            expect(body['messages'], turns);
+        }
+      }
+    });
   }
 
   test(

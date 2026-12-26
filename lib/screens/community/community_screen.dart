@@ -155,19 +155,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  String _appendCommunitySettings(String systemPrompt, String outputLanguage) {
-    if (_character?.communityMood?.isNotEmpty == true) {
-      systemPrompt += '\n- Community mood: ${_character!.communityMood}';
-    }
-    // Use communityLanguage if explicitly set for this world, otherwise use app output language
-    final language = (_character?.communityLanguage?.isNotEmpty == true)
-        ? _character!.communityLanguage!
-        : outputLanguage;
-    final userName = _persona?.name ?? '';
-    return systemPrompt
-        .replaceAll('{{output_language}}', language)
-        .replaceAll('{{user}}', userName.isEmpty ? 'User' : userName)
-        .replaceAll('{{char}}', _character?.name ?? '');
+  Future<AuxiliaryPromptRequest> _communityPrompt(
+    AuxiliaryPromptKey key,
+    String outputLanguage,
+  ) {
+    final character = _character;
+    final language = character?.communityLanguage;
+    final mood = character?.communityMood;
+    final user = _persona?.name ?? '';
+    return AuxiliaryPromptService.instance.prepare(
+      key,
+      variables: {
+        'output_language': language?.isNotEmpty == true ? language! : outputLanguage,
+        'user': user.isEmpty ? 'User' : user,
+        'char': character?.name ?? '',
+      },
+      suffix: mood?.isNotEmpty == true ? '\n- Community mood: $mood' : '',
+    );
   }
 
   String _buildWorldviewText() {
@@ -230,9 +234,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       final storyNow = _worldNow();
       final nowStr = DateFormatter.formatPromptDateTime(storyNow);
 
-      var systemPrompt = await AuxiliaryPromptService.instance
-          .getEffectiveContent(AuxiliaryPromptKey.snsGenerate);
-      systemPrompt = _appendCommunitySettings(systemPrompt, outputLanguage);
+      final prompt = await _communityPrompt(AuxiliaryPromptKey.snsGenerate, outputLanguage);
 
       final latestPostInfo =
           '\nBase time (generate only after this time): $nowStr\n';
@@ -253,13 +255,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
           '$worldview';
 
       final response = await _aiService.sendMessage(
-        systemPrompt: systemPrompt,
-        contents: [
-          {
-            'role': 'user',
-            'parts': [{'text': userMessage}],
-          }
-        ],
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withUser(userMessage),
         model: model,
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,
@@ -468,9 +465,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }) async {
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
     final model = await _getModel();
-    var systemPrompt = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.snsPostReplies);
-    systemPrompt = _appendCommunitySettings(systemPrompt, outputLanguage);
+    final prompt = await _communityPrompt(AuxiliaryPromptKey.snsPostReplies, outputLanguage);
     final nowStr = DateFormatter.formatPromptDateTime(postTime);
     final worldview = _buildWorldviewText();
 
@@ -482,10 +477,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
         'Title: $title\nContent: $content';
 
     final response = await _aiService.sendMessage(
-      systemPrompt: systemPrompt,
-      contents: [
-        {'role': 'user', 'parts': [{'text': userMessage}]}
-      ],
+      systemPrompt: prompt.systemPrompt,
+      contents: prompt.withUser(userMessage),
       model: model,
       characterId: widget.characterId,
       chatRoomId: widget.chatRoomId,
@@ -512,9 +505,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }) async {
     final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
     final model = await _getModel();
-    var systemPrompt = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.snsCommentReplies);
-    systemPrompt = _appendCommunitySettings(systemPrompt, outputLanguage);
+    final prompt = await _communityPrompt(AuxiliaryPromptKey.snsCommentReplies, outputLanguage);
     final latestComment = _latestCommentTime(post);
     final nowStr = DateFormatter.formatPromptDateTime(latestComment);
     final worldview = _buildWorldviewText();
@@ -534,10 +525,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
         '## Existing Comments\n$existingComments$nicknameNote';
 
     final response = await _aiService.sendMessage(
-      systemPrompt: systemPrompt,
-      contents: [
-        {'role': 'user', 'parts': [{'text': userMessage}]}
-      ],
+      systemPrompt: prompt.systemPrompt,
+      contents: prompt.withUser(userMessage),
       model: model,
       characterId: widget.characterId,
       chatRoomId: widget.chatRoomId,

@@ -182,7 +182,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAuxiliaryPromptsSubtitle =>
-      'Edit per-feature system prompts (agent, summary, SNS, etc.)';
+      'Edit message roles and text for agents, summaries, SNS and more';
 
   @override
   String get settingsAutoSummary => 'Auto Summary';
@@ -207,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get auxPromptFlanAgentSubtitle =>
-      'System prompt for character generation in the Character tab';
+      'Prompt for character generation in the Character tab';
 
   @override
   String get auxPromptChatTranslationTitle => 'Chat Prompt Translation';
@@ -262,6 +262,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get auxTabNewsEventGenerate => 'Event';
+
+  @override
+  String get auxAddMessage => 'Add message';
+
+  @override
+  String get auxMessageHelp =>
+      'System messages are combined into one instruction. User and Assistant messages appear in order before the actual input.';
+
+  @override
+  String get auxMoveUp => 'Move up';
+
+  @override
+  String get auxMoveDown => 'Move down';
+
+  @override
+  String get auxDeleteMessageConfirm =>
+      'Delete this message in both languages?';
+
+  @override
+  String get auxPromptLoadError => 'Could not load this prompt.';
 
   @override
   String get auxLanguageNative => 'Native';

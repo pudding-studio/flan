@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 const _suites = [
   'api_key_selection',
   'app_startup',
+  'auxiliary_messages',
   'backup_screen',
   'cbs/cbs_risu_conformance',
   'character_book_lore',

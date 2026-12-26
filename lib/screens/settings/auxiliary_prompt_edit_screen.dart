@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
-import '../../widgets/common/common_appbar.dart';
-import '../../widgets/settings/auxiliary_prompt_editor.dart';
+import 'auxiliary_multi_prompt_edit_screen.dart';
 
 class AuxiliaryPromptEditScreen extends StatelessWidget {
   final AuxiliaryPromptKey promptKey;
@@ -15,9 +14,9 @@ class AuxiliaryPromptEditScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: CommonAppBar(title: title),
-      body: AuxiliaryPromptEditor(promptKey: promptKey),
+    return AuxiliaryMultiPromptEditScreen(
+      title: title,
+      tabs: [MultiAuxTab(label: title, key: promptKey)],
     );
   }
 }

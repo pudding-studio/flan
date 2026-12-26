@@ -22,21 +22,12 @@ class PromptTranslationService {
 
     final model = await ChatModelResolver.loadSecondary();
 
-    final systemPrompt = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.chatTranslation);
-
-    final contents = [
-      {
-        'role': 'user',
-        'parts': [
-          {'text': nativeContent},
-        ],
-      },
-    ];
-
+    final prompt = await AuxiliaryPromptService.instance.prepare(
+      AuxiliaryPromptKey.chatTranslation,
+    );
     final response = await _aiService.sendMessage(
-      systemPrompt: systemPrompt,
-      contents: contents,
+      systemPrompt: prompt.systemPrompt,
+      contents: prompt.withUser(nativeContent),
       model: model,
       logType: 'prompt_translation',
     );

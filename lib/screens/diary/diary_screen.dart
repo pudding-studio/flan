@@ -221,23 +221,18 @@ class _DiaryScreenState extends State<DiaryScreen> {
       final summaryText = relevantSummaries.map((s) => s.summaryContent).join('\n\n');
 
       final model = await _getModel();
-      final diaryTemplate = await AuxiliaryPromptService.instance
-          .getEffectiveContent(AuxiliaryPromptKey.diaryGenerate);
-      final systemPrompt = diaryTemplate.replaceAll(
-        '{{output_language}}',
-        outputLanguage,
+      final prompt = await AuxiliaryPromptService.instance.prepare(
+        AuxiliaryPromptKey.diaryGenerate,
+        variables: {'output_language': outputLanguage},
       );
-
       final userMessage = 'Target date: $date\n\n'
           '${worldview.isNotEmpty ? '$worldview\n\n' : ''}'
           '${summaryText.isNotEmpty ? '## Episode Summaries\n$summaryText\n\n' : ''}'
           '## Chat Messages on $date\n$messageText';
 
       final response = await _aiService.sendMessage(
-        systemPrompt: systemPrompt,
-        contents: [
-          {'role': 'user', 'parts': [{'text': userMessage}]}
-        ],
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withUser(userMessage),
         model: model,
         characterId: widget.characterId,
         chatRoomId: widget.chatRoomId,

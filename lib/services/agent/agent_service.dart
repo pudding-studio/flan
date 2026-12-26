@@ -29,10 +29,7 @@ class AgentService {
 
   AgentService(DatabaseHelper db) : _executor = AgentExecutor(db);
 
-  Future<String> buildSystemPrompt(String outputLanguage) async {
-    final template = await AuxiliaryPromptService.instance
-        .getEffectiveContent(AuxiliaryPromptKey.flanAgentSystem);
-
+  Future<AuxiliaryPromptRequest> _buildPrompt(String outputLanguage) {
     final toolDescriptions = _executor.toolSchemas.map((schema) {
       final params = (schema['parameters'] as List)
           .map((p) {
@@ -44,9 +41,10 @@ class AgentService {
       return '- ${schema['name']}: ${schema['description']}$paramSection';
     }).join('\n\n');
 
-    return template
-        .replaceAll('{{tools}}', toolDescriptions)
-        .replaceAll('{{output_language}}', outputLanguage);
+    return AuxiliaryPromptService.instance.prepare(
+      AuxiliaryPromptKey.flanAgentSystem,
+      variables: {'tools': toolDescriptions, 'output_language': outputLanguage},
+    );
   }
 
   Future<AgentMessage> sendMessage({
@@ -88,12 +86,12 @@ class AgentService {
   }) async {
     final allToolResults = <AgentToolResult>[];
     UsageMetadata? lastUsage;
-    final systemPrompt = await buildSystemPrompt(outputLanguage);
+    final prompt = await _buildPrompt(outputLanguage);
 
     for (int i = 0; i < maxToolIterations; i++) {
       final response = await _aiService.sendMessage(
-        systemPrompt: systemPrompt,
-        contents: contents,
+        systemPrompt: prompt.systemPrompt,
+        contents: prompt.withHistory(contents),
         model: model,
         logType: 'agent',
       );

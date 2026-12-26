@@ -236,21 +236,14 @@ class AgentSummaryService {
     PromptParameters? promptParameters,
     int chatRoomId,
   ) async {
-    final systemPrompt = await _loadExtractionPrompt();
+    final prompt = await _loadExtractionPrompt();
     final userContent = _buildExtractionUserContent(context);
-
-    final contents = [
-      {
-        'role': 'user',
-        'parts': [{'text': userContent}]
-      }
-    ];
 
     _log('Sending extraction request (${context.recentMessages.length} messages, ${context.existingEntries.length} existing entries)');
 
     final response = await _aiService.sendMessage(
-      systemPrompt: systemPrompt,
-      contents: contents,
+      systemPrompt: prompt.systemPrompt,
+      contents: prompt.withUser(userContent),
       model: model,
       promptParameters: promptParameters,
       chatRoomId: chatRoomId,
@@ -289,16 +282,15 @@ class AgentSummaryService {
     return text;
   }
 
-  /// Load the extraction system prompt (user-editable via Auxiliary Prompts)
-  Future<String> _loadExtractionPrompt() async {
+  Future<AuxiliaryPromptRequest> _loadExtractionPrompt() async {
     try {
-      final content = await AuxiliaryPromptService.instance
-          .getEffectiveContent(AuxiliaryPromptKey.agentSummary);
-      if (content.trim().isEmpty) return _fallbackExtractionPrompt;
-      return content;
+      return await AuxiliaryPromptService.instance.prepare(
+        AuxiliaryPromptKey.agentSummary,
+        fallback: _fallbackExtractionPrompt,
+      );
     } catch (e) {
       _logError('Failed to load extraction prompt: $e');
-      return _fallbackExtractionPrompt;
+      return AuxiliaryPromptRequest.system(_fallbackExtractionPrompt);
     }
   }
 

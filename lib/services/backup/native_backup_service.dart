@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:universal_io/io.dart';
 
 import '../../database/database_helper.dart';
+import '../../models/prompt/auxiliary_prompt.dart';
 import '../../utils/streaming_zip_writer.dart';
 import 'backup_preferences.dart';
 
@@ -174,6 +175,9 @@ class NativeBackupService {
             throw FormatException('Incomplete backup table: $table');
           }
           columns[table] = info.map((col) => '"${col['name']}"').join(', ');
+        }
+        for (final row in await staged.query('auxiliary_prompts')) {
+          AuxiliaryPrompt.fromMap(row);
         }
         final hasMetadata = await staged.rawQuery(
           "SELECT 1 FROM sqlite_master WHERE type='table' AND name='_backup_metadata'",

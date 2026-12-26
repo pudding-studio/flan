@@ -439,7 +439,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAuxiliaryPromptsSubtitle.
   ///
   /// In ko, this message translates to:
-  /// **'에이전트/요약/SNS 등 기능별 시스템 프롬프트 편집'**
+  /// **'에이전트, 요약, SNS 등의 메시지 역할과 본문 편집'**
   String get settingsAuxiliaryPromptsSubtitle;
 
   /// No description provided for @settingsAutoSummary.
@@ -487,7 +487,7 @@ abstract class AppLocalizations {
   /// No description provided for @auxPromptFlanAgentSubtitle.
   ///
   /// In ko, this message translates to:
-  /// **'캐릭터 탭의 캐릭터 생성용 시스템 프롬프트'**
+  /// **'캐릭터 탭의 캐릭터 생성용 프롬프트'**
   String get auxPromptFlanAgentSubtitle;
 
   /// No description provided for @auxPromptChatTranslationTitle.
@@ -591,6 +591,42 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'이벤트'**
   String get auxTabNewsEventGenerate;
+
+  /// No description provided for @auxAddMessage.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지 추가'**
+  String get auxAddMessage;
+
+  /// No description provided for @auxMessageHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'System은 하나의 지시문으로 합쳐집니다. User와 Assistant는 작성한 순서대로 실제 입력 앞에 붙습니다.'**
+  String get auxMessageHelp;
+
+  /// No description provided for @auxMoveUp.
+  ///
+  /// In ko, this message translates to:
+  /// **'위로 이동'**
+  String get auxMoveUp;
+
+  /// No description provided for @auxMoveDown.
+  ///
+  /// In ko, this message translates to:
+  /// **'아래로 이동'**
+  String get auxMoveDown;
+
+  /// No description provided for @auxDeleteMessageConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 메시지의 자국어와 영어 내용을 모두 삭제할까요?'**
+  String get auxDeleteMessageConfirm;
+
+  /// No description provided for @auxPromptLoadError.
+  ///
+  /// In ko, this message translates to:
+  /// **'프롬프트를 불러오지 못했습니다.'**
+  String get auxPromptLoadError;
 
   /// No description provided for @auxLanguageNative.
   ///

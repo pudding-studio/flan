@@ -182,7 +182,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsAuxiliaryPromptsSubtitle =>
-      'エージェント／要約／SNS など機能別システムプロンプトの編集';
+      'エージェント、要約、SNS などのメッセージの役割と本文を編集';
 
   @override
   String get settingsAutoSummary => '自動要約';
@@ -206,7 +206,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auxPromptFlanAgentTitle => 'Flan エージェントプロンプト';
 
   @override
-  String get auxPromptFlanAgentSubtitle => 'キャラクタータブのキャラ生成用システムプロンプト';
+  String get auxPromptFlanAgentSubtitle => 'キャラクタータブのキャラ生成用プロンプト';
 
   @override
   String get auxPromptChatTranslationTitle => 'チャットプロンプト翻訳';
@@ -258,6 +258,25 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get auxTabNewsEventGenerate => 'イベント';
+
+  @override
+  String get auxAddMessage => 'メッセージを追加';
+
+  @override
+  String get auxMessageHelp =>
+      'System は一つの指示にまとめられます。User と Assistant は記載した順に実際の入力の前に追加されます。';
+
+  @override
+  String get auxMoveUp => '上へ移動';
+
+  @override
+  String get auxMoveDown => '下へ移動';
+
+  @override
+  String get auxDeleteMessageConfirm => 'このメッセージの自国語と英語の内容を両方削除しますか？';
+
+  @override
+  String get auxPromptLoadError => 'プロンプトを読み込めませんでした。';
 
   @override
   String get auxLanguageNative => '自国語';

@@ -34,7 +34,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 63;
+  static const schemaVersion = 64;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -720,7 +720,7 @@ class DatabaseHelper {
       ON news_articles (agent_entry_id)
     ''');
 
-    // Auxiliary (non-chat) system prompts. One row per prompt_key; seeded
+    // Auxiliary prompts. One row per prompt_key; seeded
     // lazily from bundled text assets on first read.
     await db.execute('''
       CREATE TABLE auxiliary_prompts (
@@ -729,7 +729,9 @@ class DatabaseHelper {
         content_native TEXT NOT NULL DEFAULT '',
         content_english TEXT NOT NULL DEFAULT '',
         use_english INTEGER NOT NULL DEFAULT 0,
-        updated_at $textType
+        updated_at $textType,
+        role TEXT NOT NULL DEFAULT 'system',
+        additional_messages TEXT NOT NULL DEFAULT '[]'
       )
     ''');
   }
@@ -1686,6 +1688,14 @@ class DatabaseHelper {
       await _ensureColumn(db, 'chat_prompts', 'role', "TEXT DEFAULT 'system'");
       await _ensureColumn(db, 'chat_prompts', 'customized_default_name', 'TEXT');
       await PromptPersistence.markLegacyEdits(db);
+    }
+
+    if (oldVersion < 64) {
+      // This table is created in v58, after the v53 column sweep.
+      await _ensureColumn(db, 'auxiliary_prompts', 'role',
+          "TEXT NOT NULL DEFAULT 'system'");
+      await _ensureColumn(db, 'auxiliary_prompts', 'additional_messages',
+          "TEXT NOT NULL DEFAULT '[]'");
     }
   }
 
@@ -3737,36 +3747,34 @@ class DatabaseHelper {
     return AuxiliaryPrompt.fromMap(rows.first);
   }
 
-  Future<int> upsertAuxiliaryPrompt(AuxiliaryPrompt prompt) async {
+  Future<void> seedAuxiliaryPrompt(AuxiliaryPrompt prompt) async {
     final db = await database;
-    final existing = await db.query(
+    await db.insert(
       'auxiliary_prompts',
-      where: 'prompt_key = ?',
-      whereArgs: [prompt.key.storageKey],
-      limit: 1,
+      prompt.toMap()..remove('id'),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
     );
-    final map = prompt.toMap();
-    map.remove('id');
-    if (existing.isEmpty) {
-      return await db.insert('auxiliary_prompts', map);
-    }
-    final existingId = existing.first['id'] as int;
-    await db.update(
-      'auxiliary_prompts',
-      map,
-      where: 'id = ?',
-      whereArgs: [existingId],
-    );
-    return existingId;
   }
 
-  Future<void> deleteAuxiliaryPromptByKey(String promptKey) async {
+  Future<void> saveAuxiliaryPrompts(List<AuxiliaryPrompt> prompts) async {
     final db = await database;
-    await db.delete(
-      'auxiliary_prompts',
-      where: 'prompt_key = ?',
-      whereArgs: [promptKey],
-    );
+    await db.transaction((txn) async {
+      for (final prompt in prompts) {
+        final map = prompt.toMap()..remove('id');
+        final updated = await txn.update(
+          'auxiliary_prompts',
+          map,
+          where: 'prompt_key = ?',
+          whereArgs: [prompt.key.storageKey],
+        );
+        if (updated == 0) await txn.insert('auxiliary_prompts', map);
+      }
+    });
+  }
+
+  Future<int> upsertAuxiliaryPrompt(AuxiliaryPrompt prompt) async {
+    await saveAuxiliaryPrompts([prompt]);
+    return (await readAuxiliaryPromptByKey(prompt.key.storageKey))!.id!;
   }
 
   // ==================== 유틸리티 ====================
