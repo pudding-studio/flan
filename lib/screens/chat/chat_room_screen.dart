@@ -500,8 +500,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       replyText = responseText;
 
       // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-      await _db.updateChatRoom(_chatRoom!.copyWith(updatedAt: DateTime.now()));
+      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId, markUpdated: true);
     } catch (e) {
       debugPrint('Error sending message: $e');
       if (mounted) {
@@ -958,6 +957,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     l10n: AppLocalizations.of(context),
   );
 
+  Future<void> _saveRoomSettings(ChatRoom updated) async {
+    final previous = _chatRoom!;
+    setState(() => _chatRoom = updated);
+    try {
+      await _db.updateChatRoom(updated, previous: previous);
+    } catch (_) {
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).customModelSaveFailed,
+      );
+      await _loadChatData(showLoading: false);
+    }
+  }
+
   Future<void> _onModelPresetChanged(String preset) async {
     if (_chatRoom == null) return;
     final provider = context.read<ChatModelSettingsProvider>();
@@ -971,25 +985,27 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       modelPreset: preset,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    if (mounted) setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onModelChanged(UnifiedModel model) async {
     if (_chatRoom == null) return;
     final updated = _chatRoom!.copyWith(selectedModelId: model.id);
-    await _db.updateChatRoom(updated);
-    if (mounted) setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onPromptChanged(int? promptId) async {
-    if (_chatRoom == null) return;
-    final updated = _chatRoom!.copyWith(
+    if (_chatRoom == null || promptId == _chatRoom!.selectedChatPromptId) return;
+    _regexRules = [];
+    await _saveRoomSettings(_chatRoom!.copyWith(
       selectedChatPromptId: promptId,
+      selectedConditionPresetId: null,
       updatedAt: DateTime.now(),
-    );
-    await _db.updateChatRoom(updated);
-    if (mounted) setState(() => _chatRoom = updated);
+    ));
+    if (promptId == null || !mounted) return;
+    final rules = await _db.readPromptRegexRules(promptId);
+    if (!mounted || _chatRoom?.selectedChatPromptId != promptId) return;
+    setState(() => _regexRules = rules);
   }
 
   Future<void> _onPresetChanged(int? presetId) async {
@@ -998,8 +1014,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       selectedConditionPresetId: presetId,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    if (mounted) setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onShowImagesChanged(bool value) async {
@@ -1008,8 +1023,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       showImages: value,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    if (mounted) setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _onPersonaChanged(int? personaId) async {
@@ -1018,12 +1032,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       selectedPersonaId: personaId,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    final personas = await _db.readPersonas(_chatRoom!.characterId);
-    setState(() {
-      _chatRoom = updated;
-      _personas = personas;
-    });
+    await _saveRoomSettings(updated);
+    final personas = await _db.readPersonas(updated.characterId);
+    if (mounted) setState(() => _personas = personas);
   }
 
   Future<void> _onAutoPinMessageCountChanged(int? count) async {
@@ -1032,8 +1043,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       autoPinByMessageCount: count,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
-    if (mounted) setState(() => _chatRoom = updated);
+    await _saveRoomSettings(updated);
   }
 
   Future<void> _resendLastUserMessage() async {
@@ -1094,8 +1104,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       replyText = responseText2;
 
       // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-      await _db.updateChatRoom(_chatRoom!.copyWith(updatedAt: DateTime.now()));
+      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId, markUpdated: true);
     } catch (e) {
       debugPrint('Error resending message: $e');
       if (!mounted) return;
@@ -1323,7 +1332,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         selectedPersonaId: _chatRoom!.selectedPersonaId,
         initialTab: _drawerTab,
         onTabChanged: (tab) => _drawerTab = tab,
-        onChatRoomUpdated: () => _loadChatData(showLoading: false),
+        onMemoSaved: (memo) {
+          if (mounted) setState(() => _chatRoom = _chatRoom?.copyWith(memo: memo));
+        },
+        onDescriptionSaved: (description) {
+          if (mounted) setState(() => _character = _character?.copyWith(description: description));
+        },
         chatPrompts: _chatPrompts,
         personas: _personas,
         onModelChanged: _onModelChanged,

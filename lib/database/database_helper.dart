@@ -2547,6 +2547,22 @@ class DatabaseHelper {
     return result.map((map) => PromptConditionPresetValue.fromMap(map)).toList();
   }
 
+  Future<void> replacePromptConditionPresetValues(
+      int presetId, List<PromptConditionPresetValue> values) async {
+    final rows = [
+      for (final value in values)
+        value.toMap()..remove('id')..['preset_id'] = presetId,
+    ];
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('prompt_condition_preset_values',
+          where: 'preset_id = ?', whereArgs: [presetId]);
+      for (final row in rows) {
+        await txn.insert('prompt_condition_preset_values', row);
+      }
+    });
+  }
+
   Future<void> deletePromptConditionPresetValuesByPreset(int presetId) async {
     final db = await database;
     await db.delete(
@@ -2615,14 +2631,22 @@ class DatabaseHelper {
     return result.map((map) => ChatRoom.fromMap(map)).toList();
   }
 
-  Future<int> updateChatRoom(ChatRoom chatRoom) async {
+  /// Only persist the fields edited by this caller. Token totals are derived
+  /// from messages and may already have changed on a different async path.
+  Future<int> updateChatRoom(ChatRoom chatRoom, {ChatRoom? previous}) async {
+    final values = chatRoom.toMap()
+      ..remove('id')
+      ..remove('created_at')
+      ..remove('total_token_count');
+    if (previous != null) {
+      if (previous.id != chatRoom.id) throw ArgumentError('Different rooms');
+      final before = previous.toMap();
+      values.removeWhere((key, value) => before[key] == value);
+    }
+    if (values.isEmpty) return 0;
     final db = await database;
-    return await db.update(
-      'chat_rooms',
-      chatRoom.toMap(),
-      where: 'id = ?',
-      whereArgs: [chatRoom.id],
-    );
+    return db.update('chat_rooms', values,
+        where: 'id = ?', whereArgs: [chatRoom.id]);
   }
 
   Future<int> deleteChatRoom(int id) async {
@@ -2868,17 +2892,20 @@ class DatabaseHelper {
     });
   }
 
-  Future<void> _refreshRoomTokens(DatabaseExecutor db, int roomId) async {
+  Future<void> _refreshRoomTokens(DatabaseExecutor db, int roomId,
+      {bool markUpdated = false}) async {
     await db.rawUpdate('''
       UPDATE chat_rooms
          SET total_token_count = (SELECT COALESCE(SUM(token_count), 0)
                                     FROM chat_messages WHERE chat_room_id = ?)
+             ${markUpdated ? ', updated_at = ?' : ''}
        WHERE id = ?
-    ''', [roomId, roomId]);
+    ''', [roomId, if (markUpdated) DateTime.now().toIso8601String(), roomId]);
   }
 
-  Future<void> updateChatRoomTotalTokenCount(int chatRoomId) async {
-    await _refreshRoomTokens(await database, chatRoomId);
+  Future<void> updateChatRoomTotalTokenCount(int chatRoomId,
+      {bool markUpdated = false}) async {
+    await _refreshRoomTokens(await database, chatRoomId, markUpdated: markUpdated);
   }
 
   // ==================== 채팅 로그 CRUD ====================

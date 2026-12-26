@@ -1,3 +1,4 @@
+import '../../../utils/common_dialog.dart';
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
@@ -40,7 +41,8 @@ class ChatRoomDrawer extends StatefulWidget {
   final int? selectedPersonaId;
   final DrawerTab initialTab;
   final ValueChanged<DrawerTab> onTabChanged;
-  final VoidCallback onChatRoomUpdated;
+  final ValueChanged<String> onMemoSaved;
+  final ValueChanged<String> onDescriptionSaved;
   final List<ChatPrompt> chatPrompts;
   final List<Persona> personas;
   final ValueChanged<UnifiedModel> onModelChanged;
@@ -58,7 +60,8 @@ class ChatRoomDrawer extends StatefulWidget {
     this.selectedPersonaId,
     this.initialTab = DrawerTab.info,
     required this.onTabChanged,
-    required this.onChatRoomUpdated,
+    required this.onMemoSaved,
+    required this.onDescriptionSaved,
     required this.chatPrompts,
     required this.personas,
     required this.onModelChanged,
@@ -132,6 +135,23 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
   }
 
   @override
+  void didUpdateWidget(covariant ChatRoomDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatRoom.selectedChatPromptId != widget.chatRoom.selectedChatPromptId) {
+      _presets = [];
+      _conditions = [];
+      _loadPresetsAndConditions();
+    }
+    if (oldWidget.chatRoom.selectedChatPromptId != widget.chatRoom.selectedChatPromptId ||
+        oldWidget.chatRoom.selectedConditionPresetId != widget.chatRoom.selectedConditionPresetId) {
+      for (final controller in _customValueControllers.values) {
+        controller.dispose();
+      }
+      _customValueControllers.clear();
+    }
+  }
+
+  @override
   void dispose() {
     saveCurrentTabData();
     _memoController.dispose();
@@ -167,9 +187,11 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
 
   Future<void> _loadData() async {
     final characterId = widget.character.id!;
+    final roomId = widget.chatRoom.id!;
 
     if (widget.selectedPersonaId != null) {
       final persona = await _db.readPersona(widget.selectedPersonaId!);
+      if (!mounted) return;
       if (persona != null) {
         _persona = persona;
         _personaNameController.text = persona.name;
@@ -192,12 +214,13 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       await _loadDrawerBookImages(book);
     }
 
-    final summaries = await _db.getChatSummaries(widget.chatRoom.id!);
+    final summaries = await _db.getChatSummaries(roomId);
 
     // Load agent settings and entries
     final summarySettings = await _db.getAutoSummarySettings(0);
-    final agentEntries = await _db.getAgentEntries(widget.chatRoom.id!);
+    final agentEntries = await _db.getAgentEntries(roomId);
 
+    if (!mounted) return;
     setState(() {
       _folders = folders;
       _standaloneBooks = standaloneBooks;
@@ -239,8 +262,11 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       condition.options.addAll(options);
     }
 
-    _presets = presets;
-    _conditions = conditions;
+    if (!mounted || widget.chatRoom.selectedChatPromptId != promptId) return;
+    setState(() {
+      _presets = presets;
+      _conditions = conditions;
+    });
   }
 
   PromptConditionPreset? get _selectedPreset {
@@ -289,11 +315,15 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
 
   Future<void> _savePresetValues(PromptConditionPreset preset) async {
     if (preset.id == null) return;
-    await _db.deletePromptConditionPresetValuesByPreset(preset.id!);
-    for (final value in preset.values) {
-      await _db.createPromptConditionPresetValue(
-        value.copyWith(presetId: preset.id),
+    try {
+      await _db.replacePromptConditionPresetValues(preset.id!, preset.values);
+    } catch (_) {
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).customModelSaveFailed,
       );
+      await _loadPresetsAndConditions();
     }
   }
 
@@ -310,7 +340,9 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       memo: _memoController.text,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatRoom(updated);
+    final onSaved = widget.onMemoSaved;
+    await _db.updateChatRoom(updated, previous: widget.chatRoom);
+    onSaved(updated.memo);
   }
 
   Future<void> _savePersona() async {
@@ -337,6 +369,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       content: '',
     );
     final newId = await _db.createPersona(newPersona);
+    if (!mounted) return;
     _persona = newPersona.copyWith(id: newId);
 
     _personaNameController.text = _persona!.name;
@@ -352,7 +385,9 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       description: _descriptionController.text,
       updatedAt: DateTime.now(),
     );
+    final onSaved = widget.onDescriptionSaved;
     await _db.updateCharacter(updated);
+    onSaved(updated.description ?? '');
   }
 
   @override
@@ -559,6 +594,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
           label: l10n.drawerChatPrompt,
           child: CommonDropdownButton<int?>(
             value: widget.chatRoom.selectedChatPromptId,
+            hintText: l10n.drawerNone,
             items: [...widget.chatPrompts.map((p) => p.id), null],
             onChanged: (id) => widget.onPromptChanged(id),
             labelBuilder: (id) {
@@ -588,15 +624,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
         CommonDropdownButton<int?>(
           value: selectedPreset?.id,
           items: _presets.map((p) => p.id).toList(),
-          onChanged: (id) {
-            widget.onPresetChanged(id);
-            // Reset custom value controllers when preset changes
-            for (final c in _customValueControllers.values) {
-              c.dispose();
-            }
-            _customValueControllers.clear();
-            setState(() {});
-          },
+          onChanged: widget.onPresetChanged,
           labelBuilder: (id) {
             if (id == null) return l10n.drawerNone;
             try {
@@ -856,6 +884,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     }
 
     await _savePersona();
+    if (!mounted) return;
     widget.onPersonaChanged(id);
 
     if (id == null) {
@@ -864,6 +893,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       _personaContentController.text = '';
     } else {
       final persona = await _db.readPersona(id);
+      if (!mounted) return;
       if (persona != null) {
         _persona = persona;
         _personaNameController.text = persona.name;
@@ -890,6 +920,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                 labelSpacing: 8,
                 child: CommonDropdownButton<int?>(
                   value: widget.chatRoom.selectedPersonaId,
+                  hintText: l10n.drawerNone,
                   items: [null, ...widget.personas.map((p) => p.id), _createNewPersonaId],
                   onChanged: _onPersonaDropdownChanged,
                   labelBuilder: (id) {

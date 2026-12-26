@@ -82,9 +82,9 @@ class ChatRoom {
     int? id,
     int? characterId,
     String? name,
-    int? selectedChatPromptId,
-    int? selectedPersonaId,
-    int? selectedStartScenarioId,
+    Object? selectedChatPromptId = _sentinel,
+    Object? selectedPersonaId = _sentinel,
+    Object? selectedStartScenarioId = _sentinel,
     Object? selectedConditionPresetId = _sentinel,
     int? totalTokenCount,
     String? memo,
@@ -100,9 +100,15 @@ class ChatRoom {
       id: id ?? this.id,
       characterId: characterId ?? this.characterId,
       name: name ?? this.name,
-      selectedChatPromptId: selectedChatPromptId ?? this.selectedChatPromptId,
-      selectedPersonaId: selectedPersonaId ?? this.selectedPersonaId,
-      selectedStartScenarioId: selectedStartScenarioId ?? this.selectedStartScenarioId,
+      selectedChatPromptId: selectedChatPromptId == _sentinel
+          ? this.selectedChatPromptId
+          : selectedChatPromptId as int?,
+      selectedPersonaId: selectedPersonaId == _sentinel
+          ? this.selectedPersonaId
+          : selectedPersonaId as int?,
+      selectedStartScenarioId: selectedStartScenarioId == _sentinel
+          ? this.selectedStartScenarioId
+          : selectedStartScenarioId as int?,
       selectedConditionPresetId: selectedConditionPresetId == _sentinel
           ? this.selectedConditionPresetId
           : selectedConditionPresetId as int?,
