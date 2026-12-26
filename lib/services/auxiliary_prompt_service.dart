@@ -1,7 +1,7 @@
-import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import '../database/database_helper.dart';
 import '../models/prompt/auxiliary_prompt.dart';
+import '../providers/localization_provider.dart';
 
 /// Source metadata that tells the service how to seed a given prompt key
 /// from bundled defaults. Assets follow the `<base>_<lang>.<ext>` convention
@@ -213,7 +213,8 @@ class AuxiliaryPromptService {
     final base = defaults.assetBasePath;
     if (base == null) return defaults.fallbackNative;
 
-    final locale = ui.PlatformDispatcher.instance.locale.languageCode;
+    final locale =
+        (await LocalizationProvider.loadEffectiveLocale()).languageCode;
     final suffixes = <String>[];
     if (locale == 'ko') {
       suffixes.addAll(['_ko', '', '_en']);

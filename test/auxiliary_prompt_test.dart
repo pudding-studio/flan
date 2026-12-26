@@ -7,7 +7,9 @@ import 'package:flan/models/prompt/auxiliary_prompt.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flan/services/backup/native_backup_service.dart';
 import 'package:flan/services/backup/web_backup_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'test_database.dart';
@@ -34,6 +36,36 @@ void main() {
           AuxiliaryPromptMessage(contentNative: '規則', contentEnglish: 'rules'),
         ],
       );
+
+  test(
+    'new prompts and explicit resets follow the app language without changing existing rows',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      const path = 'assets/defaults/community_prompts/post_replies';
+      await prefs.setString('app_locale', 'ko');
+      await prefs.setString('ai_response_locale', 'ja');
+      final korean = await service.get(key);
+      expect(
+        korean.contentNative,
+        await rootBundle.loadString('${path}_ko.txt'),
+      );
+      expect(
+        korean.contentEnglish,
+        await rootBundle.loadString('${path}_en.txt'),
+      );
+      await prefs.setString('app_locale', 'ja');
+      expect((await service.get(key)).toMap(), korean.toMap());
+      final japanese = await service.resetToDefaults(key);
+      expect(
+        japanese.contentNative,
+        await rootBundle.loadString('${path}_ja.txt'),
+      );
+      expect(japanese.contentEnglish, korean.contentEnglish);
+      await prefs.setString('app_locale', 'en');
+      await service.resetAllToDefaults();
+      expect((await service.get(key)).contentNative, korean.contentEnglish);
+    },
+  );
 
   test(
     'all bundled prompts seed once, save independently and reset to System',
