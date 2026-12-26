@@ -119,6 +119,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
   List<AgentEntry> _agentEntries = [];
 
   bool _isLoading = true;
+  bool _switchingPersona = false;
 
   @override
   void initState() {
@@ -189,13 +190,12 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     final characterId = widget.character.id!;
     final roomId = widget.chatRoom.id!;
 
-    if (widget.selectedPersonaId != null) {
-      final persona = await _db.readPersona(widget.selectedPersonaId!);
+    final initialId = widget.selectedPersonaId;
+    if (initialId != null) {
+      final persona = await _db.readPersona(initialId);
       if (!mounted) return;
-      if (persona != null) {
-        _persona = persona;
-        _personaNameController.text = persona.name;
-        _personaContentController.text = persona.content ?? '';
+      if (!_switchingPersona && widget.selectedPersonaId == initialId && persona != null) {
+        setState(() => _showPersona(persona));
       }
     }
 
@@ -345,17 +345,37 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     onSaved(updated.memo);
   }
 
-  Future<void> _savePersona() async {
-    if (_persona == null) return;
+  void _showPersona(Persona? persona) {
+    _persona = persona;
+    _personaNameController.text = persona?.name ?? '';
+    _personaContentController.text = persona?.content ?? '';
+  }
+
+  Future<bool> _savePersona() async {
+    final current = _persona;
+    if (current == null) return true;
     final name = _personaNameController.text.trim();
     final content = _personaContentController.text;
-
-    final updated = _persona!.copyWith(
-      name: name.isEmpty ? _persona!.name : name,
-      content: content,
+    final updated = current.copyWith(
+      name: name.isEmpty ? current.name : name,
+      content: content == (current.content ?? '') ? current.content : content,
     );
-    await _db.updatePersona(updated);
-    _persona = updated;
+    if (updated.name == current.name && updated.content == current.content) {
+      return true;
+    }
+    try {
+      await _db.updatePersona(updated, previous: current);
+      if (_persona?.id == updated.id) _persona = updated;
+      return true;
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).customModelSaveFailed,
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> _createNewPersona() async {
@@ -370,13 +390,8 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     );
     final newId = await _db.createPersona(newPersona);
     if (!mounted) return;
-    _persona = newPersona.copyWith(id: newId);
-
-    _personaNameController.text = _persona!.name;
-    _personaContentController.text = '';
-
+    _showPersona(newPersona.copyWith(id: newId));
     widget.onPersonaChanged(newId);
-    if (mounted) setState(() {});
   }
 
   Future<void> _saveDescription() async {
@@ -386,7 +401,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
       updatedAt: DateTime.now(),
     );
     final onSaved = widget.onDescriptionSaved;
-    await _db.updateCharacter(updated);
+    await _db.updateCharacter(updated, previous: widget.character);
     onSaved(updated.description ?? '');
   }
 
@@ -878,29 +893,28 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
   static const int _createNewPersonaId = -1;
 
   Future<void> _onPersonaDropdownChanged(int? id) async {
-    if (id == _createNewPersonaId) {
-      await _createNewPersona();
-      return;
-    }
-
-    await _savePersona();
-    if (!mounted) return;
-    widget.onPersonaChanged(id);
-
-    if (id == null) {
-      _persona = null;
-      _personaNameController.text = '';
-      _personaContentController.text = '';
-    } else {
-      final persona = await _db.readPersona(id);
-      if (!mounted) return;
-      if (persona != null) {
-        _persona = persona;
-        _personaNameController.text = persona.name;
-        _personaContentController.text = persona.content ?? '';
+    if (_switchingPersona || id == widget.selectedPersonaId) return;
+    setState(() => _switchingPersona = true);
+    try {
+      if (!await _savePersona() || !mounted) return;
+      if (id == _createNewPersonaId) {
+        await _createNewPersona();
+        return;
       }
+      final persona = id == null ? null : await _db.readPersona(id);
+      if (!mounted) return;
+      _showPersona(persona);
+      widget.onPersonaChanged(persona?.id);
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).customModelSaveFailed,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _switchingPersona = false);
     }
-    if (mounted) setState(() {});
   }
 
   // ==================== 페르소나 탭 ====================
@@ -922,7 +936,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                   value: widget.chatRoom.selectedPersonaId,
                   hintText: l10n.drawerNone,
                   items: [null, ...widget.personas.map((p) => p.id), _createNewPersonaId],
-                  onChanged: _onPersonaDropdownChanged,
+                  onChanged: _switchingPersona ? null : _onPersonaDropdownChanged,
                   labelBuilder: (id) {
                     if (id == null) return l10n.drawerNone;
                     if (id == _createNewPersonaId) return l10n.drawerCreateNewPersona;
@@ -938,6 +952,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                   labelSpacing: 8,
                   child: CommonEditText(
                     controller: _personaNameController,
+                    enabled: !_switchingPersona,
                     hintText: l10n.drawerPersonaName,
                     size: CommonEditTextSize.small,
                   ),
@@ -949,6 +964,7 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
                   bottomSpacing: 0,
                   child: CommonEditText(
                     controller: _personaContentController,
+                    enabled: !_switchingPersona,
                     hintText: l10n.drawerPersonaDescriptionHint,
                     maxLines: null,
                     minLines: 10,

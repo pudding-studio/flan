@@ -1730,13 +1730,26 @@ class DatabaseHelper {
     return result.map((map) => Character.fromMap(map)).toList();
   }
 
-  Future<int> updateCharacter(Character character) async {
+  // A drawer or agent can be holding an older copy of an object. Do not
+  // revert unrelated fields that have since changed in another editor.
+  Future<int> _updateEditedFields(
+    String table,
+    Map<String, dynamic> values,
+    Map<String, dynamic>? previous,
+  ) async {
+    final id = values.remove('id');
+    if (previous != null) {
+      if (previous['id'] != id) throw ArgumentError('Different records');
+      values.removeWhere((key, value) => previous[key] == value);
+    }
+    if (values.isEmpty) return 0;
     final db = await database;
-    return await db.update(
-      'characters',
-      character.toMap(),
-      where: 'id = ?',
-      whereArgs: [character.id],
+    return db.update(table, values, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> updateCharacter(Character character, {Character? previous}) {
+    return _updateEditedFields(
+      'characters', character.toMap(), previous?.toMap(),
     );
   }
 
@@ -1971,14 +1984,8 @@ class DatabaseHelper {
     return result.map((map) => Persona.fromMap(map)).toList();
   }
 
-  Future<int> updatePersona(Persona persona) async {
-    final db = await database;
-    return await db.update(
-      'personas',
-      persona.toMap(),
-      where: 'id = ?',
-      whereArgs: [persona.id],
-    );
+  Future<int> updatePersona(Persona persona, {Persona? previous}) {
+    return _updateEditedFields('personas', persona.toMap(), previous?.toMap());
   }
 
   Future<int> deletePersona(int id) async {
