@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
-import 'package:vibration/vibration.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/common/request_controls.dart';
 import 'package:provider/provider.dart';
@@ -80,9 +78,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   int _requestNumber = 0;
   final AutoSummaryService _autoSummaryService = AutoSummaryService();
   final EmotionService _emotionService = EmotionService();
-  final AudioPlayer _notificationPlayer = AudioPlayer(
-    playerId: 'flan-ai-reply-notification',
-  );
   final TextEditingController _messageController = TextEditingController();
   final ItemScrollController _itemScrollController = ItemScrollController();
   final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
@@ -195,7 +190,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _searchController.dispose();
     _itemPositionsListener.itemPositions.removeListener(_onScrollChanged);
     _editController.dispose();
-    _notificationPlayer.dispose();
     super.dispose();
   }
 
@@ -867,11 +861,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   void _playAiReplyNotification() {
     if (!mounted) return;
-    final settings = context.read<SoundNotificationProvider>();
-    // Sound and vibration are independent toggles; either, both, or neither.
-    // Both are fire-and-forget so device/plugin failures never reach the chat.
-    if (settings.enabled) unawaited(_playNotificationSoundOnce());
-    if (settings.vibrationEnabled) unawaited(_vibrateOnce());
+    unawaited(context.read<SoundNotificationProvider>().notifyReply());
   }
 
   /// Classifies the reply's emotion in the background (RisuAI runs this
@@ -901,28 +891,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _messages[index] = _messages[index].copyWith(emotion: emotion);
       });
     }));
-  }
-
-  Future<void> _vibrateOnce() async {
-    try {
-      // Uses the Vibrator API directly (not HapticFeedback), so it fires even
-      // when the OS "touch feedback" haptic setting is off. No-ops on desktop.
-      await Vibration.vibrate(duration: 250);
-    } catch (_) {
-      // Ignore — MissingPluginException on unsupported platforms, etc.
-    }
-  }
-
-  Future<void> _playNotificationSoundOnce() async {
-    try {
-      // Stop first so rapid successive replies retrigger cleanly.
-      await _notificationPlayer.stop();
-      await _notificationPlayer.play(
-        AssetSource('sounds/notification.wav'),
-      );
-    } catch (_) {
-      // Ignore — silent failure is preferable to disrupting the chat.
-    }
   }
 
   /// Shows the new messages. [nextPhase] keeps the input locked for work

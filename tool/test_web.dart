@@ -21,6 +21,7 @@ const _suites = [
   'metadata_parser',
   'model_routing',
   'provider_retry',
+  'reply_notification',
   'retired_models',
   'request_portability',
   'risu_preset_converter',

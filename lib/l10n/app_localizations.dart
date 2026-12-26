@@ -370,6 +370,78 @@ abstract class AppLocalizations {
   /// **'AI 답장 소리 알림'**
   String get settingsSoundOnAiReply;
 
+  /// No description provided for @settingsReplyVolume.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림음 크기'**
+  String get settingsReplyVolume;
+
+  /// No description provided for @settingsReplyStrength.
+  ///
+  /// In ko, this message translates to:
+  /// **'진동 세기'**
+  String get settingsReplyStrength;
+
+  /// No description provided for @settingsReplyDuration.
+  ///
+  /// In ko, this message translates to:
+  /// **'진동 길이'**
+  String get settingsReplyDuration;
+
+  /// No description provided for @settingsPreviewSound.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림음 미리 듣기'**
+  String get settingsPreviewSound;
+
+  /// No description provided for @settingsPreviewVibration.
+  ///
+  /// In ko, this message translates to:
+  /// **'진동 테스트'**
+  String get settingsPreviewVibration;
+
+  /// No description provided for @settingsVibrationDefault.
+  ///
+  /// In ko, this message translates to:
+  /// **'기기 기본값'**
+  String get settingsVibrationDefault;
+
+  /// No description provided for @settingsResetVibration.
+  ///
+  /// In ko, this message translates to:
+  /// **'기기 기본 진동으로 재설정'**
+  String get settingsResetVibration;
+
+  /// No description provided for @settingsVibrationDurationHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기에서는 진동 길이만 조절할 수 있습니다.'**
+  String get settingsVibrationDurationHint;
+
+  /// No description provided for @settingsVibrationFixedHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기에서는 0%보다 높게 설정하면 기본 세기로 진동합니다.'**
+  String get settingsVibrationFixedHint;
+
+  /// No description provided for @settingsVibrationUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기에서는 진동을 사용할 수 없습니다.'**
+  String get settingsVibrationUnavailable;
+
+  /// No description provided for @settingsPreviewSoundFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림음을 재생할 수 없습니다.'**
+  String get settingsPreviewSoundFailed;
+
+  /// No description provided for @settingsPreviewVibrationFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'진동을 실행할 수 없습니다.'**
+  String get settingsPreviewVibrationFailed;
+
   /// No description provided for @settingsVibrateOnAiReply.
   ///
   /// In ko, this message translates to:

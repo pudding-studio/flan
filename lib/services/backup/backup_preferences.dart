@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../constants/reply_notification_keys.dart';
 import '../../models/chat/custom_model.dart';
 import '../../models/chat/custom_provider.dart';
 import '../../utils/log_redaction.dart';
@@ -38,7 +39,12 @@ class BackupPreferences {
     'gemini_context_pdf_enabled',
     'message_send_on_enter',
     'message_send_on_shift_enter',
-    'sound_notification_on_ai_reply',
+    ReplyNotificationKeys.soundEnabled,
+    ReplyNotificationKeys.vibrationEnabled,
+  };
+  static const _percentages = {
+    ReplyNotificationKeys.volume,
+    ReplyNotificationKeys.strength,
   };
   static const _integers = {
     'retry_count_google',
@@ -115,6 +121,11 @@ class BackupPreferences {
         }
       } else if (_booleans.contains(key)) {
         if (value is! bool) throw FormatException('Invalid $key');
+        values[key] = value;
+      } else if (_percentages.contains(key)) {
+        if (value is! int || value < 0 || value > 100) {
+          throw FormatException('Invalid $key');
+        }
         values[key] = value;
       } else if (_integers.contains(key) ||
           (native && _indices.contains(key))) {
