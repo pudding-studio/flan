@@ -24,7 +24,7 @@ class StreamingZipWriter {
     final header = ByteData(30);
     header.setUint32(0, 0x04034b50, Endian.little);
     header.setUint16(4, 20, Endian.little);
-    header.setUint16(6, 0, Endian.little);
+    header.setUint16(6, 0x800, Endian.little); // UTF-8 filenames
     header.setUint16(8, 0, Endian.little);              // STORE
     header.setUint16(10, 0, Endian.little);
     header.setUint16(12, 0, Endian.little);
@@ -55,7 +55,7 @@ class StreamingZipWriter {
       cd.setUint32(0, 0x02014b50, Endian.little);
       cd.setUint16(4, 20, Endian.little);
       cd.setUint16(6, 20, Endian.little);
-      cd.setUint16(8, 0, Endian.little);
+      cd.setUint16(8, 0x800, Endian.little); // UTF-8 filenames
       cd.setUint16(10, 0, Endian.little);
       cd.setUint16(12, 0, Endian.little);
       cd.setUint16(14, 0, Endian.little);

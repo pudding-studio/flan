@@ -117,7 +117,9 @@ class CharacterImageStorage {
   /// Resolves a unique file path, appending _1, _2, ... suffix on collision.
   static Future<String> _resolvePath(String dir, String baseName, String ext) async {
     final safeName = _sanitizeFileName(baseName);
-    final normalizedExt = ext.isNotEmpty ? ext.toLowerCase() : 'bin';
+    final normalizedExt = RegExp(r'^[A-Za-z0-9]{1,10}$').hasMatch(ext)
+        ? ext.toLowerCase()
+        : 'bin';
     var candidate = p.join(dir, '$safeName.$normalizedExt');
     var counter = 1;
     while (await File(candidate).exists()) {

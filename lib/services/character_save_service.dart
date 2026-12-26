@@ -130,9 +130,11 @@ class CharacterSaveService {
       for (final scenario in scenarios) {
         await persist('start_scenarios', scenario.toMap());
       }
+      int? firstCoverId;
       int? selectedId;
       for (final image in covers) {
         final saved = await saveImage(image, 'cover');
+        firstCoverId ??= saved;
         if (image.id != null && image.id == character.selectedCoverImageId) {
           selectedId = saved;
         }
@@ -146,6 +148,7 @@ class CharacterSaveService {
       for (final image in emotions) {
         await saveImage(image, 'emotion');
       }
+      if (character.id == null) selectedId ??= firstCoverId;
       if (selectedId != null) {
         await txn.update(
           'characters',
