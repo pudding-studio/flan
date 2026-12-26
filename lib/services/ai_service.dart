@@ -49,7 +49,7 @@ class AiService {
   /// count set for the built-in provider on the API key screen.
   static Future<int> retryCountFor(UnifiedModel model) async =>
       model.isCustom
-          ? model.retryCount
+          ? model.retryCount.clamp(0, ProviderRetrySettings.maxRetries)
           : await ProviderRetrySettings.read(model.apiKeyType);
 
   static const List<Map<String, String>> _geminiSafetySettings = [

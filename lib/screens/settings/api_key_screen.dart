@@ -12,6 +12,7 @@ import '../../widgets/common/common_settings.dart';
 import '../../widgets/common/common_title_medium.dart';
 import '../../services/ai_service.dart';
 import '../../services/provider_retry_settings.dart';
+import '../../widgets/settings/provider_retry_setting.dart';
 import '../../services/vertex_auth_service.dart';
 
 enum ApiKeyType {
@@ -439,63 +440,10 @@ class _ApiKeySectionState extends State<ApiKeySection> {
     return '${key.substring(0, 4)}${'•' * (key.length - 8)}${key.substring(key.length - 4)}';
   }
 
-  Future<void> _setRetryCount(int count) async {
+  Future<void> _adjustRetryCount(int step) async {
+    final count = (_retryCount + step).clamp(0, ProviderRetrySettings.maxRetries);
     setState(() => _retryCount = count);
     await ProviderRetrySettings.write(_selectedApiKeyType.prefsKey, count);
-  }
-
-  Widget _buildRetrySetting() {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CommonTitleMedium(text: l10n.customModelRetrySection),
-        const SizedBox(height: 4),
-        Text(
-          l10n.apiKeyRetryDescription,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.customModelRetryCount,
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('retryCountDecrease'),
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed:
-                  _retryCount > 0
-                      ? () => _setRetryCount(_retryCount - 1)
-                      : null,
-            ),
-            SizedBox(
-              width: 32,
-              child: Text(
-                '$_retryCount',
-                key: const ValueKey('retryCountValue'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('retryCountIncrease'),
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed:
-                  _retryCount < ProviderRetrySettings.maxRetries
-                      ? () => _setRetryCount(_retryCount + 1)
-                      : null,
-            ),
-          ],
-        ),
-      ],
-    );
   }
 
   Widget _buildKeyList() {
@@ -678,7 +626,7 @@ class _ApiKeySectionState extends State<ApiKeySection> {
             const SizedBox(height: 24),
             const Divider(),
             const SizedBox(height: 16),
-            _buildRetrySetting(),
+            ProviderRetrySetting(count: _retryCount, onStep: _adjustRetryCount),
           ],
         ],
       ),

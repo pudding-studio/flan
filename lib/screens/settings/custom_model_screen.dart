@@ -8,6 +8,8 @@ import '../../providers/chat_model_provider.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/file_transfer.dart';
 import '../../services/custom_model_transfer.dart';
+import '../../services/provider_retry_settings.dart';
+import '../../widgets/settings/provider_retry_setting.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../widgets/common/common_button.dart';
 import '../../widgets/common/common_custom_text_field.dart';
@@ -335,7 +337,7 @@ class _CustomProviderEditorScreenState
   late TextEditingController _nameController;
   late TextEditingController _baseUrlController;
   late TextEditingController _apiKeyController;
-  late TextEditingController _retryCountController;
+  late int _retryCount;
   ApiFormat _apiFormat = ApiFormat.openai;
 
   bool get _isEditing => widget.provider != null;
@@ -347,9 +349,7 @@ class _CustomProviderEditorScreenState
     _nameController = TextEditingController(text: p?.name ?? '');
     _baseUrlController = TextEditingController(text: p?.baseUrl ?? '');
     _apiKeyController = TextEditingController(text: p?.apiKey ?? '');
-    _retryCountController = TextEditingController(
-      text: p != null && p.retryCount > 0 ? p.retryCount.toString() : '',
-    );
+    _retryCount = (p?.retryCount ?? 0).clamp(0, ProviderRetrySettings.maxRetries);
     _apiFormat = p?.apiFormat ?? ApiFormat.openai;
   }
 
@@ -358,7 +358,6 @@ class _CustomProviderEditorScreenState
     _nameController.dispose();
     _baseUrlController.dispose();
     _apiKeyController.dispose();
-    _retryCountController.dispose();
     super.dispose();
   }
 
@@ -367,9 +366,6 @@ class _CustomProviderEditorScreenState
 
     final settingsProvider = context.read<ChatModelSettingsProvider>();
 
-    final retryCount =
-        int.tryParse(_retryCountController.text.trim()) ?? 0;
-
     final provider = CustomProvider(
       id: widget.provider?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
@@ -377,7 +373,7 @@ class _CustomProviderEditorScreenState
       baseUrl: _baseUrlController.text.trim(),
       apiKey: _apiKeyController.text.trim(),
       apiFormat: _apiFormat,
-      retryCount: retryCount,
+      retryCount: _retryCount,
     );
 
     if (_isEditing) {
@@ -468,16 +464,12 @@ class _CustomProviderEditorScreenState
                 }).toList(),
               ),
               const SizedBox(height: 24),
-              CommonTitleMedium(text: l10n.customModelRetrySection),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: 120,
-                child: CommonCustomTextField(
-                  controller: _retryCountController,
-                  label: l10n.customModelRetryCount,
-                  hintText: '0',
-                  maxLines: 1,
-                ),
+              ProviderRetrySetting(
+                count: _retryCount,
+                onStep: (step) => setState(() {
+                  _retryCount = (_retryCount + step)
+                      .clamp(0, ProviderRetrySettings.maxRetries);
+                }),
               ),
               const SizedBox(height: 32),
               CommonButton.filled(

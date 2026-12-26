@@ -69,6 +69,16 @@ void main() {
 
       await tester.enterText(fields.at(1), 'https://example.invalid/v1beta');
       await tester.enterText(fields.at(2), 'fake');
+      final increase = find.byKey(const ValueKey('retryCountIncrease'));
+      final decrease = find.byKey(const ValueKey('retryCountDecrease'));
+      expect(tester.widget<IconButton>(decrease).onPressed, isNull);
+      for (var i = 0; i < 12; i++) {
+        await tester.tap(increase);
+      }
+      await tester.pump();
+      expect(tester.widget<IconButton>(increase).onPressed, isNull);
+      await tester.tap(decrease);
+      await tester.pump();
       await tester.tap(find.byIcon(Icons.save));
       await tester.pumpAndSettle();
       final provider = (await CustomProviderRepository.loadAll()).single;
@@ -76,6 +86,7 @@ void main() {
       expect(provider.baseUrl, 'https://example.invalid/v1beta');
       expect(provider.apiFormat, ApiFormat.gemini);
       expect(provider.apiKey, 'fake');
+      expect(provider.retryCount, 9);
       expect(tester.takeException(), isNull);
     },
   );
