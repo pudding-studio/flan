@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
@@ -1729,36 +1730,42 @@ class DatabaseHelper {
   }
 
   Future<int> deleteCharacter(int id) async {
+    if (id <= 0) return 0;
     final db = await database;
-    // Collect image file paths before the rows disappear. `character_id` is
-    // NOT NULL on every cover_images row (covers / additional / background /
-    // characterBook), so a single query catches all images belonging to this
-    // character — including those owned by its character books.
-    final imageRows = await db.query(
-      'cover_images',
-      columns: ['path'],
-      where: "character_id = ? AND path IS NOT NULL AND path != ''",
-      whereArgs: [id],
-    );
-
+    final paths = <String>[];
     final result = await db.transaction<int>((txn) async {
-      // Schema declares ON DELETE CASCADE, but PRAGMA foreign_keys isn't
-      // enabled on this connection so dependents must be cleared manually.
-      // Without this, deleted characters leave orphan cover_images rows and
-      // files on disk that contaminate subsequent backups.
-      await txn.delete(
+      final exists = await txn.query('characters',
+          columns: ['id'], where: 'id = ?', whereArgs: [id]);
+      if (exists.isEmpty) return 0;
+      final images = await txn.query('cover_images',
+          columns: ['path'], where: 'character_id = ?', whereArgs: [id]);
+      paths.addAll(images.map((row) => row['path']).whereType<String>());
+      final rooms = await txn.query('chat_rooms',
+          columns: ['id'], where: 'character_id = ?', whereArgs: [id]);
+      for (final room in rooms) {
+        await _deleteRoom(txn, room['id'] as int);
+      }
+      for (final table in [
+        'chat_logs',
         'cover_images',
-        where: 'character_id = ?',
-        whereArgs: [id],
-      );
-      return await txn.delete(
-        'characters',
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+        'character_books',
+        'character_book_folders',
+        'personas',
+        'start_scenarios',
+      ]) {
+        await txn.delete(table, where: 'character_id = ?', whereArgs: [id]);
+      }
+      return txn.delete('characters', where: 'id = ?', whereArgs: [id]);
     });
-
-    await deleteUnusedImageFiles(imageRows.map((row) => row['path']).whereType<String>());
+    if (result != 0) {
+      await deleteUnusedImageFiles(paths);
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.remove('autosave_character_$id');
+      } catch (_) {
+        debugPrint('Could not remove the draft for a deleted character.');
+      }
+    }
     return result;
   }
 
@@ -1965,11 +1972,11 @@ class DatabaseHelper {
 
   Future<int> deletePersona(int id) async {
     final db = await database;
-    return await db.delete(
-      'personas',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update('chat_rooms', {'selected_persona_id': null},
+          where: 'selected_persona_id = ?', whereArgs: [id]);
+      return txn.delete('personas', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ==================== 시작설정 CRUD ====================
@@ -2015,11 +2022,11 @@ class DatabaseHelper {
 
   Future<int> deleteStartScenario(int id) async {
     final db = await database;
-    return await db.delete(
-      'start_scenarios',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update('chat_rooms', {'selected_start_scenario_id': null},
+          where: 'selected_start_scenario_id = ?', whereArgs: [id]);
+      return txn.delete('start_scenarios', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ==================== 표지 이미지 CRUD ====================
@@ -2619,12 +2626,29 @@ class DatabaseHelper {
   }
 
   Future<int> deleteChatRoom(int id) async {
+    if (id <= 0) return 0;
     final db = await database;
-    return await db.delete(
-      'chat_rooms',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) => _deleteRoom(txn, id));
+  }
+
+  // Foreign keys are not enforced on existing databases. Keep the global
+  // summary preferences (room 0) independent of actual room deletions.
+  Future<int> _deleteRoom(Transaction txn, int id) async {
+    if (id <= 0) return 0;
+    await _deleteRoomPosts(txn, id);
+    for (final table in [
+      'chat_message_metadata',
+      'chat_summaries',
+      'chat_messages',
+      'chat_logs',
+      'auto_summary_settings',
+      'news_articles',
+      'agent_entries',
+      'diary_entries',
+    ]) {
+      await txn.delete(table, where: 'chat_room_id = ?', whereArgs: [id]);
+    }
+    return txn.delete('chat_rooms', where: 'id = ?', whereArgs: [id]);
   }
 
   // ==================== 채팅 메시지 CRUD ====================
@@ -2825,32 +2849,36 @@ class DatabaseHelper {
   }
 
   Future<int> deleteChatMessage(int id) async {
+    if (id <= 0) return 0;
     final db = await database;
-    return await db.delete(
-      'chat_messages',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      final rows = await txn.query('chat_messages', columns: ['chat_room_id'],
+          where: 'id = ?', whereArgs: [id]);
+      if (rows.isEmpty) return 0;
+      final roomId = rows.single['chat_room_id'] as int;
+      await txn.delete('chat_message_metadata',
+          where: 'chat_message_id = ?', whereArgs: [id]);
+      await txn.delete('chat_summaries',
+          where: 'start_pin_message_id = ? OR end_pin_message_id = ?',
+          whereArgs: [id, id]);
+      final deleted = await txn.delete('chat_messages',
+          where: 'id = ?', whereArgs: [id]);
+      await _refreshRoomTokens(txn, roomId);
+      return deleted;
+    });
   }
 
-  /// 채팅방의 총 토큰 수를 다시 계산하여 업데이트
+  Future<void> _refreshRoomTokens(DatabaseExecutor db, int roomId) async {
+    await db.rawUpdate('''
+      UPDATE chat_rooms
+         SET total_token_count = (SELECT COALESCE(SUM(token_count), 0)
+                                    FROM chat_messages WHERE chat_room_id = ?)
+       WHERE id = ?
+    ''', [roomId, roomId]);
+  }
+
   Future<void> updateChatRoomTotalTokenCount(int chatRoomId) async {
-    final db = await database;
-
-    // 해당 채팅방의 모든 메시지 토큰 합산
-    final result = await db.rawQuery(
-      'SELECT COALESCE(SUM(token_count), 0) as total FROM chat_messages WHERE chat_room_id = ?',
-      [chatRoomId],
-    );
-
-    final totalTokenCount = result.first['total'] as int? ?? 0;
-
-    await db.update(
-      'chat_rooms',
-      {'total_token_count': totalTokenCount},
-      where: 'id = ?',
-      whereArgs: [chatRoomId],
-    );
+    await _refreshRoomTokens(await database, chatRoomId);
   }
 
   // ==================== 채팅 로그 CRUD ====================
@@ -3281,11 +3309,11 @@ class DatabaseHelper {
 
   Future<int> deleteAgentEntry(int id) async {
     final db = await database;
-    return await db.delete(
-      'agent_entries',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      await txn.update('news_articles', {'agent_entry_id': null},
+          where: 'agent_entry_id = ?', whereArgs: [id]);
+      return txn.delete('agent_entries', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<int> setAgentEntryActive(int id, bool isActive) async {
@@ -3604,12 +3632,23 @@ class DatabaseHelper {
 
   Future<void> deleteCommunityPost(int postId) async {
     final db = await database;
-    await db.delete('community_posts', where: 'id = ?', whereArgs: [postId]);
+    await db.transaction((txn) async {
+      await txn.delete('community_comments', where: 'post_id = ?', whereArgs: [postId]);
+      await txn.delete('community_posts', where: 'id = ?', whereArgs: [postId]);
+    });
+  }
+
+  Future<void> _deleteRoomPosts(Transaction txn, int chatRoomId) async {
+    await txn.delete('community_comments',
+        where: 'post_id IN (SELECT id FROM community_posts WHERE chat_room_id = ?)',
+        whereArgs: [chatRoomId]);
+    await txn.delete('community_posts',
+        where: 'chat_room_id = ?', whereArgs: [chatRoomId]);
   }
 
   Future<void> deleteCommunityPosts(int chatRoomId) async {
     final db = await database;
-    await db.delete('community_posts', where: 'chat_room_id = ?', whereArgs: [chatRoomId]);
+    await db.transaction((txn) => _deleteRoomPosts(txn, chatRoomId));
   }
 
   Future<void> togglePostFavorite(int postId, bool isFavorited) async {

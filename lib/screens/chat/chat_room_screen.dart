@@ -635,10 +635,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (!confirmed) return;
 
     try {
-      await _db.deleteChatMessageMetadataByMessage(messageId);
       await _db.deleteChatMessage(messageId);
-      // Update chat room total token count
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
       await _loadChatData(showLoading: false);
       if (!mounted) return;
       CommonDialog.showSnackBar(
