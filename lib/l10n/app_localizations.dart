@@ -628,6 +628,24 @@ abstract class AppLocalizations {
   /// **'프롬프트를 불러오지 못했습니다.'**
   String get auxPromptLoadError;
 
+  /// No description provided for @nextInvalidGeneration.
+  ///
+  /// In ko, this message translates to:
+  /// **'응답에서 저장할 내용을 찾지 못했습니다.'**
+  String get nextInvalidGeneration;
+
+  /// No description provided for @snsDraftFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'임시 저장에 실패했습니다.'**
+  String get snsDraftFailed;
+
+  /// No description provided for @newsPending.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.'**
+  String get newsPending;
+
   /// No description provided for @auxLanguageNative.
   ///
   /// In ko, this message translates to:

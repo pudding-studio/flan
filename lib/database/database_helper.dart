@@ -34,7 +34,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 64;
+  static const schemaVersion = 65;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -451,6 +451,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE chat_rooms (
         id $idType,
+        community_draft TEXT,
         character_id $intType,
         name $textType,
         selected_chat_prompt_id INTEGER,
@@ -645,6 +646,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE community_posts (
         id $idType,
+        community_draft TEXT,
         chat_room_id $intType,
         author $textType,
         title $textType,
@@ -1696,6 +1698,11 @@ class DatabaseHelper {
           "TEXT NOT NULL DEFAULT 'system'");
       await _ensureColumn(db, 'auxiliary_prompts', 'additional_messages',
           "TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (oldVersion < 65) {
+      for (final t in ['chat_rooms','community_posts']) {
+        await _ensureColumn(db, t, 'community_draft', 'TEXT');
+      }
     }
   }
 

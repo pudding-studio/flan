@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/common/edit_text_entry_sheet.dart';
 import '../../database/database_helper.dart';
+import '../../database/community_store.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
 import '../../models/character/character.dart';
@@ -71,12 +72,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
   final Set<int> _newPostIds = {};
   final Set<int> _newCommentIds = {};
 
-  // Draft state for retry on failure
-  String _draftPostAuthor = '';
-  String _draftPostTitle = '';
-  String _draftPostContent = '';
-  final Map<int, String> _draftCommentAuthor = {};
-  final Map<int, String> _draftCommentContent = {};
+  late final _store = CommunityStore(widget.chatRoomId);
+  bool get _busy => _isGenerating || _isSubmitting;
+  final _drafts = <int,CommunityDraft>{};
+  Future<void> _writing = Future.value();
+
+  void _remember(int target, CommunityDraft draft) {
+    _drafts[target] = draft;
+    _writing = _writing.then((_) async {
+      if (_drafts[target] != draft) return;
+      try {
+        await _store.saveDraft(target,draft);
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content:Text(AppLocalizations.of(context).snsDraftFailed)));
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -85,7 +97,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _load({bool showLoading = true}) async {
-    if (showLoading) setState(() => _isLoading = true);
+    if (!mounted) return;
+    if (showLoading) {
+      setState(() => _isLoading = true);
+      _drafts.addAll(await _store.drafts());
+      if (!mounted) return;
+    }
     final results = await Future.wait([
       _db.readCharacter(widget.characterId),
       _db.readChatRoom(widget.chatRoomId),
@@ -213,6 +230,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _regenerate() async {
+    if (!mounted || _busy) return;
     final worldview = _buildWorldviewText();
     if (worldview.isEmpty) {
       if (!mounted) return;
@@ -271,21 +289,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
       // Times are the AI's call. Within one batch, a later time counts as
       // posted later so the feed shows the batch newest first.
       final postedAt = DateTime.now();
-      for (final (index, post) in parsed.indexed) {
-        final postId = await _db.createCommunityPost(post.copyWith(
-          createdAt: postedAt.add(Duration(milliseconds: index)),
-        ));
-        _newPostIds.add(postId);
-        for (final comment in post.comments) {
-          final commentId = await _db.createCommunityComment(CommunityComment(
-            postId: postId,
-            author: comment.author,
-            time: comment.time,
-            content: comment.content,
-          ));
-          _newCommentIds.add(commentId);
-        }
+      if (!mounted) return;
+      if (parsed.isEmpty || parsed.any((p)=>p.content.trim().isEmpty)) {
+        throw FormatException(AppLocalizations.of(context).nextInvalidGeneration);
       }
+      final saved = await _store.publish(posts:[
+        for (final (index, post) in parsed.indexed)
+          post.copyWith(createdAt:postedAt.add(Duration(milliseconds:index))),
+      ]);
+      _newPostIds.addAll(saved.posts);
+      _newCommentIds.addAll(saved.comments);
 
       await _load(showLoading: false);
     } catch (e) {
@@ -299,6 +312,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   void _showWritePost() {
+    if (!mounted || _busy) return;
     showModalBottomSheet<({String author, String title, String content})>(
       context: context,
       isScrollControlled: true,
@@ -306,21 +320,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) => WritePostSheet(
-        initialAuthor: _draftPostAuthor,
-        initialTitle: _draftPostTitle,
-        initialContent: _draftPostContent,
+        initialAuthor: _drafts[0]?.author ?? '',
+        initialTitle: _drafts[0]?.title ?? '',
+        initialContent: _drafts[0]?.content ?? '',
+        onDraft:(a,t,c)=>_remember(0,CommunityDraft(a,t,c)),
       ),
     ).then((result) {
-      if (result != null) {
-        _draftPostAuthor = result.author;
-        _draftPostTitle = result.title;
-        _draftPostContent = result.content;
+      if (mounted && result != null) {
         _submitPost(author: result.author, title: result.title, content: result.content);
       }
     });
   }
 
   Future<void> _submitPost({required String author, required String title, required String content}) async {
+    if (!mounted || _busy) return;
     _newPostIds.clear();
     _newCommentIds.clear();
     setState(() => _isSubmitting = true);
@@ -344,21 +357,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
         time: postTime,
         content: content,
       );
-      final postId = await _db.createCommunityPost(post);
-      _newPostIds.add(postId);
-      for (final c in replies) {
-        final commentId = await _db.createCommunityComment(CommunityComment(
-          postId: postId,
-          author: c.author,
-          time: c.time,
-          content: c.content,
-        ));
-        _newCommentIds.add(commentId);
-      }
-
-      _draftPostAuthor = '';
-      _draftPostTitle = '';
-      _draftPostContent = '';
+      await _writing;
+      if (!mounted) return;
+      final saved = await _store.publish(
+        posts:[post.copyWith(comments:replies)],submitted:true);
+      _newPostIds.addAll(saved.posts);
+      _newCommentIds.addAll(saved.comments);
+      _drafts.remove(0);
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
@@ -371,6 +376,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   void _showWriteComment(CommunityPost post) {
+    if (!mounted || _busy) return;
     final postId = post.id!;
     showModalBottomSheet<({String author, String content})>(
       context: context,
@@ -380,19 +386,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
       ),
       builder: (ctx) => WriteCommentSheet(
         postTitle: post.title,
-        initialAuthor: _draftCommentAuthor[postId] ?? '',
-        initialContent: _draftCommentContent[postId] ?? '',
+        initialAuthor: _drafts[postId]?.author ?? '',
+        initialContent: _drafts[postId]?.content ?? '',
+        onDraft:(a,c)=>_remember(postId,CommunityDraft(a,'',c)),
       ),
     ).then((result) {
-      if (result != null) {
-        _draftCommentAuthor[postId] = result.author;
-        _draftCommentContent[postId] = result.content;
+      if (mounted && result != null) {
         _submitComment(post: post, author: result.author, content: result.content);
       }
     });
   }
 
   Future<void> _submitComment({required CommunityPost post, required String author, required String content}) async {
+    if (!mounted || _busy) return;
     _newPostIds.clear();
     _newCommentIds.clear();
     setState(() => _isSubmitting = true);
@@ -428,15 +434,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
         time: now,
         content: content,
       );
-      final userCommentId = await _db.createCommunityComment(userComment);
-      _newCommentIds.add(userCommentId);
-      for (final c in aiReplies) {
-        final commentId = await _db.createCommunityComment(c);
-        _newCommentIds.add(commentId);
-      }
-
-      _draftCommentAuthor.remove(post.id!);
-      _draftCommentContent.remove(post.id!);
+      await _writing;
+      if (!mounted) return;
+      final saved = await _store.publish(
+        replyTo:post.id!, comments:[userComment,...aiReplies],submitted:true);
+      _newCommentIds.addAll(saved.comments);
+      _drafts.remove(post.id!);
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
@@ -656,7 +659,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       ),
                     )
                   : OutlinedButton(
-                onPressed: _isGenerating ? null : _showWritePost,
+                onPressed: _busy || _isLoading ? null : _showWritePost,
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(color: _isGenerating ? onSecondary.withValues(alpha: 0.4) : onSecondary),
                   shape: RoundedRectangleBorder(
@@ -679,7 +682,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
             IconButton(
               icon: Icon(Icons.refresh, color: onSecondary),
               tooltip: l10n.communityRefreshTooltip,
-              onPressed: _isGenerating ? null : _regenerate,
+              onPressed: _busy || _isLoading ? null : _regenerate,
             ),
           IconButton(
             icon: Icon(Icons.menu, color: onSecondary),

@@ -279,6 +279,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auxPromptLoadError => 'プロンプトを読み込めませんでした。';
 
   @override
+  String get nextInvalidGeneration => '保存できる内容がありません。';
+
+  @override
+  String get snsDraftFailed => '下書きを保存できませんでした。';
+
+  @override
+  String get newsPending => '保存待ちの記事があります。失敗した段階から再試行してください。';
+
+  @override
   String get auxLanguageNative => '自国語';
 
   @override

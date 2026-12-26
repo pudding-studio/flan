@@ -284,6 +284,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get auxPromptLoadError => 'Could not load this prompt.';
 
   @override
+  String get nextInvalidGeneration => 'No usable content was returned.';
+
+  @override
+  String get snsDraftFailed => 'Draft could not be saved.';
+
+  @override
+  String get newsPending => 'Articles are pending. Retry from the failed step.';
+
+  @override
   String get auxLanguageNative => 'Native';
 
   @override

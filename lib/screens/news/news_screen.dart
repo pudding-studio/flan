@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
+import '../../database/community_store.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
 import '../../models/character/character.dart';
@@ -49,6 +50,15 @@ class _NewsScreenState extends State<NewsScreen> {
   ChatMessageMetadata? _latestMetadata;
   bool _isLoading = true;
   bool _isGenerating = false;
+  final _pending = <int,List<NewsArticle>>{};
+
+  void _stage(String text,{int? eventId}) {
+    final articles = NewsParser.parse(text,chatRoomId:widget.chatRoomId,agentEntryId:eventId);
+    if (articles.isEmpty || articles.any((e)=>e.content.trim().isEmpty)) {
+      throw FormatException(AppLocalizations.of(context).nextInvalidGeneration);
+    }
+    _pending[eventId??0] = articles;
+  }
 
   final Set<int> _newArticleIds = {};
 
@@ -134,6 +144,7 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   Future<void> _regenerate() async {
+    if (!mounted || _isGenerating || _isLoading) return;
     final worldview = _buildWorldviewText();
     if (worldview.isEmpty) {
       if (!mounted) return;
@@ -184,24 +195,28 @@ class _NewsScreenState extends State<NewsScreen> {
           'Based on the worldview and chat summary below, generate newspaper articles.\n\n'
           '$worldview';
 
-      final response = await _aiService.sendMessage(
-        systemPrompt: prompt.systemPrompt,
-        contents: prompt.withUser(userMessage),
-        model: model,
-        characterId: widget.characterId,
-        chatRoomId: widget.chatRoomId,
-        logType: 'news',
-      );
-
-      final parsed = NewsParser.parse(response.text, chatRoomId: widget.chatRoomId);
-      for (final article in parsed) {
-        final articleId = await _db.createNewsArticle(article);
-        _newArticleIds.add(articleId);
+      if (!_pending.containsKey(0)) {
+        final response = await _aiService.sendMessage(
+          systemPrompt: prompt.systemPrompt,
+          contents: prompt.withUser(userMessage),
+          model: model,
+          characterId: widget.characterId,
+          chatRoomId: widget.chatRoomId,
+          logType: 'news',
+        );
+        if (!mounted) return;
+        _stage(response.text);
       }
 
       // Step 2: Generate event-based articles
       await _generateEventArticles(model, nowStr, latestArticleInfo, worldview, outputLanguage);
 
+      if (!mounted) return;
+      final ids=await CommunityStore(widget.chatRoomId).publishNews(
+        _pending.values.expand((items)=>items).toList());
+      _pending.clear();
+      _newArticleIds.addAll(ids);
+      if (!mounted) return;
       await _load(showLoading: false);
     } catch (e) {
       if (!mounted) return;
@@ -238,6 +253,8 @@ class _NewsScreenState extends State<NewsScreen> {
       variables: {'output_language': outputLanguage},
     );
     for (final event in toProcess) {
+      if (!mounted) return;
+      if (_pending.containsKey(event.id)) continue;
       final tones = List<String>.from(_allTones)..shuffle();
       final selectedTones = tones.take(2).toList();
 
@@ -256,15 +273,8 @@ class _NewsScreenState extends State<NewsScreen> {
         logType: 'news',
       );
 
-      final eventArticles = NewsParser.parse(
-        eventResponse.text,
-        chatRoomId: widget.chatRoomId,
-        agentEntryId: event.id,
-      );
-      for (final article in eventArticles) {
-        final articleId = await _db.createNewsArticle(article);
-        _newArticleIds.add(articleId);
-      }
+      if (!mounted) return;
+      _stage(eventResponse.text,eventId:event.id);
     }
   }
 
@@ -317,6 +327,14 @@ class _NewsScreenState extends State<NewsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                if (_pending.isNotEmpty && !_isGenerating)
+                  ListTile(
+                    title:Text(l10n.newsPending),
+                    trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+                      IconButton(onPressed:_regenerate,tooltip:l10n.commonRetry,icon:const Icon(Icons.refresh)),
+                      IconButton(onPressed:()=>setState(_pending.clear),tooltip:l10n.auxDiscardChanges,icon:const Icon(Icons.close)),
+                    ]),
+                  ),
                 if (_isGenerating)
                   const LinearProgressIndicator(),
                 Expanded(

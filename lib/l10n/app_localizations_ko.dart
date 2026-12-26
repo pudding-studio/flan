@@ -280,6 +280,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxPromptLoadError => '프롬프트를 불러오지 못했습니다.';
 
   @override
+  String get nextInvalidGeneration => '응답에서 저장할 내용을 찾지 못했습니다.';
+
+  @override
+  String get snsDraftFailed => '임시 저장에 실패했습니다.';
+
+  @override
+  String get newsPending => '저장 대기 중인 기사가 있습니다. 실패한 단계부터 다시 시도하세요.';
+
+  @override
   String get auxLanguageNative => '자국어';
 
   @override

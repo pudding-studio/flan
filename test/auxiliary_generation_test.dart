@@ -209,6 +209,7 @@ void main() {
         await tester.enterText(fields.first, 'author');
         if (!comment) await tester.enterText(fields.at(1), 'title');
         await tester.enterText(fields.last, 'my text');
+        await tester.pump();
         await tester.tap(find.byType(FilledButton).last);
         await _waitFor(
           tester,
@@ -221,6 +222,94 @@ void main() {
       checkCall(0, key, 'my text', sns: true);
     });
   }
+
+  testWidgets('overlapping refreshes share one SNS generation', (tester) async {
+    await tester.runAsync(
+      () => configure(AuxiliaryPromptKey.snsGenerate, sns: true),
+    );
+    await _open(
+      tester,
+      CommunityScreen(characterId: chat.character, chatRoomId: chat.room),
+    );
+    answer =
+        "[Post]Auther:'A'|Title:'Generated'|Time:'203004011000'|Content:'x'";
+    final run =
+        tester
+            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .onRefresh;
+    await tester.runAsync(
+      () => http.runWithClient(() => Future.wait([run(), run()]), client),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1));
+    expect(find.text('Generated'), findsOneWidget);
+  });
+
+  testWidgets(
+    'news retry keeps completed steps pending until the whole batch is valid',
+    (tester) async {
+      await tester.runAsync(() async {
+        await configure(AuxiliaryPromptKey.newsGenerate);
+        await configure(AuxiliaryPromptKey.newsEventGenerate);
+        final now = DateTime.utc(2026).toIso8601String();
+        await (await helper.database).insert('agent_entries', {
+          'chat_room_id': chat.room,
+          'entry_type': 'event',
+          'name': 'Test event',
+          'data': '{}',
+          'created_at': now,
+          'updated_at': now,
+        });
+      });
+      await _open(
+        tester,
+        NewsScreen(characterId: chat.character, chatRoomId: chat.room),
+      );
+      Future<void> run() async {
+        final refresh =
+            tester
+                .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+                .onRefresh;
+        await tester.runAsync(
+          () => http.runWithClient(
+            refresh,
+            () => MockClient((req) async {
+              calls.add(jsonDecode(req.body)['messages']);
+              final text =
+                  calls.length == 2
+                      ? 'malformed'
+                      : "[Article]Author:'writer'|Title:'Article'|Time:'203004011000'|Content:'x'";
+              return http.Response(
+                jsonEncode({
+                  'choices': [
+                    {
+                      'message': {'content': text},
+                    },
+                  ],
+                }),
+                200,
+              );
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await run();
+      expect(calls, hasLength(2));
+      expect(
+        await tester.runAsync(() => helper.readNewsArticles(chat.room)),
+        hasLength(1),
+      );
+      await run();
+      expect(calls, hasLength(3));
+      expect(calls[2].first, calls[1].first);
+      expect(
+        await tester.runAsync(() => helper.readNewsArticles(chat.room)),
+        hasLength(3),
+      );
+    },
+  );
 
   testWidgets(
     'news and multiple event articles use distinct templates without accumulating prior examples',
