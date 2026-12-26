@@ -1108,6 +1108,18 @@ abstract class AppLocalizations {
   /// **'{years}년 전'**
   String chatDateYearsAgo(int years);
 
+  /// No description provided for @tutorialSaveAndNext.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장 후 다음'**
+  String get tutorialSaveAndNext;
+
+  /// No description provided for @tutorialSetupFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'설정을 저장하지 못했습니다. 다시 시도해 주세요.'**
+  String get tutorialSetupFailed;
+
   /// No description provided for @tutorialPrevious.
   ///
   /// In ko, this message translates to:

@@ -266,6 +266,8 @@
     }
   },
 
+  "tutorialSaveAndNext": "Save and continue",
+  "tutorialSetupFailed": "Could not save settings. Please try again.",
   "tutorialPrevious": "Back",
   "tutorialNext": "Next",
   "tutorialStart": "Get Started",

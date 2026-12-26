@@ -556,6 +556,12 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get tutorialSaveAndNext => '저장 후 다음';
+
+  @override
+  String get tutorialSetupFailed => '설정을 저장하지 못했습니다. 다시 시도해 주세요.';
+
+  @override
   String get tutorialPrevious => '이전';
 
   @override

@@ -564,6 +564,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get tutorialSaveAndNext => 'Save and continue';
+
+  @override
+  String get tutorialSetupFailed =>
+      'Could not save settings. Please try again.';
+
+  @override
   String get tutorialPrevious => 'Back';
 
   @override

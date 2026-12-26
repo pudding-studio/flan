@@ -266,6 +266,8 @@
     }
   },
 
+  "tutorialSaveAndNext": "保存して次へ",
+  "tutorialSetupFailed": "設定を保存できませんでした。もう一度お試しください。",
   "tutorialPrevious": "戻る",
   "tutorialNext": "次へ",
   "tutorialStart": "はじめる",

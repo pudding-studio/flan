@@ -554,6 +554,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get tutorialSaveAndNext => '保存して次へ';
+
+  @override
+  String get tutorialSetupFailed => '設定を保存できませんでした。もう一度お試しください。';
+
+  @override
   String get tutorialPrevious => '戻る';
 
   @override
