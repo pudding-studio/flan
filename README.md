@@ -70,8 +70,10 @@ flutter run -d chrome
 ```bash
 flutter analyze --no-pub
 flutter test --no-pub
-flutter test --no-pub --platform chrome test/backup_screen_test.dart test/character_file_test.dart test/chat_search_test.dart test/file_transfer_test.dart
+dart run tool/test_web.dart
 ```
+
+마지막 명령은 Chrome에서 실행할 수 있는 테스트를 모아 실행합니다. PDF 검증에 쓰는 앱 글꼴은 테스트 중에만 임시 폴더에 복사합니다.
 
 [오류 및 사용성 점검표](docs/BUGFIX_CHECKLIST.md)에서 위험도별 수정 내용과 검증 범위를 확인할 수 있습니다.
 

@@ -9,7 +9,28 @@ import 'package:flan/models/prompt/prompt_item.dart';
 import 'package:flan/services/context_pdf_service.dart';
 import 'package:flan/utils/context_pdf.dart';
 import 'package:flan/utils/prompt_builder.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+
+void _bindBrowserFonts() {
+  const folder = String.fromEnvironment('FLAN_TEST_FONTS');
+  if (folder.isEmpty) {
+    fail('Run dart run tool/test_web.dart to serve the PDF fonts in Chrome.');
+  }
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMessageHandler('flutter/assets', (message) async {
+    final path = utf8.decode(Uint8List.sublistView(message!));
+    if (!path.startsWith('assets/fonts/context_pdf/')) return null;
+    final file = path.split('/').last;
+    final url = Uri.base.replace(pathSegments: [folder, file]);
+    final response = await http.get(url);
+    if (response.statusCode != 200) throw StateError('Missing font: $file');
+    return ByteData.sublistView(response.bodyBytes);
+  });
+  addTearDown(() => messenger.setMockMessageHandler('flutter/assets', null));
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -90,7 +111,8 @@ void main() {
     expect(logged, contains('base64 chars omitted'));
   });
 
-  test('renders a PDF from the bundled fonts off the UI isolate', () async {
+  test('renders a PDF from the bundled fonts', () async {
+    if (kIsWeb) _bindBrowserFonts();
     final bytes = await ContextPdfService.render(
       summary: '요약 📅',
       entries: const [ContextPdfEntry('루나', '飲み物を温めた 🕰')],
