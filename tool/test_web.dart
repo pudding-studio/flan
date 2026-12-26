@@ -22,6 +22,7 @@ const _suites = [
   'model_routing',
   'provider_retry',
   'retired_models',
+  'request_portability',
   'risu_preset_converter',
   'tutorial',
 ];

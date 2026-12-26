@@ -198,8 +198,15 @@ void main() {
       find.textContaining('Missing or unsupported variable'),
       findsOneWidget,
     );
-    expect(find.textContaining('Estimated tokens'), findsOneWidget);
-    expect(find.textContaining('3 · Assistant · ≈'), findsOneWidget);
+    expect(find.textContaining('Estimated tokens'), findsNWidgets(5));
+    expect(
+      find.textContaining('OpenAI · T=0.15 · Maximum output tokens 222'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('3 · Assistant · Estimated tokens'),
+      findsOneWidget,
+    );
     expect(calls, isEmpty);
     await tester.enterText(
       find.byKey(const ValueKey('Sample input')),

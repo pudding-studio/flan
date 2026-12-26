@@ -145,11 +145,11 @@ class _RequestsState extends State<AiRequestsScreen> {
                                 ),
                               line(
                                 l.chatRoomStatInputTokens,
-                                row.input?.toString() ?? '—',
+                                row.input?.toString() ?? '-',
                               ),
                               line(
                                 l.chatRoomStatOutputTokens,
-                                row.output?.toString() ?? '—',
+                                row.output?.toString() ?? '-',
                               ),
                               line(
                                 l.aiRequestsMean,
@@ -158,7 +158,7 @@ class _RequestsState extends State<AiRequestsScreen> {
                               line(
                                 l.statisticsCost,
                                 row.cost == null
-                                    ? '—'
+                                    ? '-'
                                     : '\$${row.cost!.toStringAsFixed(6)}',
                               ),
                               if (row.partial)

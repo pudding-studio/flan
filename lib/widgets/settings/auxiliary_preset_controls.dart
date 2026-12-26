@@ -258,15 +258,22 @@ Future<AuxiliaryGeneration?> _editGeneration(
   if (!context.mounted) return null;
   final l = AppLocalizations.of(context);
   var model = current.modelId ?? '';
-  final models = {
-    '': l.auxPresetInherited,
-    for (final m in UnifiedModel.allBuiltIn()) m.id: m.displayName,
+  final providerNames = {
+    for (final provider in providers) provider.id: provider.name,
+  };
+  final models = <String, ({String name, String? provider})>{
+    '': (name: l.auxPresetInherited, provider: null),
+    for (final m in UnifiedModel.allBuiltIn())
+      m.id: (name: m.displayName, provider: m.provider.displayName),
     for (final m in custom)
       if (UnifiedModel.find('custom:${m.id}', custom, providers)
           case final value?)
-        value.id: value.displayName,
+        value.id: (
+          name: value.displayName,
+          provider: providerNames[m.providerId] ?? l.modelPresetCustom,
+        ),
   };
-  models.putIfAbsent(model, () => '$model · ${l.auxPreviewMissing}');
+  models.putIfAbsent(model, () => (name: model, provider: l.auxPreviewMissing));
   var temp = current.temperature?.toString() ?? '';
   var limit = current.maxOutputTokens?.toString() ?? '';
   String? error;
@@ -284,6 +291,8 @@ Future<AuxiliaryGeneration?> _editGeneration(
                       DropdownButtonFormField<String>(
                         initialValue: model,
                         isExpanded: true,
+                        isDense: false,
+                        itemHeight: null,
                         decoration: InputDecoration(
                           labelText: l.auxPresetModel,
                         ),
@@ -291,14 +300,30 @@ Future<AuxiliaryGeneration?> _editGeneration(
                           for (final m in models.entries)
                             DropdownMenuItem(
                               value: m.key,
-                              child: Text(
-                                m.value,
-                                overflow: TextOverflow.ellipsis,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    m.value.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (m.value.provider case final label?)
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                ],
                               ),
                             ),
                         ],
                         onChanged: (v) => model = v ?? '',
                       ),
+                      const SizedBox(height: 12),
                       TextFormField(
                         initialValue: temp,
                         onChanged: (v) => temp = v.trim(),
@@ -310,6 +335,7 @@ Future<AuxiliaryGeneration?> _editGeneration(
                           hintText: l.auxPresetInherited,
                         ),
                       ),
+                      const SizedBox(height: 12),
                       TextFormField(
                         initialValue: limit,
                         onChanged: (v) => limit = v.trim(),

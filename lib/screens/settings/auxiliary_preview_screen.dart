@@ -188,7 +188,7 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
               for (final warning in warnings)
                 Text(warning, style: TextStyle(color: theme.colorScheme.error)),
               Text(
-                '${l.auxPreviewTokens} ≈ ${counts.fold<int>(0, (a, b) => a + b)}',
+                '${l.auxPreviewTokens} ${counts.fold<int>(0, (a, b) => a + b)}',
                 style: theme.textTheme.titleMedium,
               ),
               for (final (i, t) in turns.indexed)
@@ -199,7 +199,7 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${i + 1} · ${AuxiliaryPromptRole.parse(t['role']).label} · ≈ ${counts[i]}',
+                          '${i + 1} · ${AuxiliaryPromptRole.parse(t['role']).label} · ${l.auxPreviewTokens} ${counts[i]}',
                           style: theme.textTheme.titleSmall,
                         ),
                         SelectableText(t['content']),
@@ -219,7 +219,19 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(delivery.model.displayName),
+                      Text(
+                        [
+                          delivery.model.displayName,
+                          delivery.model.isCustom
+                              ? l.modelPresetCustom
+                              : delivery.model.provider.displayName,
+                          if (delivery.parameters?.temperature case final t?)
+                            'T=$t',
+                          if (delivery.parameters?.maxOutputTokens
+                              case final limit?)
+                            '${l.auxPresetLimit} $limit',
+                        ].join(' · '),
+                      ),
                       if (_running) const LinearProgressIndicator(),
                       FilledButton.icon(
                         icon: const Icon(Icons.play_arrow),

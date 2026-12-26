@@ -1,6 +1,7 @@
 import 'package:flan/database/database_helper.dart';
 import 'package:flan/l10n/app_localizations.dart';
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/models/character/character.dart';
 import 'package:flan/screens/settings/auxiliary_multi_prompt_edit_screen.dart';
 import 'package:flan/screens/settings/auxiliary_prompt_edit_screen.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
@@ -92,6 +93,91 @@ void main() {
         useEnglish: false,
       );
     }
+  });
+
+  Future<void> waitForDialog(WidgetTester tester) async {
+    for (
+      var i = 0;
+      i < 180 && find.byType(AlertDialog).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await _ready(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  }
+
+  testWidgets(
+    'generation controls reject invalid numbers and persist only after save',
+    (tester) async {
+      await _open(
+        tester,
+        single: true,
+        language: 'en',
+        size: const Size(340, 600),
+      );
+      await _tap(tester, find.byTooltip('Preset'));
+      await _tap(tester, find.text('Generation settings'));
+      await waitForDialog(tester);
+      await _tap(tester, find.byType(DropdownButtonFormField<String>));
+      expect(find.text('Google AI Studio'), findsWidgets);
+      await _tap(tester, find.text('Gemini 4 Neon').first);
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(fields.first, '3');
+      await tester.enterText(fields.last, '401');
+      await _tap(tester, find.text('OK'));
+      expect(find.textContaining('Enter a temperature'), findsOneWidget);
+      await tester.enterText(fields.first, '0.8');
+      await _tap(tester, find.text('OK'));
+      expect(
+        (await tester.runAsync(
+          () => _service.get(_generate),
+        ))!.generation.toJson(),
+        isEmpty,
+      );
+      await _tap(tester, find.text('Save'));
+      final saved = await tester.runAsync(() => _service.get(_generate));
+      expect(saved!.generation.modelId, isNotNull);
+      expect(saved.generation.temperature, 0.8);
+      expect(saved.generation.maxOutputTokens, 401);
+    },
+  );
+
+  testWidgets('assign a character without changing the active global preset', (
+    tester,
+  ) async {
+    final id = await tester.runAsync(() async {
+      final id = await DatabaseHelper.instance.createCharacter(
+        Character(name: 'Character 1'),
+      );
+      await _service.edit(
+        _generate,
+        (c) => c.add('Local', c.base.copyWith(contentNative: 'only here')),
+      );
+      return id;
+    });
+    await _open(tester, single: true, language: 'en');
+    await _tap(tester, find.byTooltip('Preset'));
+    await _tap(tester, find.text('Assign to characters'));
+    await waitForDialog(tester);
+    await _tap(tester, find.text('Follow global setting'));
+    await _tap(tester, find.text('Local').last);
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
+      ),
+    );
+    final c = await tester.runAsync(() => _service.catalog(_generate));
+    expect(c!.resolve(id).contentNative, 'only here');
+    expect(c.resolve(null).contentNative, '원문 snsGenerate');
   });
 
   testWidgets(

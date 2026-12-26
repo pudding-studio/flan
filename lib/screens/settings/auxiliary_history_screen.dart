@@ -50,8 +50,8 @@ class _HistoryState extends State<AuxiliaryHistoryScreen> {
       if (previous == current) return;
       changes.add((
         label: label,
-        previous: previous ?? '—',
-        current: current ?? '—',
+        previous: previous ?? l.auxPresetInherited,
+        current: current ?? l.auxPresetInherited,
       ));
     }
 
@@ -109,7 +109,7 @@ class _HistoryState extends State<AuxiliaryHistoryScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(label, style: theme.textTheme.labelMedium),
-          SelectableText(value.isEmpty ? '∅' : value),
+          SelectableText(value.isEmpty ? '-' : value),
         ],
       ),
     );
