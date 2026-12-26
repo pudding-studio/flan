@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../utils/character_image_storage.dart';
@@ -1756,12 +1757,7 @@ class DatabaseHelper {
       );
     });
 
-    for (final row in imageRows) {
-      final path = row['path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        await CharacterImageStorage.deleteImage(path);
-      }
-    }
+    await deleteUnusedImageFiles(imageRows.map((row) => row['path']).whereType<String>());
     return result;
   }
 
@@ -1839,12 +1835,7 @@ class DatabaseHelper {
       );
     });
 
-    for (final row in imageRows) {
-      final path = row['path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        await CharacterImageStorage.deleteImage(path);
-      }
-    }
+    await deleteUnusedImageFiles(imageRows.map((row) => row['path']).whereType<String>());
     return result;
   }
 
@@ -1923,12 +1914,7 @@ class DatabaseHelper {
       );
     });
 
-    for (final row in imageRows) {
-      final path = row['path'] as String?;
-      if (path != null && path.isNotEmpty) {
-        await CharacterImageStorage.deleteImage(path);
-      }
-    }
+    await deleteUnusedImageFiles(imageRows.map((row) => row['path']).whereType<String>());
     return result;
   }
 
@@ -2113,11 +2099,39 @@ class DatabaseHelper {
 
   Future<int> deleteCoverImage(int id) async {
     final db = await database;
-    return await db.delete(
-      'cover_images',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final removedPaths = <String>[];
+    final count = await db.transaction((txn) async {
+      final rows = await txn.query('cover_images',
+          columns: ['path'], where: 'id = ?', whereArgs: [id]);
+      removedPaths.addAll(rows.map((r) => r['path']).whereType<String>());
+      await txn.update('characters', {'selected_cover_image_id': null},
+          where: 'selected_cover_image_id = ?', whereArgs: [id.toString()]);
+      return txn.delete('cover_images', where: 'id = ?', whereArgs: [id]);
+    });
+    await deleteUnusedImageFiles(removedPaths);
+    return count;
+  }
+
+  /// Only run after a successful commit. Copies can share an image file.
+  Future<void> deleteUnusedImageFiles(Iterable<String> paths) async {
+    if (kIsWeb || paths.isEmpty) return;
+    try {
+      final db = await database;
+      final rows = await db.query('cover_images',
+          columns: ['path'], where: 'path IS NOT NULL');
+      final used = rows.map((row) => normalize(row['path'] as String)).toSet();
+      for (final path in paths.toSet()) {
+        if (path.isEmpty || used.contains(normalize(path))) continue;
+        try {
+          await CharacterImageStorage.deleteImage(path);
+        } catch (_) {
+          debugPrint('Could not remove an unused character image.');
+        }
+      }
+    } catch (_) {
+      // File cleanup must not report a committed edit as a failed save.
+      debugPrint('Could not verify remaining character image references.');
+    }
   }
 
   // ==================== 채팅 프롬프트 CRUD ====================

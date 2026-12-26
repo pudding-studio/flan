@@ -14,6 +14,16 @@ class CoverImage {
   String imageType; // 'cover' | 'additional' | 'background' | 'characterBook' | 'emotion'
   int? characterBookId; // set only when imageType == 'characterBook'
 
+  // A tab can be remounted with existing unsaved images.
+  static int nextTemporaryId(Iterable<CoverImage> images) {
+    var next = -1;
+    for (final image in images) {
+      final id = image.id;
+      if (id != null && id <= next) next = id - 1;
+    }
+    return next;
+  }
+
   CoverImage({
     this.id,
     required this.characterId,

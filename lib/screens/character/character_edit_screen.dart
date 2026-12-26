@@ -8,7 +8,7 @@ import '../../constants/ui_constants.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/localization_provider.dart';
 import '../../providers/tokenizer_provider.dart';
-import '../../utils/character_image_storage.dart';
+import '../../services/character_save_service.dart';
 import '../../utils/token_counter.dart';
 import '../../database/database_helper.dart';
 import '../../models/character/character.dart';
@@ -282,55 +282,6 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     book.images
       ..clear()
       ..addAll(images);
-  }
-
-  /// Reconciles a character-book's in-memory image list with the DB.
-  /// Deletes rows no longer present, inserts new ones, updates the rest —
-  /// mirroring the deletion/creation pattern used for the top-level image tabs.
-  Future<void> _saveBookImages(
-    CharacterBook book,
-    int savedBookId,
-    int characterId,
-  ) async {
-    final bookWasPersisted = _isEditMode &&
-        book.id != null &&
-        book.id! > 0 &&
-        book.characterId == characterId;
-
-    if (bookWasPersisted) {
-      final existing = await _db.readCharacterBookImages(book.id!);
-      final currentIds = book.images
-          .where((c) => c.id != null && c.id! > 0)
-          .map((c) => c.id!)
-          .toSet();
-      for (final existingImage in existing) {
-        if (!currentIds.contains(existingImage.id)) {
-          if (existingImage.path != null) {
-            await CharacterImageStorage.deleteImage(existingImage.path!);
-          }
-          await _db.deleteCoverImage(existingImage.id!);
-        }
-      }
-    }
-
-    for (final image in book.images) {
-      final isNew = image.id == null || image.id! < 0;
-      final isCopy = !bookWasPersisted || image.characterId != characterId;
-      if (isNew || isCopy) {
-        await _db.createCoverImage(image.copyWith(
-          id: null,
-          characterId: characterId,
-          characterBookId: savedBookId,
-          imageType: 'characterBook',
-        ));
-      } else {
-        await _db.updateCoverImage(image.copyWith(
-          characterId: characterId,
-          characterBookId: savedBookId,
-          imageType: 'characterBook',
-        ));
-      }
-    }
   }
 
   Persona _copyPersona(Persona persona) {
@@ -807,12 +758,14 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
   }
 
   Future<void> _handleSave() async {
+    if (_isLoading || _isSaving) return;
     // 현재 포커스된 EditText의 값을 커밋하기 위해 포커스 해제
     FocusScope.of(context).unfocus();
     await Future.delayed(Duration.zero);
+    if (!mounted || _isLoading || _isSaving) return;
 
     // 이름만 필수로 체크
-    if (_nameController.text.isEmpty) {
+    if (_nameController.text.trim().isEmpty) {
       CommonDialog.showSnackBar(
         context: context,
         message: AppLocalizations.of(context).characterEditNameRequired,
@@ -826,59 +779,38 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     });
 
     try {
-      int characterId;
-
-      if (_isEditMode) {
-        // 기존 캐릭터 수정
-        characterId = widget.characterId!;
-        final tags = _keywordsController.text.isEmpty
-            ? <String>[]
-            : _keywordsController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-
-        final character = Character(
-          id: characterId,
+      final tags = _keywordsController.text
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      String? optional(TextEditingController field) =>
+          field.text.isEmpty ? null : field.text;
+      await CharacterSaveService.save(
+        character: Character(
+          id: widget.characterId,
           name: _nameController.text,
-          nickname: _nicknameController.text.isEmpty ? null : _nicknameController.text,
-          creatorNotes: _creatorNotesController.text.isEmpty ? null : _creatorNotesController.text,
+          nickname: optional(_nicknameController),
+          creatorNotes: optional(_creatorNotesController),
           tags: tags,
-          description: _descriptionController.text.isEmpty ? null : _descriptionController.text,
+          description: optional(_descriptionController),
           selectedCoverImageId: _selectedCoverImageId,
-          updatedAt: DateTime.now(),
-          isDraft: false,
-          communityName: _communityNameController.text.isEmpty ? null : _communityNameController.text,
-          communityMood: _communityMoodController.text.isEmpty ? null : _communityMoodController.text,
-          communityLanguage: _communityLanguageController.text.isEmpty ? null : _communityLanguageController.text,
+          communityName: optional(_communityNameController),
+          communityMood: optional(_communityMoodController),
+          communityLanguage: optional(_communityLanguageController),
           worldStartDate: _worldStartDate,
           emotionMode: _emotionMode,
           emotionInstructions: _emotionInstructions,
-        );
-        await _db.updateCharacter(character);
-      } else {
-        // 새 캐릭터 생성
-        final tags = _keywordsController.text.isEmpty
-            ? <String>[]
-            : _keywordsController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-
-        final character = Character(
-          name: _nameController.text,
-          nickname: _nicknameController.text.isEmpty ? null : _nicknameController.text,
-          creatorNotes: _creatorNotesController.text.isEmpty ? null : _creatorNotesController.text,
-          tags: tags,
-          description: _descriptionController.text.isEmpty ? null : _descriptionController.text,
-          selectedCoverImageId: _selectedCoverImageId,
-          isDraft: false,
-          communityName: _communityNameController.text.isEmpty ? null : _communityNameController.text,
-          communityMood: _communityMoodController.text.isEmpty ? null : _communityMoodController.text,
-          communityLanguage: _communityLanguageController.text.isEmpty ? null : _communityLanguageController.text,
-          worldStartDate: _worldStartDate,
-          emotionMode: _emotionMode,
-          emotionInstructions: _emotionInstructions,
-        );
-        characterId = await _db.createCharacter(character);
-      }
-
-      // 하위 데이터 저장
-      await _saveSubData(characterId);
+        ),
+        folders: _folders,
+        standaloneBooks: _standaloneCharacterBooks,
+        personas: _personas,
+        scenarios: _startScenarios,
+        covers: _coverImages,
+        additional: _additionalImages,
+        backgrounds: _backgroundImages,
+        emotions: _emotionImages,
+      );
 
       // 저장 성공 시 자동 저장 데이터 삭제
       await _clearAutoSave();
@@ -906,339 +838,6 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
           _isLoading = false;
           _isSaving = false;
         });
-      }
-    }
-  }
-
-  Future<void> _saveSubData(int characterId) async {
-    debugPrint('=== _saveSubData 시작 ===');
-    debugPrint('characterId: $characterId');
-    debugPrint('_isEditMode: $_isEditMode');
-    debugPrint('_folders.length: ${_folders.length}');
-
-    // Edit 모드일 때: DB에 있지만 메모리에 없는 항목들 삭제
-    if (_isEditMode) {
-      // 로어북 폴더 삭제 처리
-      final existingFolders = await _db.readCharacterBookFolders(characterId);
-      final currentFolderIds = _folders
-          .where((f) => f.id != null && f.id! > 0)
-          .map((f) => f.id!)
-          .toSet();
-      for (var existingFolder in existingFolders) {
-        if (!currentFolderIds.contains(existingFolder.id)) {
-          await _db.deleteCharacterBookFolder(existingFolder.id!);
-          debugPrint('폴더 삭제: ${existingFolder.id}');
-        }
-      }
-
-      // 독립형 로어북 삭제 처리
-      final existingStandaloneCharacterBooks = await _db.readStandaloneCharacterBooks(characterId);
-      final currentStandaloneLbIds = _standaloneCharacterBooks
-          .where((lb) => lb.id != null && lb.id! > 0)
-          .map((lb) => lb.id!)
-          .toSet();
-      for (var existingLb in existingStandaloneCharacterBooks) {
-        if (!currentStandaloneLbIds.contains(existingLb.id)) {
-          await _db.deleteCharacterBook(existingLb.id!);
-          debugPrint('독립형 로어북 삭제: ${existingLb.id}');
-        }
-      }
-
-      // 페르소나 삭제 처리
-      final existingPersonas = await _db.readPersonas(characterId);
-      final currentPersonaIds = _personas
-          .where((p) => p.id != null && p.id! > 0)
-          .map((p) => p.id!)
-          .toSet();
-      for (var existingPersona in existingPersonas) {
-        if (!currentPersonaIds.contains(existingPersona.id)) {
-          await _db.deletePersona(existingPersona.id!);
-          debugPrint('페르소나 삭제: ${existingPersona.id}');
-        }
-      }
-
-      // 시작설정 삭제 처리
-      final existingScenarios = await _db.readStartScenarios(characterId);
-      final currentScenarioIds = _startScenarios
-          .where((s) => s.id != null && s.id! > 0)
-          .map((s) => s.id!)
-          .toSet();
-      for (var existingScenario in existingScenarios) {
-        if (!currentScenarioIds.contains(existingScenario.id)) {
-          await _db.deleteStartScenario(existingScenario.id!);
-          debugPrint('시작설정 삭제: ${existingScenario.id}');
-        }
-      }
-
-      // 표지 이미지 삭제 처리
-      final existingCoverImages = await _db.readCoverImages(characterId);
-      final currentCoverImageIds = _coverImages
-          .where((c) => c.id != null && c.id! > 0)
-          .map((c) => c.id!)
-          .toSet();
-      for (var existingCover in existingCoverImages) {
-        if (!currentCoverImageIds.contains(existingCover.id)) {
-          await _db.deleteCoverImage(existingCover.id!);
-          debugPrint('표지 이미지 삭제: ${existingCover.id}');
-        }
-      }
-
-      // 추가 이미지 삭제 처리
-      final existingAdditionalImages = await _db.readAdditionalImages(characterId);
-      final currentAdditionalIds = _additionalImages
-          .where((c) => c.id != null && c.id! > 0)
-          .map((c) => c.id!)
-          .toSet();
-      for (var existing in existingAdditionalImages) {
-        if (!currentAdditionalIds.contains(existing.id)) {
-          await _db.deleteCoverImage(existing.id!);
-          debugPrint('추가 이미지 삭제: ${existing.id}');
-        }
-      }
-
-      // 배경 이미지 삭제 처리
-      final existingBackgroundImages = await _db.readBackgroundImages(characterId);
-      final currentBackgroundIds = _backgroundImages
-          .where((c) => c.id != null && c.id! > 0)
-          .map((c) => c.id!)
-          .toSet();
-      for (var existing in existingBackgroundImages) {
-        if (!currentBackgroundIds.contains(existing.id)) {
-          await _db.deleteCoverImage(existing.id!);
-          debugPrint('배경 이미지 삭제: ${existing.id}');
-        }
-      }
-
-      // 감정 이미지 삭제 처리
-      final existingEmotionImages = await _db.readEmotionImages(characterId);
-      final currentEmotionIds = _emotionImages
-          .where((c) => c.id != null && c.id! > 0)
-          .map((c) => c.id!)
-          .toSet();
-      for (var existing in existingEmotionImages) {
-        if (!currentEmotionIds.contains(existing.id)) {
-          await _db.deleteCoverImage(existing.id!);
-        }
-      }
-    }
-
-    // 로어북 폴더 및 로어북 저장
-    for (var folder in _folders) {
-      debugPrint('--- 폴더 처리 시작 ---');
-      debugPrint('folder.id: ${folder.id}');
-      debugPrint('folder.characterId: ${folder.characterId}');
-      debugPrint('folder.name: ${folder.name}');
-
-      int folderId;
-
-      if (folder.id == null || folder.id! < 0) {
-        debugPrint('분기: 새 폴더 생성 (id null or < 0)');
-        // 새 폴더 생성
-        folderId = await _db.createCharacterBookFolder(folder.copyWith(
-          id: null,
-          characterId: characterId,
-        ));
-        debugPrint('생성된 folderId: $folderId');
-      } else if (!_isEditMode || folder.characterId != characterId) {
-        debugPrint('분기: 새 캐릭터로 복사 (!_isEditMode || folder.characterId != characterId)');
-        // 새 캐릭터로 복사하는 경우 새로 생성
-        folderId = await _db.createCharacterBookFolder(folder.copyWith(
-          id: null,
-          characterId: characterId,
-        ));
-        debugPrint('생성된 folderId: $folderId');
-      } else {
-        debugPrint('분기: 기존 폴더 업데이트');
-        // 기존 폴더 업데이트 (같은 캐릭터, 기존 ID)
-        await _db.updateCharacterBookFolder(folder.copyWith(
-          characterId: characterId,
-        ));
-        folderId = folder.id!;
-        debugPrint('업데이트된 folderId: $folderId');
-      }
-
-      // 폴더 내 로어북 삭제 처리 (Edit 모드이고 기존 폴더인 경우)
-      if (_isEditMode && folder.id != null && folder.id! > 0) {
-        final existingCharacterBooks = await _db.readCharacterBooksByFolder(folderId);
-        final currentLbIds = folder.characterBooks
-            .where((lb) => lb.id != null && lb.id! > 0)
-            .map((lb) => lb.id!)
-            .toSet();
-        for (var existingLb in existingCharacterBooks) {
-          if (!currentLbIds.contains(existingLb.id)) {
-            await _db.deleteCharacterBook(existingLb.id!);
-            debugPrint('폴더 내 로어북 삭제: ${existingLb.id}');
-          }
-        }
-      }
-
-      // 폴더 내 로어북 저장
-      for (var characterBook in folder.characterBooks) {
-        int savedBookId;
-        if (characterBook.id == null || characterBook.id! < 0) {
-          savedBookId = await _db.createCharacterBook(characterBook.copyWith(
-            id: null,
-            characterId: characterId,
-            folderId: folderId,
-          ));
-        } else if (!_isEditMode || characterBook.characterId != characterId) {
-          // 새 캐릭터로 복사하는 경우 새로 생성
-          savedBookId = await _db.createCharacterBook(characterBook.copyWith(
-            id: null,
-            characterId: characterId,
-            folderId: folderId,
-          ));
-        } else {
-          await _db.updateCharacterBook(characterBook.copyWith(
-            characterId: characterId,
-            folderId: folderId,
-          ));
-          savedBookId = characterBook.id!;
-        }
-        await _saveBookImages(characterBook, savedBookId, characterId);
-      }
-    }
-
-    // 독립형 로어북 저장
-    for (var characterBook in _standaloneCharacterBooks) {
-      int savedBookId;
-      if (characterBook.id == null || characterBook.id! < 0) {
-        savedBookId = await _db.createCharacterBook(characterBook.copyWith(
-          id: null,
-          characterId: characterId,
-          folderId: null,
-        ));
-      } else if (!_isEditMode || characterBook.characterId != characterId) {
-        savedBookId = await _db.createCharacterBook(characterBook.copyWith(
-          id: null,
-          characterId: characterId,
-          folderId: null,
-        ));
-      } else {
-        await _db.updateCharacterBook(characterBook.copyWith(
-          characterId: characterId,
-        ));
-        savedBookId = characterBook.id!;
-      }
-      await _saveBookImages(characterBook, savedBookId, characterId);
-    }
-
-    // 페르소나 저장
-    for (var persona in _personas) {
-      if (persona.id == null || persona.id! < 0) {
-        await _db.createPersona(persona.copyWith(
-          id: null,
-          characterId: characterId,
-        ));
-      } else if (!_isEditMode || persona.characterId != characterId) {
-        await _db.createPersona(persona.copyWith(
-          id: null,
-          characterId: characterId,
-        ));
-      } else {
-        await _db.updatePersona(persona.copyWith(
-          characterId: characterId,
-        ));
-      }
-    }
-
-    // 시작설정 저장
-    for (var scenario in _startScenarios) {
-      if (scenario.id == null || scenario.id! < 0) {
-        await _db.createStartScenario(scenario.copyWith(
-          id: null,
-          characterId: characterId,
-        ));
-      } else if (!_isEditMode || scenario.characterId != characterId) {
-        await _db.createStartScenario(scenario.copyWith(
-          id: null,
-          characterId: characterId,
-        ));
-      } else {
-        await _db.updateStartScenario(scenario.copyWith(
-          characterId: characterId,
-        ));
-      }
-    }
-
-    // 표지 이미지 저장
-    for (var coverImage in _coverImages) {
-      if (coverImage.id == null || coverImage.id! < 0) {
-        await _db.createCoverImage(coverImage.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'cover',
-        ));
-      } else if (!_isEditMode || coverImage.characterId != characterId) {
-        await _db.createCoverImage(coverImage.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'cover',
-        ));
-      } else {
-        await _db.updateCoverImage(coverImage.copyWith(
-          characterId: characterId,
-        ));
-      }
-    }
-
-    // 추가 이미지 저장
-    for (var image in _additionalImages) {
-      if (image.id == null || image.id! < 0) {
-        await _db.createCoverImage(image.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'additional',
-        ));
-      } else if (!_isEditMode || image.characterId != characterId) {
-        await _db.createCoverImage(image.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'additional',
-        ));
-      } else {
-        await _db.updateCoverImage(image.copyWith(
-          characterId: characterId,
-        ));
-      }
-    }
-
-    // 배경 이미지 저장
-    for (var image in _backgroundImages) {
-      if (image.id == null || image.id! < 0) {
-        await _db.createCoverImage(image.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'background',
-        ));
-      } else if (!_isEditMode || image.characterId != characterId) {
-        await _db.createCoverImage(image.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'background',
-        ));
-      } else {
-        await _db.updateCoverImage(image.copyWith(
-          characterId: characterId,
-        ));
-      }
-    }
-
-    // 감정 이미지 저장
-    for (var image in _emotionImages) {
-      if (image.id == null ||
-          image.id! < 0 ||
-          !_isEditMode ||
-          image.characterId != characterId) {
-        await _db.createCoverImage(image.copyWith(
-          id: null,
-          characterId: characterId,
-          imageType: 'emotion',
-        ));
-      } else {
-        await _db.updateCoverImage(image.copyWith(
-          characterId: characterId,
-        ));
       }
     }
   }

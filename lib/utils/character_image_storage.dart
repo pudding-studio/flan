@@ -75,8 +75,16 @@ class CharacterImageStorage {
 
   /// Deletes the image file at the given path. Silently ignores missing files.
   static Future<void> deleteImage(String path) async {
+    if (kIsWeb || !p.isAbsolute(path)) return;
+    final root = Directory(p.join((await baseStorageDir()).path, 'characters'));
     final file = File(path);
-    if (await file.exists()) {
+    if (!p.isWithin(root.path, p.normalize(path)) || !await file.exists()) {
+      return;
+    }
+    // A restored path or a link must never delete files outside app storage.
+    final base = await root.parent.resolveSymbolicLinks();
+    final target = await file.resolveSymbolicLinks();
+    if (p.isWithin(p.join(base, 'characters'), target)) {
       await file.delete();
     }
   }
