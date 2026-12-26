@@ -1,5 +1,6 @@
 import 'package:flan/l10n/app_localizations.dart';
 import 'package:flan/screens/settings/backup_screen.dart';
+import 'package:flan/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,10 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(
           MaterialApp(
+            theme: AppTheme.getTheme(
+              seedColor: AppTheme.seedColor,
+              brightness: Brightness.dark,
+            ),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: Locale(language),
@@ -36,6 +41,12 @@ void main() {
         );
         final description =
             kIsWeb ? l10n.backupWebSectionDesc : l10n.backupSectionDesc;
+        final title = tester.element(find.text(l10n.backupTitle));
+        if (kIsWeb) {
+          final style = DefaultTextStyle.of(title).style;
+          expect(style.fontFamily, 'NotoSansKR');
+          expect(style.fontFamilyFallback, contains('NotoSansJPKanji'));
+        }
         expect(description, contains('API'));
         expect(description, contains(kIsWeb ? 'JSON' : 'ZIP'));
         expect(find.text(description), findsOneWidget);
