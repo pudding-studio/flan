@@ -1,7 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
-import '../models/chat/chat_model.dart';
 import '../models/chat/custom_model.dart';
 import '../models/chat/custom_provider.dart';
 import '../models/chat/model_preset.dart';
@@ -67,8 +66,8 @@ class ChatModelResolver {
 
   static Future<UnifiedModel> loadSecondary() async {
     final prefs = await SharedPreferences.getInstance();
-    return loadStored(
-      prefs.getString('sub_model') ?? ChatModel.geminiFlash25.name,
-    );
+    final id = ChatModelSettingsProvider.storedModelId(prefs, secondary: true);
+    if (id == null) throw StateError('Secondary model unavailable');
+    return loadStored(id);
   }
 }

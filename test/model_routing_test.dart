@@ -74,6 +74,74 @@ void main() {
   });
 
   test(
+    'a restored model determines its provider despite stale dropdown keys',
+    () async {
+      await prefs.setString('chat_model', 'vertexGeminiArgon4');
+      await prefs.setString('chat_model_provider', 'googleAIStudio');
+      await prefs.setString('chat_model_custom_provider_id', 'removed');
+      await prefs.setString('sub_model', 'custom:child');
+      await prefs.setString('sub_model_provider', 'custom');
+      await prefs.setString('sub_model_custom_provider_id', 'removed');
+      provider = ChatModelSettingsProvider();
+      await provider.initialized;
+
+      expect(provider.selectedProvider, ChatModelProvider.vertexAi);
+      expect(provider.selectedCustomProviderId, isNull);
+      expect(prefs.getString('chat_model_provider'), 'vertexAi');
+      expect(prefs.containsKey('chat_model_custom_provider_id'), isFalse);
+      expect(provider.availableModels, contains(provider.selectedModel));
+      expect(provider.primaryModelLabel, contains('Gemini Enterprise'));
+      expect((await resolve(ModelPreset.primary)).apiKeyType, 'vertex_ai');
+      expect(provider.subProvider, ChatModelProvider.custom);
+      expect(provider.subCustomProviderId, owner.id);
+      expect(prefs.getString('sub_model_custom_provider_id'), owner.id);
+      expect(provider.availableSubModels, contains(provider.subModel));
+      expect((await resolve(ModelPreset.secondary)).apiKey, owner.apiKey);
+    },
+  );
+
+  test(
+    'changing models also persists the correct provider and clears stale IDs',
+    () async {
+      await provider.setModel(provider.findModel('custom:child')!);
+      await provider.setSubModel(provider.findModel('vertexGeminiArgon4')!);
+      expect(prefs.getString('chat_model_provider'), 'custom');
+      expect(prefs.getString('chat_model_custom_provider_id'), owner.id);
+      expect(prefs.getString('sub_model_provider'), 'vertexAi');
+      await provider.setModel(provider.findModel('geminiCarbon4')!);
+      expect(prefs.containsKey('chat_model_custom_provider_id'), isFalse);
+      final renewed = ChatModelSettingsProvider();
+      await renewed.initialized;
+      expect(renewed.selectedProvider, ChatModelProvider.googleAIStudio);
+      expect(renewed.subProvider, ChatModelProvider.vertexAi);
+      expect(renewed.availableSubModels, contains(renewed.subModel));
+    },
+  );
+
+  test(
+    'provider-only partial settings cannot send to a different default',
+    () async {
+      await prefs.setString('chat_model_provider', 'anthropic');
+      await prefs.remove('chat_model');
+      await prefs.remove('sub_model');
+      provider = ChatModelSettingsProvider();
+      await provider.initialized;
+      for (final type in [ModelPreset.primary, ModelPreset.secondary]) {
+        await expectLater(
+          resolve(type),
+          throwsA(isA<ChatModelLoadException>()),
+        );
+      }
+      await expectLater(ChatModelResolver.loadSecondary(), throwsStateError);
+      await provider.setProvider(ChatModelProvider.anthropic);
+      expect(
+        (await resolve(ModelPreset.primary)).provider,
+        ChatModelProvider.anthropic,
+      );
+    },
+  );
+
+  test(
     'failed saved choices stay unavailable until explicitly replaced',
     () async {
       await provider.setCustomProviderSelection(owner.id);

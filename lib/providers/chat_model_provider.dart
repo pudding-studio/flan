@@ -112,20 +112,46 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     });
   }
 
+  // A model ID uniquely determines the endpoint and key type. The separately
+  // saved provider names are only UI hints when that ID can no longer resolve.
+  void _applyModel(UnifiedModel model, {required bool secondary}) {
+    final owner = model.isCustom
+        ? _customModels.where((m) => 'custom:${m.id}' == model.id).firstOrNull?.providerId
+        : null;
+    if (secondary) {
+      _subModel = model;
+      _subProvider = model.provider;
+      _subCustomProviderId = owner;
+      _unresolvedSubModelId = null;
+    } else {
+      _selectedModel = model;
+      _selectedProvider = model.provider;
+      _selectedCustomProviderId = owner;
+      _unresolvedPrimaryModelId = null;
+    }
+  }
+
+  static String? storedModelId(SharedPreferences prefs, {required bool secondary}) {
+    final id = prefs.getString(secondary ? _subModelKey : _modelKey);
+    if (id != null) return id;
+    final fallback = secondary ? ChatModel.geminiFlash25 : ChatModel.geminiPro31Preview;
+    final provider = prefs.getString(secondary ? _subProviderKey : _providerKey);
+    if (provider != null && provider != fallback.provider.name) return null;
+    return fallback.name;
+  }
+
   void _refreshSelectedModels() {
     final primaryId = _unresolvedPrimaryModelId ?? _selectedModel.id;
     final primary = findModel(primaryId);
     if (primary != null) {
-      _selectedModel = primary;
-      _unresolvedPrimaryModelId = null;
+      _applyModel(primary, secondary: false);
     } else {
       _unresolvedPrimaryModelId = primaryId;
     }
     final subId = _unresolvedSubModelId ?? _subModel.id;
     final sub = findModel(subId);
     if (sub != null) {
-      _subModel = sub;
-      _unresolvedSubModelId = null;
+      _applyModel(sub, secondary: true);
     } else {
       _unresolvedSubModelId = subId;
     }
@@ -149,8 +175,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     if (_unresolvedPrimaryModelId != id) return _unresolvedPrimaryModelId == null;
     final resolved = findModel(id);
     if (resolved != null) {
-      _selectedModel = resolved;
-      _unresolvedPrimaryModelId = null;
+      _applyModel(resolved, secondary: false);
       notifyListeners();
       return true;
     }
@@ -166,8 +191,7 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     if (_unresolvedSubModelId != id) return _unresolvedSubModelId == null;
     final resolved = findModel(id);
     if (resolved != null) {
-      _subModel = resolved;
-      _unresolvedSubModelId = null;
+      _applyModel(resolved, secondary: true);
       notifyListeners();
       return true;
     }
@@ -189,58 +213,55 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     await _migrateOrphanedModels();
 
     final prefs = await SharedPreferences.getInstance();
-    final providerString = prefs.getString(_providerKey);
-    final modelString = prefs.getString(_modelKey);
+    final repairs = <Future<bool>>[];
+    for (final secondary in [false, true]) {
+      final id = storedModelId(prefs, secondary: secondary);
+      final model = id == null ? null : findModel(id);
+      if (model != null) {
+        _applyModel(model, secondary: secondary);
+        if (prefs.containsKey(secondary ? _subModelKey : _modelKey)) {
+          repairs.addAll(_syncProvider(prefs, secondary: secondary));
+        }
+        continue;
+      }
 
-    if (providerString != null) {
-      _selectedProvider = ChatModelProvider.values.firstWhere(
-        (p) => p.name == providerString,
+      // Incomplete imports must not send through an unrelated default service.
+      final name = prefs.getString(secondary ? _subProviderKey : _providerKey);
+      final provider = ChatModelProvider.values.firstWhere(
+        (p) => p.name == name,
         orElse: () => ChatModelProvider.googleAIStudio,
       );
-    }
-
-    if (_selectedProvider == ChatModelProvider.custom) {
-      _selectedCustomProviderId = prefs.getString(_customProviderIdKey);
-    }
-
-    if (modelString != null) {
-      final resolved = findModel(modelString);
-      if (resolved != null) {
-        _selectedModel = resolved;
-        _unresolvedPrimaryModelId = null;
+      final owner = provider == ChatModelProvider.custom
+          ? prefs.getString(secondary ? _subCustomProviderIdKey : _customProviderIdKey)
+          : null;
+      if (secondary) {
+        _subProvider = provider;
+        _subCustomProviderId = owner;
+        _unresolvedSubModelId = id ?? '?';
       } else {
-        // Keep the initial default in _selectedModel as a UI placeholder
-        // but record the failure so send-time code can detect and retry.
-        _unresolvedPrimaryModelId = modelString;
+        _selectedProvider = provider;
+        _selectedCustomProviderId = owner;
+        _unresolvedPrimaryModelId = id ?? '?';
       }
     }
-
-    // Load sub model settings
-    final subProviderString = prefs.getString(_subProviderKey);
-    final subModelString = prefs.getString(_subModelKey);
-
-    if (subProviderString != null) {
-      _subProvider = ChatModelProvider.values.firstWhere(
-        (p) => p.name == subProviderString,
-        orElse: () => ChatModelProvider.googleAIStudio,
-      );
-    }
-
-    if (_subProvider == ChatModelProvider.custom) {
-      _subCustomProviderId = prefs.getString(_subCustomProviderIdKey);
-    }
-
-    if (subModelString != null) {
-      final resolved = findModel(subModelString);
-      if (resolved != null) {
-        _subModel = resolved;
-        _unresolvedSubModelId = null;
-      } else {
-        _unresolvedSubModelId = subModelString;
-      }
-    }
-
+    await Future.wait(repairs);
     notifyListeners();
+  }
+
+  Iterable<Future<bool>> _syncProvider(
+    SharedPreferences prefs, {
+    required bool secondary,
+  }) sync* {
+    final provider = secondary ? _subProvider : _selectedProvider;
+    final providerKey = secondary ? _subProviderKey : _providerKey;
+    if (prefs.getString(providerKey) != provider.name) {
+      yield prefs.setString(providerKey, provider.name);
+    }
+    final owner = secondary ? _subCustomProviderId : _selectedCustomProviderId;
+    final ownerKey = secondary ? _subCustomProviderIdKey : _customProviderIdKey;
+    if (prefs.getString(ownerKey) != owner) {
+      yield owner == null ? prefs.remove(ownerKey) : prefs.setString(ownerKey, owner);
+    }
   }
 
   /// Migrate legacy custom models (no providerId) by grouping them
@@ -279,103 +300,51 @@ class ChatModelSettingsProvider extends ChangeNotifier {
     await CustomModelRepository.saveAll(_customModels);
   }
 
-  Future<void> setProvider(ChatModelProvider provider) async {
-    _selectedProvider = provider;
-    _selectedCustomProviderId = null;
-
-    final models =
-        UnifiedModel.getByProvider(provider, _customModels, _customProviders);
-    if (!models.contains(_selectedModel) && models.isNotEmpty) {
-      _selectedModel = models.first;
-    }
-    _unresolvedPrimaryModelId = models.isEmpty ? _selectedModel.id : null;
-
-    notifyListeners();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_providerKey, provider.name);
-    await prefs.remove(_customProviderIdKey);
-    await prefs.setString(_modelKey, _selectedModel.id);
+  Future<void> _chooseProvider(
+    ChatModelProvider provider, {
+    required bool secondary,
+    String? owner,
+  }) async {
+    if (owner != null && !_customProviders.any((p) => p.id == owner)) return;
+    final choices = owner == null
+        ? UnifiedModel.getByProvider(provider, _customModels, _customProviders)
+        : UnifiedModel.getByCustomProvider(owner, _customModels, _customProviders);
+    if (choices.isEmpty) return;
+    final current = secondary ? _subModel : _selectedModel;
+    final selected = choices.where((m) => m.id == current.id).firstOrNull ?? choices.first;
+    await _chooseModel(selected, secondary: secondary);
   }
 
-  Future<void> setCustomProviderSelection(String customProviderId) async {
-    if (!_customModels.any((m) => m.providerId == customProviderId)) return;
-    _selectedProvider = ChatModelProvider.custom;
-    _selectedCustomProviderId = customProviderId;
-
-    final models = UnifiedModel.getByCustomProvider(
-        customProviderId, _customModels, _customProviders);
-    if (!models.contains(_selectedModel) && models.isNotEmpty) {
-      _selectedModel = models.first;
-    }
-    _unresolvedPrimaryModelId = models.isEmpty ? _selectedModel.id : null;
-
+  Future<void> _chooseModel(UnifiedModel model, {required bool secondary}) async {
+    _applyModel(model, secondary: secondary);
     notifyListeners();
-
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_providerKey, ChatModelProvider.custom.name);
-    await prefs.setString(_customProviderIdKey, customProviderId);
-    await prefs.setString(_modelKey, _selectedModel.id);
+    if (model != (secondary ? _subModel : _selectedModel)) return;
+    await Future.wait([
+      prefs.setString(secondary ? _subModelKey : _modelKey, model.id),
+      ..._syncProvider(prefs, secondary: secondary),
+    ]);
   }
 
-  Future<void> setModel(UnifiedModel model) async {
-    _selectedModel = model;
-    _unresolvedPrimaryModelId = null;
-    notifyListeners();
+  Future<void> setProvider(ChatModelProvider provider) =>
+      _chooseProvider(provider, secondary: false);
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_modelKey, model.id);
-  }
+  Future<void> setCustomProviderSelection(String customProviderId) =>
+      _chooseProvider(ChatModelProvider.custom, secondary: false, owner: customProviderId);
+
+  Future<void> setModel(UnifiedModel model) =>
+      _chooseModel(model, secondary: false);
 
   String getModelId() => _selectedModel.modelId;
 
-  Future<void> setSubProvider(ChatModelProvider provider) async {
-    _subProvider = provider;
-    _subCustomProviderId = null;
+  Future<void> setSubProvider(ChatModelProvider provider) =>
+      _chooseProvider(provider, secondary: true);
 
-    final models =
-        UnifiedModel.getByProvider(provider, _customModels, _customProviders);
-    if (!models.contains(_subModel) && models.isNotEmpty) {
-      _subModel = models.first;
-    }
-    _unresolvedSubModelId = models.isEmpty ? _subModel.id : null;
+  Future<void> setSubCustomProviderSelection(String customProviderId) =>
+      _chooseProvider(ChatModelProvider.custom, secondary: true, owner: customProviderId);
 
-    notifyListeners();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_subProviderKey, provider.name);
-    await prefs.remove(_subCustomProviderIdKey);
-    await prefs.setString(_subModelKey, _subModel.id);
-  }
-
-  Future<void> setSubCustomProviderSelection(String customProviderId) async {
-    if (!_customModels.any((m) => m.providerId == customProviderId)) return;
-    _subProvider = ChatModelProvider.custom;
-    _subCustomProviderId = customProviderId;
-
-    final models = UnifiedModel.getByCustomProvider(
-        customProviderId, _customModels, _customProviders);
-    if (!models.contains(_subModel) && models.isNotEmpty) {
-      _subModel = models.first;
-    }
-    _unresolvedSubModelId = models.isEmpty ? _subModel.id : null;
-
-    notifyListeners();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_subProviderKey, ChatModelProvider.custom.name);
-    await prefs.setString(_subCustomProviderIdKey, customProviderId);
-    await prefs.setString(_subModelKey, _subModel.id);
-  }
-
-  Future<void> setSubModel(UnifiedModel model) async {
-    _subModel = model;
-    _unresolvedSubModelId = null;
-    notifyListeners();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_subModelKey, model.id);
-  }
+  Future<void> setSubModel(UnifiedModel model) =>
+      _chooseModel(model, secondary: true);
 
   Future<void> addCustomModel(CustomModel model) async {
     await CustomModelRepository.add(model);
