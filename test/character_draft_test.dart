@@ -22,8 +22,9 @@ void main() {
     String? draft,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    if (draft != null)
+    if (draft != null) {
       await prefs.setString('autosave_character_${id ?? 'new'}', draft);
+    }
     await tester.pumpWidget(
       MultiProvider(
         providers: [

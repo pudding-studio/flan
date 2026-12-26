@@ -381,7 +381,6 @@ class _CommonDraggableFolderListState<TFolder, TItem>
   }
 
   Widget _buildDraggableFolderItem(TFolder folder, int mixedIndex) {
-    final folderId = widget.getFolderId(folder);
     final folderName = widget.getFolderName(folder);
 
     return Column(

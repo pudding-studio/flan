@@ -202,6 +202,7 @@ class _CoverImageTabState extends State<CoverImageTab> {
   }
 
   Widget _buildCoverImageItem(CoverImage coverImage) {
+    final selected = widget.selectedCoverImageId == coverImage.id;
     final displayPath = coverImage.path ?? '';
 
     return Container(
@@ -232,16 +233,18 @@ class _CoverImageTabState extends State<CoverImageTab> {
               ),
               child: Row(
                 children: [
-                  Radio<int>(
-                    value: coverImage.id!,
-                    groupValue: widget.selectedCoverImageId,
-                    onChanged: (value) {
-                      widget.onSelectedCoverImageChanged(value);
-                      setState(() {});
-                    },
-                    visualDensity:
-                        const VisualDensity(horizontal: -4, vertical: -4),
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  Semantics(
+                    checked: selected,
+                    inMutuallyExclusiveGroup: true,
+                    label: '${AppLocalizations.of(context).coverImageTitle} ${coverImage.name}',
+                    child: IconButton(
+                      icon: Icon(selected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked),
+                      color: selected ? Theme.of(context).colorScheme.primary : null,
+                      onPressed: () => widget.onSelectedCoverImageChanged(coverImage.id),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(

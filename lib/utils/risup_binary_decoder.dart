@@ -14,7 +14,7 @@ import 'package:flutter/services.dart' show rootBundle;
 ///   raw bytes
 ///     → RPack byte-substitution (rpack_map.bin decode table)
 ///     → zlib/fflate decompress
-///     → MessagePack decode → { preset | pres: <encrypted bytes> }
+///     → MessagePack decode → `{ preset | pres: <encrypted bytes> }`
 ///     → AES-GCM decrypt (key = SHA-256("risupreset"), IV = 12 zero bytes)
 ///     → MessagePack decode → botPreset object
 class RisupBinaryDecoder {
@@ -121,7 +121,7 @@ class RisupBinaryDecoder {
     return Uint8List.fromList(decrypted);
   }
 
-  /// Recursively coerce Map<dynamic, dynamic>/List<dynamic> from MessagePack
+  /// Recursively coerce `Map<dynamic, dynamic>` and `List<dynamic>` from MessagePack
   /// into a JSON-shaped tree with String keys — what the downstream converter
   /// expects. Non-map/list values pass through untouched.
   static dynamic _stringKeyed(dynamic value) {

@@ -89,7 +89,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   StartScenario? _startScenario;
   List<ChatMessage> _messages = [];
   List<CoverImage> _coverImages = [];
-  List<CoverImage> _additionalImages = [];
   List<CoverImage> _backgroundImages = [];
   Map<String, String> _imagePathMap = {}; // image name → file path
   // Subset of _imagePathMap restricted to additional images. Used by the
@@ -332,7 +331,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _startScenario = startScenario;
         _messages = messages;
         _coverImages = coverImages;
-        _additionalImages = additionalImages;
         _backgroundImages = backgroundImages;
         _imagePathMap = imagePathMap;
         _additionalImagePathMap = additionalImagePathMap;
@@ -691,10 +689,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     try {
       final cleanedContent = rawContent;
 
+      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
       await _updateMetadataFromContent(message, rawContent);
 
-      final tokenizerProvider = context.read<TokenizerProvider>();
-      final tokenizer = tokenizerProvider.selectedTokenizer;
       final tokenCount = TokenCounter.estimateTokenCount(cleanedContent, tokenizer: tokenizer);
 
       final updatedMessage = message.copyWith(
@@ -705,6 +702,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       await _db.updateChatMessage(updatedMessage);
       await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
+      if (!mounted) return;
       _editController.cancel();
       await _loadChatData(showLoading: false);
       if (!mounted) return;
