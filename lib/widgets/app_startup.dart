@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/app_theme.dart';
 
 /// Keep the rest of the app out of the widget tree until storage is usable.
 class AppStartup extends StatefulWidget {
@@ -27,6 +28,10 @@ class _AppStartupState extends State<AppStartup> {
         }
         return MaterialApp(
           debugShowCheckedModeBanner: false,
+          theme: AppTheme.getTheme(
+            seedColor: AppTheme.seedColor,
+            brightness: MediaQuery.platformBrightnessOf(context),
+          ),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(

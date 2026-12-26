@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'custom_indicator_shape.dart';
 
@@ -26,6 +27,8 @@ class AppTheme {
   }) {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: kIsWeb ? 'NotoSansKR' : null,
+      fontFamilyFallback: kIsWeb ? const ['NotoSansJPKanji'] : null,
       colorScheme: ColorScheme.fromSeed(
         seedColor: seedColor,
         brightness: brightness,

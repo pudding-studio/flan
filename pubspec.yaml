@@ -106,6 +106,15 @@ flutter:
     - assets/sounds/
     - assets/fonts/context_pdf/
 
+  # Reuse the bundled PDF fonts for the web UI when font CDNs are unavailable.
+  fonts:
+    - family: NotoSansKR
+      fonts:
+        - asset: assets/fonts/context_pdf/NotoSansKR-Regular.ttf
+    - family: NotoSansJPKanji
+      fonts:
+        - asset: assets/fonts/context_pdf/NotoSansJP-Kanji-Regular.ttf
+
 flutter_launcher_icons:
   android: true
   ios: true
