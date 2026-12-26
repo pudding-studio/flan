@@ -756,6 +756,7 @@
   "customModelEditProvider": "プロバイダーを編集",
   "customModelDeleteProviderTitle": "プロバイダーを削除",
   "customModelDeleteModelTitle": "モデルを削除",
+  "customModelKeysExcluded": "ファイルにAPIキーは含まれません。",
   "customModelNoExportable": "エクスポートできるカスタムモデルがありません",
   "customModelSaveFailed": "保存に失敗しました",
   "customModelExportFailed": "エクスポートに失敗しました: {error}",

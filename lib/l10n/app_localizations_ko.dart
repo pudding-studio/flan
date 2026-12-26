@@ -1558,6 +1558,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customModelDeleteModelTitle => '모델 삭제';
 
   @override
+  String get customModelKeysExcluded => 'API 키는 파일에 포함되지 않습니다.';
+
+  @override
   String get customModelNoExportable => '내보낼 커스텀 모델이 없습니다';
 
   @override

@@ -756,6 +756,7 @@
   "customModelEditProvider": "Edit Provider",
   "customModelDeleteProviderTitle": "Delete Provider",
   "customModelDeleteModelTitle": "Delete Model",
+  "customModelKeysExcluded": "API keys are excluded from the file.",
   "customModelNoExportable": "No custom models to export",
   "customModelSaveFailed": "Save failed",
   "customModelExportFailed": "Export failed: {error}",

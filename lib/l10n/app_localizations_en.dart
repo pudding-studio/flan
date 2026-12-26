@@ -1589,6 +1589,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customModelDeleteModelTitle => 'Delete Model';
 
   @override
+  String get customModelKeysExcluded => 'API keys are excluded from the file.';
+
+  @override
   String get customModelNoExportable => 'No custom models to export';
 
   @override

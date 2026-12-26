@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/chat/custom_model.dart';
 import '../../models/chat/custom_provider.dart';
+import '../../utils/log_redaction.dart';
 
 /// The native format historically includes credentials. Web backups never do.
 class BackupPreferences {
@@ -91,7 +92,15 @@ class BackupPreferences {
             } else {
               CustomProvider.fromJson(item);
             }
-            if (!native) item.remove('apiKey');
+            if (!native) {
+              final secret = item.remove('apiKey') as String? ?? '';
+              if (item['baseUrl'] is String) {
+                item['baseUrl'] = LogRedaction.publicEndpoint(
+                  item['baseUrl'] as String,
+                  secret,
+                );
+              }
+            }
             sanitized.add(item);
           }
           values[key] = jsonEncode(sanitized);

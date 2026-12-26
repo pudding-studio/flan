@@ -1550,6 +1550,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customModelDeleteModelTitle => 'モデルを削除';
 
   @override
+  String get customModelKeysExcluded => 'ファイルにAPIキーは含まれません。';
+
+  @override
   String get customModelNoExportable => 'エクスポートできるカスタムモデルがありません';
 
   @override

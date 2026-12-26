@@ -1,9 +1,4 @@
-import 'dart:convert';
-import 'package:universal_io/io.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/chat/chat_model.dart';
@@ -11,6 +6,8 @@ import '../../models/chat/custom_model.dart';
 import '../../models/chat/custom_provider.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../utils/common_dialog.dart';
+import '../../utils/file_transfer.dart';
+import '../../services/custom_model_transfer.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../widgets/common/common_button.dart';
 import '../../widgets/common/common_custom_text_field.dart';
@@ -178,56 +175,15 @@ class CustomModelScreen extends StatelessWidget {
     }
 
     try {
-      final exportData = providers.map((cp) {
-        final childModels = models
-            .where((m) => m.providerId == cp.id)
-            .map((m) => {
-                  'displayName': m.displayName,
-                  'modelId': m.modelId,
-                  'pricing': m.pricing.toJson(),
-                })
-            .toList();
-        return {
-          'name': cp.name,
-          'baseUrl': cp.baseUrl,
-          'apiKey': cp.apiKey,
-          'apiFormat': cp.apiFormat.name,
-          'retryCount': cp.retryCount,
-          'models': childModels,
-        };
-      }).toList();
-
-      final jsonString =
-          const JsonEncoder.withIndent('  ').convert(exportData);
-      const fileName = 'custom_models.json';
-
-      if (Platform.isAndroid) {
-        const platform = MethodChannel('com.flanapp.flan/file_saver');
-        final result = await platform.invokeMethod('saveToDownloads', {
-          'fileName': fileName,
-          'content': jsonString,
-        });
-
-        if (context.mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: result == true
-                ? l10n.characterExportSuccessAndroid(fileName)
-                : l10n.customModelSaveFailed,
-          );
-        }
-      } else if (Platform.isIOS) {
-        final directory = await getApplicationDocumentsDirectory();
-        final filePath = '${directory.path}/$fileName';
-        final file = File(filePath);
-        await file.writeAsString(jsonString);
-
-        if (context.mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: l10n.characterExportSuccessIos(filePath),
-          );
-        }
+      final target = await FileTransfer.save(
+        'custom_models.json',
+        CustomModelTransfer.encode(providers, models),
+      );
+      if (target != null && context.mounted) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: '${l10n.characterExportSuccessIos(target)}\n${l10n.customModelKeysExcluded}',
+        );
       }
     } catch (e) {
       if (context.mounted) {
@@ -242,58 +198,14 @@ class CustomModelScreen extends StatelessWidget {
   Future<void> _importFromJson(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-      if (result == null || result.files.single.path == null) return;
-
-      final file = File(result.files.single.path!);
-      final jsonString = await file.readAsString();
-      final List<dynamic> importData = jsonDecode(jsonString);
-
       final provider = context.read<ChatModelSettingsProvider>();
-      int providerCount = 0;
-      int modelCount = 0;
-
-      for (final entry in importData) {
-        final map = entry as Map<String, dynamic>;
-        final cp = CustomProvider(
-          id: DateTime.now().microsecondsSinceEpoch.toString(),
-          name: map['name'] as String,
-          baseUrl: map['baseUrl'] as String? ?? '',
-          apiKey: map['apiKey'] as String? ?? '',
-          apiFormat: ApiFormat.values.firstWhere(
-            (f) => f.name == map['apiFormat'],
-            orElse: () => ApiFormat.openai,
-          ),
-          retryCount: map['retryCount'] as int? ?? 0,
-        );
-        await provider.addCustomProvider(cp);
-        providerCount++;
-
-        final models = map['models'] as List<dynamic>? ?? [];
-        for (final mEntry in models) {
-          final mMap = mEntry as Map<String, dynamic>;
-          final model = CustomModel(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            displayName: mMap['displayName'] as String,
-            modelId: mMap['modelId'] as String,
-            providerId: cp.id,
-            pricing: mMap['pricing'] != null
-                ? ModelPricing.fromJson(
-                    mMap['pricing'] as Map<String, dynamic>)
-                : const ModelPricing.zero(),
-          );
-          await provider.addCustomModel(model);
-          modelCount++;
-        }
-      }
-
+      final file = await FileTransfer.pick(json: true);
+      if (file == null || !context.mounted) return;
+      final result = await CustomModelTransfer.importBytes(file.bytes, provider);
       if (context.mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: l10n.customModelImportSuccess(providerCount, modelCount),
+          message: l10n.customModelImportSuccess(result.providers, result.models),
         );
       }
     } catch (e) {

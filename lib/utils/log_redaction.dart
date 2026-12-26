@@ -19,6 +19,14 @@ class LogRedaction {
         .replaceAllMapped(_header, (m) => '${m[1]}[redacted]');
   }
 
+  static String publicEndpoint(String url, String key) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return '';
+    final endpoint =
+        uri.userInfo.isEmpty ? url : uri.replace(userInfo: '').toString();
+    return clean(endpoint, secret: key);
+  }
+
   static String request(Uri url, Map<String, String> headers, String body) {
     final endpoint =
         url.removeFragment().replace(userInfo: '').toString().split('?').first;

@@ -756,6 +756,7 @@
   "customModelEditProvider": "제조사 수정",
   "customModelDeleteProviderTitle": "제조사 삭제",
   "customModelDeleteModelTitle": "모델 삭제",
+  "customModelKeysExcluded": "API 키는 파일에 포함되지 않습니다.",
   "customModelNoExportable": "내보낼 커스텀 모델이 없습니다",
   "customModelSaveFailed": "저장에 실패했습니다",
   "customModelExportFailed": "내보내기 실패: {error}",

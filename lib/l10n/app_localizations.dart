@@ -2944,6 +2944,12 @@ abstract class AppLocalizations {
   /// **'모델 삭제'**
   String get customModelDeleteModelTitle;
 
+  /// No description provided for @customModelKeysExcluded.
+  ///
+  /// In ko, this message translates to:
+  /// **'API 키는 파일에 포함되지 않습니다.'**
+  String get customModelKeysExcluded;
+
   /// No description provided for @customModelNoExportable.
   ///
   /// In ko, this message translates to:

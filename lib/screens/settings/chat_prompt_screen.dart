@@ -1,13 +1,10 @@
 import 'dart:convert';
-import 'package:universal_io/io.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
 import '../../models/prompt/chat_prompt.dart';
 import '../../utils/common_dialog.dart';
+import '../../utils/file_transfer.dart';
 import '../../services/default_seeder_service.dart';
 import '../../utils/silly_tavern_preset_converter.dart';
 import '../../utils/risu_preset_converter.dart';
@@ -173,6 +170,7 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
       }
       final standaloneItems = await _db.readStandalonePromptItems(sourcePrompt.id!);
 
+      if (!mounted) return;
       final duplicatedPrompt = ChatPrompt(
         name: AppLocalizations.of(context).characterCopyName(sourcePrompt.name),
         description: sourcePrompt.description,
@@ -441,34 +439,12 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
       );
       final fileName = '${prompt.name}.json';
 
-      if (Platform.isAndroid) {
-        const platform = MethodChannel('com.flanapp.flan/file_saver');
-        final result = await platform.invokeMethod('saveToDownloads', {
-          'fileName': fileName,
-          'content': jsonString,
-        });
-
-        if (mounted) {
-          final l10n = AppLocalizations.of(context);
-          CommonDialog.showSnackBar(
-            context: context,
-            message: result == true
-              ? l10n.characterExportSuccessAndroid(fileName)
-              : l10n.autoSummarySaveFailed,
-          );
-        }
-      } else if (Platform.isIOS) {
-        final directory = await getApplicationDocumentsDirectory();
-        final filePath = '${directory.path}/$fileName';
-        final file = File(filePath);
-        await file.writeAsString(jsonString);
-
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: AppLocalizations.of(context).characterExportSuccessIos(filePath),
-          );
-        }
+      final target = await FileTransfer.save(fileName, utf8.encode(jsonString));
+      if (mounted && target != null) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).characterExportSuccessIos(target),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -482,16 +458,11 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
 
   Future<void> _importPrompt() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-      );
-
-      if (result == null || result.files.isEmpty) return;
-
-      final file = File(result.files.single.path!);
-      final originalName = result.files.single.name;
+      final file = await FileTransfer.pick();
+      if (!mounted || file == null) return;
+      final originalName = file.name;
       final lowerName = originalName.toLowerCase();
-      final bytes = await file.readAsBytes();
+      final bytes = file.bytes;
 
       Map<String, dynamic> jsonData;
       if (lowerName.endsWith('.risup')) {
