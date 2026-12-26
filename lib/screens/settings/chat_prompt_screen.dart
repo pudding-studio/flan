@@ -33,10 +33,11 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
   }
 
   Future<void> _loadPrompts() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final prompts = await _db.readAllChatPrompts();
-      setState(() => _prompts = prompts);
+      if (mounted) setState(() => _prompts = prompts);
     } catch (e) {
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -45,7 +46,7 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
         );
       }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -90,11 +91,11 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
     }
   }
 
-  Future<void> _navigateToEdit(ChatPrompt? prompt) async {
+  Future<void> _navigateToEdit(ChatPrompt? prompt, {ChatPrompt? template}) async {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (context) => PromptEditScreen(prompt: prompt),
+        builder: (context) => PromptEditScreen(prompt: prompt, template: template),
       ),
     );
     if (result == true) {
@@ -111,20 +112,20 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
     }
 
     if (defaults.length == 1) {
-      await _forkPrompt(defaults.first);
+      await _navigateToEdit(null, template: defaults.first);
       return;
     }
 
     // Multiple defaults: show selection dialog
     final l10n = AppLocalizations.of(context);
-    final selected = await showDialog<ChatPrompt?>(
+    final selected = await showDialog<({ChatPrompt? template})>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(l10n.chatPromptDefaultSelect),
         children: [
           ...defaults.map((prompt) =>
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, prompt),
+              onPressed: () => Navigator.pop(context, (template: prompt,)),
               child: ListTile(
                 leading: Icon(
                   Icons.description_outlined,
@@ -143,7 +144,7 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
           ),
           const Divider(),
           SimpleDialogOption(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(context, (template: null,)),
             child: ListTile(
               leading: const Icon(Icons.add),
               title: Text(l10n.chatPromptEmpty),
@@ -153,87 +154,18 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
       ),
     );
 
-    if (!mounted) return;
-
-    if (selected != null) {
-      await _forkPrompt(selected);
-    } else {
-      _navigateToEdit(null);
-    }
+    if (!mounted || selected == null) return;
+    await _navigateToEdit(null, template: selected.template);
   }
 
   Future<void> _duplicatePrompt(ChatPrompt sourcePrompt) async {
     try {
-      final folders = await _db.readPromptItemFolders(sourcePrompt.id!);
-      for (final folder in folders) {
-        folder.items.addAll(await _db.readPromptItemsByFolder(folder.id!));
-      }
-      final standaloneItems = await _db.readStandalonePromptItems(sourcePrompt.id!);
-
-      if (!mounted) return;
-      final duplicatedPrompt = ChatPrompt(
-        name: AppLocalizations.of(context).characterCopyName(sourcePrompt.name),
-        description: sourcePrompt.description,
-        supportedModel: sourcePrompt.supportedModel,
-        parameters: sourcePrompt.parameters,
-        useEnglishPrompt: sourcePrompt.useEnglishPrompt,
+      final name = AppLocalizations.of(context).characterCopyName(sourcePrompt.name);
+      final json = await _promptJson(sourcePrompt);
+      await _db.insertChatPromptFromJson(
+        ChatPrompt.fromJson(json).copyWith(name: name),
+        json,
       );
-      final newPromptId = await _db.createChatPrompt(duplicatedPrompt);
-
-      // Copy conditions first to build ID remap
-      final conditionIdMap = await _copyConditions(sourcePrompt.id!, newPromptId);
-
-      for (final folder in folders) {
-        final newFolderId = await _db.createPromptItemFolder(
-          folder.copyWith(id: null, chatPromptId: newPromptId),
-        );
-        for (int i = 0; i < folder.items.length; i++) {
-          final item = folder.items[i];
-          final remappedConditionId = item.conditionId != null
-              ? conditionIdMap[item.conditionId!]
-              : null;
-          await _db.createPromptItem(
-            item.copyWithNullableFolderId(
-              id: null,
-              chatPromptId: newPromptId,
-              folderId: newFolderId,
-              order: i,
-              enableMode: item.enableMode,
-              conditionId: remappedConditionId,
-              conditionValue: item.conditionValue,
-            ),
-          );
-        }
-      }
-      for (int i = 0; i < standaloneItems.length; i++) {
-        final item = standaloneItems[i];
-        final remappedConditionId = item.conditionId != null
-            ? conditionIdMap[item.conditionId!]
-            : null;
-        await _db.createPromptItem(
-          item.copyWithNullableFolderId(
-            id: null,
-            chatPromptId: newPromptId,
-            folderId: null,
-            order: i,
-            enableMode: item.enableMode,
-            conditionId: remappedConditionId,
-            conditionValue: item.conditionValue,
-          ),
-        );
-      }
-
-      final regexRules = await _db.readPromptRegexRules(sourcePrompt.id!);
-      for (int i = 0; i < regexRules.length; i++) {
-        await _db.createPromptRegexRule(
-          regexRules[i].copyWith(
-            id: null,
-            chatPromptId: newPromptId,
-            order: i,
-          ),
-        );
-      }
-
       await _loadPrompts();
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -249,132 +181,6 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
         );
       }
     }
-  }
-
-  Future<void> _forkPrompt(ChatPrompt sourcePrompt) async {
-    try {
-      final folders = await _db.readPromptItemFolders(sourcePrompt.id!);
-      for (final folder in folders) {
-        folder.items.addAll(await _db.readPromptItemsByFolder(folder.id!));
-      }
-      final standaloneItems = await _db.readStandalonePromptItems(sourcePrompt.id!);
-
-      final forkedPrompt = ChatPrompt(
-        name: '',
-        description: '',
-        supportedModel: sourcePrompt.supportedModel,
-        parameters: sourcePrompt.parameters,
-        useEnglishPrompt: sourcePrompt.useEnglishPrompt,
-      );
-      final newPromptId = await _db.createChatPrompt(forkedPrompt);
-
-      // Copy conditions first to build ID remap
-      final conditionIdMap = await _copyConditions(sourcePrompt.id!, newPromptId);
-
-      for (final folder in folders) {
-        final newFolderId = await _db.createPromptItemFolder(
-          folder.copyWith(id: null, chatPromptId: newPromptId),
-        );
-        for (int i = 0; i < folder.items.length; i++) {
-          final item = folder.items[i];
-          final remappedConditionId = item.conditionId != null
-              ? conditionIdMap[item.conditionId!]
-              : null;
-          await _db.createPromptItem(
-            item.copyWithNullableFolderId(
-              id: null,
-              chatPromptId: newPromptId,
-              folderId: newFolderId,
-              order: i,
-              enableMode: item.enableMode,
-              conditionId: remappedConditionId,
-              conditionValue: item.conditionValue,
-            ),
-          );
-        }
-      }
-      for (int i = 0; i < standaloneItems.length; i++) {
-        final item = standaloneItems[i];
-        final remappedConditionId = item.conditionId != null
-            ? conditionIdMap[item.conditionId!]
-            : null;
-        await _db.createPromptItem(
-          item.copyWithNullableFolderId(
-            id: null,
-            chatPromptId: newPromptId,
-            folderId: null,
-            order: i,
-            enableMode: item.enableMode,
-            conditionId: remappedConditionId,
-            conditionValue: item.conditionValue,
-          ),
-        );
-      }
-
-      // Fork regex rules
-      final regexRules = await _db.readPromptRegexRules(sourcePrompt.id!);
-      for (int i = 0; i < regexRules.length; i++) {
-        await _db.createPromptRegexRule(
-          regexRules[i].copyWith(
-            id: null,
-            chatPromptId: newPromptId,
-            order: i,
-          ),
-        );
-      }
-
-      final forkedWithId = await _db.readChatPrompt(newPromptId);
-      if (mounted && forkedWithId != null) {
-        _navigateToEdit(forkedWithId);
-      }
-    } catch (e) {
-      if (mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: AppLocalizations.of(context).chatPromptCopyFailed(e.toString()),
-        );
-      }
-    }
-  }
-
-  Future<Map<int, int>> _copyConditions(int sourcePromptId, int newPromptId) async {
-    final conditions = await _db.readPromptConditions(sourcePromptId);
-    final conditionIdMap = <int, int>{};
-    for (int i = 0; i < conditions.length; i++) {
-      final oldId = conditions[i].id;
-      final options = await _db.readPromptConditionOptions(oldId!);
-      final newConditionId = await _db.createPromptCondition(
-        conditions[i].copyWith(id: null, chatPromptId: newPromptId, order: i),
-      );
-      conditionIdMap[oldId] = newConditionId;
-      for (int j = 0; j < options.length; j++) {
-        await _db.createPromptConditionOption(
-          options[j].copyWith(id: null, conditionId: newConditionId, order: j),
-        );
-      }
-    }
-
-    final presets = await _db.readPromptConditionPresets(sourcePromptId);
-    for (int i = 0; i < presets.length; i++) {
-      final newPresetId = await _db.createPromptConditionPreset(
-        presets[i].copyWith(id: null, chatPromptId: newPromptId, order: i),
-      );
-      final values = await _db.readPromptConditionPresetValues(presets[i].id!);
-      for (final value in values) {
-        final remappedConditionId = value.conditionId != null
-            ? conditionIdMap[value.conditionId!]
-            : null;
-        await _db.createPromptConditionPresetValue(
-          value.copyWith(
-            id: null,
-            presetId: newPresetId,
-            conditionId: remappedConditionId,
-          ),
-        );
-      }
-    }
-
-    return conditionIdMap;
   }
 
   Future<void> _resetDefaultPrompts() async {
@@ -408,34 +214,38 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
     }
   }
 
+  Future<Map<String, dynamic>> _promptJson(ChatPrompt prompt) async {
+    final folders = await _db.readPromptItemFolders(prompt.id!);
+    for (final folder in folders) {
+      folder.items.addAll(await _db.readPromptItemsByFolder(folder.id!));
+    }
+    final standaloneItems = await _db.readStandalonePromptItems(prompt.id!);
+    final regexRules = await _db.readPromptRegexRules(prompt.id!);
+
+    final conditions = await _db.readPromptConditions(prompt.id!);
+    for (final condition in conditions) {
+      final options = await _db.readPromptConditionOptions(condition.id!);
+      condition.options.addAll(options);
+    }
+    final conditionPresets = await _db.readPromptConditionPresets(prompt.id!);
+    for (final preset in conditionPresets) {
+      final values = await _db.readPromptConditionPresetValues(preset.id!);
+      preset.values.addAll(values);
+    }
+
+    return prompt.toJson(
+      folders: folders,
+      standaloneItems: standaloneItems,
+      regexRules: regexRules,
+      conditions: conditions,
+      conditionPresets: conditionPresets,
+    );
+  }
+
   Future<void> _exportPrompt(ChatPrompt prompt) async {
     try {
-      final folders = await _db.readPromptItemFolders(prompt.id!);
-      for (final folder in folders) {
-        folder.items.addAll(await _db.readPromptItemsByFolder(folder.id!));
-      }
-      final standaloneItems = await _db.readStandalonePromptItems(prompt.id!);
-      final regexRules = await _db.readPromptRegexRules(prompt.id!);
-
-      final conditions = await _db.readPromptConditions(prompt.id!);
-      for (final condition in conditions) {
-        final options = await _db.readPromptConditionOptions(condition.id!);
-        condition.options.addAll(options);
-      }
-      final conditionPresets = await _db.readPromptConditionPresets(prompt.id!);
-      for (final preset in conditionPresets) {
-        final values = await _db.readPromptConditionPresetValues(preset.id!);
-        preset.values.addAll(values);
-      }
-
       final jsonString = const JsonEncoder.withIndent('  ').convert(
-        prompt.toJson(
-          folders: folders,
-          standaloneItems: standaloneItems,
-          regexRules: regexRules,
-          conditions: conditions,
-          conditionPresets: conditionPresets,
-        ),
+        await _promptJson(prompt),
       );
       final fileName = '${prompt.name}.json';
 

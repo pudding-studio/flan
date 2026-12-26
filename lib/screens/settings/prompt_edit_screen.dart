@@ -28,7 +28,11 @@ import 'tabs/prompt_regex_tab.dart';
 class PromptEditScreen extends StatefulWidget {
   final ChatPrompt? prompt;
 
-  const PromptEditScreen({super.key, this.prompt});
+  // The template provides initial content only. Saving creates a new row.
+  final ChatPrompt? template;
+
+  const PromptEditScreen({super.key, this.prompt, this.template})
+      : assert(prompt == null || template == null);
 
   @override
   State<PromptEditScreen> createState() => _PromptEditScreenState();
@@ -106,8 +110,9 @@ class _PromptEditScreenState extends State<PromptEditScreen>
   Future<void> _initialize() async {
     if (!mounted) return;
     try {
-      if (_isEditing) {
-        await _loadPromptData();
+      final source = widget.prompt ?? widget.template;
+      if (source != null) {
+        await _loadPromptData(source);
       } else {
         _initDefaultItems(AppLocalizations.of(context));
       }
@@ -183,10 +188,11 @@ class _PromptEditScreenState extends State<PromptEditScreen>
     }
   }
 
-  Future<void> _loadPromptData() async {
-    final prompt = widget.prompt!;
-    _nameController.text = prompt.name;
-    _descriptionController.text = prompt.description ?? '';
+  Future<void> _loadPromptData(ChatPrompt prompt) async {
+    if (_isEditing) {
+      _nameController.text = prompt.name;
+      _descriptionController.text = prompt.description ?? '';
+    }
     _selectedModel = prompt.supportedModel;
     _parameters = prompt.parameters ?? const PromptParameters();
     _useEnglishPrompt = prompt.useEnglishPrompt;
