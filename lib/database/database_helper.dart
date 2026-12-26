@@ -30,6 +30,7 @@ import '../models/news/news_article.dart';
 import '../utils/metadata_parser.dart';
 
 class DatabaseHelper {
+  static const schemaVersion = 61;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -47,7 +48,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 61,
+      version: schemaVersion,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -3347,6 +3348,15 @@ class DatabaseHelper {
     final dbPath = await getDatabasesPath();
     return join(dbPath, 'flan.db');
   }
+
+  /// Run migrations on an isolated copy before touching live data.
+  Future<Database> openBackupCopy(String path) => openDatabase(
+    path,
+    singleInstance: false,
+    version: schemaVersion,
+    onCreate: (_, __) async => throw const FormatException('Invalid Flan database'),
+    onUpgrade: _upgradeDB,
+  );
 
   Future<void> closeDatabase() async {
     if (_database != null) {

@@ -89,7 +89,7 @@ class CharacterImageStorage {
   /// permission quirks that surface as PathNotFoundException at file
   /// creation time.
   static Future<String> _characterDir(String characterName) async {
-    final baseDir = await _baseStorageDir();
+    final baseDir = await baseStorageDir();
     final safeCharName = _sanitizeFileName(characterName);
     final dir = Directory(p.join(baseDir.path, 'characters', safeCharName));
     if (!await dir.exists()) {
@@ -98,7 +98,7 @@ class CharacterImageStorage {
     return dir.path;
   }
 
-  static Future<Directory> _baseStorageDir() async {
+  static Future<Directory> baseStorageDir() async {
     if (!kIsWeb &&
         (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       return getApplicationSupportDirectory();
