@@ -3,6 +3,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'chat_model.dart';
 
 class CustomProvider {
+  static Uri? parseBaseUrl(String? value) {
+    final text = value?.trim() ?? '';
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        !{'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.hasFragment ||
+        RegExp(r'\s').hasMatch(text)) {
+      return null;
+    }
+    return uri;
+  }
+
   final String id;
   final String name;
   final String baseUrl;

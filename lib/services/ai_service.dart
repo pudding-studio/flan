@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chat/chat_log.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_model.dart';
+import '../models/chat/custom_provider.dart';
 import '../models/chat/unified_model.dart';
 import '../models/prompt/prompt_parameters.dart';
 import '../database/database_helper.dart';
@@ -80,9 +81,24 @@ class AiService {
     }
   }
 
+  // Append to the path so provider-specific query arguments stay intact.
+  static Uri _endpoint(Uri base, String route) {
+    final path = base.path.replaceFirst(RegExp(r'/+$'), '');
+    return base.replace(path: '$path/$route');
+  }
+
+  static Uri _geminiEndpoint(Uri base, String modelId, String key) {
+    final model = modelId.replaceFirst(RegExp(r'^models/'), '');
+    final prefix = RegExp(r'/models/*$').hasMatch(base.path) ? '' : 'models/';
+    return _endpoint(base, '$prefix$model:generateContent').replace(
+      queryParameters: {...base.queryParametersAll, 'key': key},
+    );
+  }
+
   static Future<String?> _validateGeminiKey(String apiKey) async {
-    final url = Uri.parse(
-        '$_geminiBaseUrl/gemini-2.5-pro:generateContent?key=$apiKey');
+    final url = _geminiEndpoint(
+      Uri.parse(_geminiBaseUrl), 'gemini-2.5-pro', apiKey,
+    );
     final response = await http.post(
       url,
       headers: {'Content-Type': 'application/json'},
@@ -222,6 +238,14 @@ class AiService {
     void Function(int attempt)? onRetry,
   }) async {
     // Resolved once: a missing key is not worth re-sending for.
+    if (model.isCustom) {
+      if (CustomProvider.parseBaseUrl(model.baseUrl) == null) {
+        throw const FormatException('Invalid custom provider URL');
+      }
+      if (model.apiKey == null || model.apiKey!.trim().isEmpty) {
+        throw Exception('API 키가 설정되지 않았습니다 (custom)');
+      }
+    }
     final apiKey = (model.apiKey != null && model.apiKey!.isNotEmpty)
         ? model.apiKey!
         : await getApiKey(model.apiKeyType);
@@ -256,15 +280,6 @@ class AiService {
     int? characterId,
     required String logType,
   }) async {
-    // Normalize base URL: strip trailing slash only
-    String normalizeBaseUrl(String url) {
-      var u = url.trimRight();
-      while (u.endsWith('/')) {
-        u = u.substring(0, u.length - 1);
-      }
-      return u;
-    }
-
     // Route Vertex AI separately (same Gemini format but different auth/endpoint)
     if (model.provider == ChatModelProvider.vertexAi) {
       return _sendVertexAi(
@@ -280,9 +295,17 @@ class AiService {
       );
     }
 
+    final base = model.isCustom
+        ? Uri.parse(model.baseUrl!.trim())
+        : Uri.parse(switch (model.apiFormat) {
+            ApiFormat.gemini => _geminiBaseUrl,
+            ApiFormat.openai => _openaiBaseUrl,
+            ApiFormat.claude => _claudeBaseUrl,
+          });
     switch (model.apiFormat) {
       case ApiFormat.gemini:
         return _sendGemini(
+          url: _geminiEndpoint(base, model.modelId, apiKey),
           systemPrompt: systemPrompt,
           contents: contents,
           modelId: model.modelId,
@@ -300,7 +323,7 @@ class AiService {
           modelId: model.modelId,
           modelName: model.displayName,
           apiKey: apiKey,
-          baseUrl: normalizeBaseUrl(model.baseUrl ?? _openaiBaseUrl),
+          url: _endpoint(base, 'chat/completions'),
           promptParameters: promptParameters,
           chatRoomId: chatRoomId,
           characterId: characterId,
@@ -313,7 +336,7 @@ class AiService {
           modelId: model.modelId,
           modelName: model.displayName,
           apiKey: apiKey,
-          baseUrl: normalizeBaseUrl(model.baseUrl ?? _claudeBaseUrl),
+          url: _endpoint(base, 'messages'),
           useBearerAuth: model.isCustom,
           promptParameters: promptParameters,
           chatRoomId: chatRoomId,
@@ -326,6 +349,7 @@ class AiService {
   // ── Gemini ──
 
   Future<AiResponse> _sendGemini({
+    required Uri url,
     required String systemPrompt,
     required List<Map<String, dynamic>> contents,
     required String modelId,
@@ -354,11 +378,11 @@ class AiService {
 
     final requestJson = jsonEncode(requestBody);
     final startTime = DateTime.now();
-    final url = Uri.parse(
-        '$_geminiBaseUrl/$modelId:generateContent?key=$apiKey');
     final reqHeaders = {'Content-Type': 'application/json'};
     final fullRequest = LogRedaction.request(
-        url, reqHeaders, jsonEncode(ContextPdf.redactForLog(requestBody)));
+      url, reqHeaders, jsonEncode(ContextPdf.redactForLog(requestBody)),
+      secret: apiKey,
+    );
 
     try {
       final response = await http.post(
@@ -643,7 +667,7 @@ class AiService {
     required List<Map<String, dynamic>> contents,
     required String modelId,
     required String apiKey,
-    required String baseUrl,
+    required Uri url,
     String? modelName,
     PromptParameters? promptParameters,
     int? chatRoomId,
@@ -684,12 +708,13 @@ class AiService {
 
     final requestJson = jsonEncode(requestBody);
     final startTime = DateTime.now();
-    final url = Uri.parse('$baseUrl/chat/completions');
     final reqHeaders = {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $apiKey',
     };
-    final fullRequest = LogRedaction.request(url, reqHeaders, requestJson);
+    final fullRequest = LogRedaction.request(
+      url, reqHeaders, requestJson, secret: apiKey,
+    );
 
     try {
       final response = await http.post(
@@ -803,7 +828,7 @@ class AiService {
     required List<Map<String, dynamic>> contents,
     required String modelId,
     required String apiKey,
-    required String baseUrl,
+    required Uri url,
     bool useBearerAuth = false,
     String? modelName,
     PromptParameters? promptParameters,
@@ -844,7 +869,6 @@ class AiService {
 
     final requestJson = jsonEncode(requestBody);
     final startTime = DateTime.now();
-    final url = Uri.parse('$baseUrl/messages');
     final reqHeaders = <String, String>{
       'Content-Type': 'application/json',
     };
@@ -854,7 +878,9 @@ class AiService {
       reqHeaders['x-api-key'] = apiKey;
       reqHeaders['anthropic-version'] = '2023-06-01';
     }
-    final fullRequest = LogRedaction.request(url, reqHeaders, requestJson);
+    final fullRequest = LogRedaction.request(
+      url, reqHeaders, requestJson, secret: apiKey,
+    );
 
     try {
       final response = await http.post(

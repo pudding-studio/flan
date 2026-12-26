@@ -1623,6 +1623,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customModelEndpointHint => '예: https://openrouter.ai/api';
 
   @override
+  String get customModelInvalidEndpoint =>
+      'http:// 또는 https://로 시작하는 서버 주소를 입력해 주세요.';
+
+  @override
   String get customModelRetrySection => '실패 시 재전송';
 
   @override

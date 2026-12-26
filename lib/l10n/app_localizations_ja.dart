@@ -1615,6 +1615,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get customModelEndpointHint => '例: https://openrouter.ai/api';
 
   @override
+  String get customModelInvalidEndpoint =>
+      'http:// または https:// で始まるサーバーの URL を入力してください。';
+
+  @override
   String get customModelRetrySection => '失敗時の再試行';
 
   @override

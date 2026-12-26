@@ -426,11 +426,13 @@ class _CustomProviderEditorScreenState
               CommonCustomTextField(
                 controller: _baseUrlController,
                 label: 'Base URL',
-                hintText: l10n.customModelEndpointHint,
+                hintText: _apiFormat == ApiFormat.gemini
+                    ? 'https://example.com/v1beta'
+                    : l10n.customModelEndpointHint,
                 maxLines: 1,
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Base URL required';
+                  if (CustomProvider.parseBaseUrl(value) == null) {
+                    return l10n.customModelInvalidEndpoint;
                   }
                   return null;
                 },
@@ -444,7 +446,7 @@ class _CustomProviderEditorScreenState
                 obscureText: true,
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
-                    return 'API Key required';
+                    return l10n.tutorialApiKeyEmpty;
                   }
                   return null;
                 },
@@ -455,7 +457,7 @@ class _CustomProviderEditorScreenState
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [ApiFormat.openai, ApiFormat.claude].map((format) {
+                children: [ApiFormat.openai, ApiFormat.claude, ApiFormat.gemini].map((format) {
                   return CommonFilterChip(
                     label: format.displayName,
                     selected: _apiFormat == format,

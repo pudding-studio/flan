@@ -3058,6 +3058,12 @@ abstract class AppLocalizations {
   /// **'예: https://openrouter.ai/api'**
   String get customModelEndpointHint;
 
+  /// No description provided for @customModelInvalidEndpoint.
+  ///
+  /// In ko, this message translates to:
+  /// **'http:// 또는 https://로 시작하는 서버 주소를 입력해 주세요.'**
+  String get customModelInvalidEndpoint;
+
   /// No description provided for @customModelRetrySection.
   ///
   /// In ko, this message translates to:

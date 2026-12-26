@@ -27,9 +27,16 @@ class LogRedaction {
     return clean(endpoint, secret: key);
   }
 
-  static String request(Uri url, Map<String, String> headers, String body) {
-    final endpoint =
-        url.removeFragment().replace(userInfo: '').toString().split('?').first;
+  static String request(
+    Uri url,
+    Map<String, String> headers,
+    String body, {
+    String? secret,
+  }) {
+    final endpoint = clean(
+      url.removeFragment().replace(userInfo: '').toString().split('?').first,
+      secret: secret,
+    );
     final buffer = StringBuffer('POST $endpoint\n\n');
     for (final entry in headers.entries) {
       final name = entry.key.toLowerCase();

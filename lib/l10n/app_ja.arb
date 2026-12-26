@@ -792,6 +792,7 @@
   "customModelProviderNameHint": "例: OpenRouter",
   "customModelProviderNameRequired": "プロバイダー名を入力してください",
   "customModelEndpointHint": "例: https://openrouter.ai/api",
+  "customModelInvalidEndpoint": "http:// または https:// で始まるサーバーの URL を入力してください。",
   "customModelRetrySection": "失敗時の再試行",
   "customModelRetryCount": "再試行回数",
   "customModelEdit": "編集",

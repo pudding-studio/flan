@@ -792,6 +792,7 @@
   "customModelProviderNameHint": "e.g. OpenRouter",
   "customModelProviderNameRequired": "Please enter a provider name",
   "customModelEndpointHint": "e.g. https://openrouter.ai/api",
+  "customModelInvalidEndpoint": "Enter a server URL starting with http:// or https://.",
   "customModelRetrySection": "Retry on Failure",
   "customModelRetryCount": "Retry Count",
   "customModelEdit": "Edit",

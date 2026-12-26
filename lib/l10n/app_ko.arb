@@ -792,6 +792,7 @@
   "customModelProviderNameHint": "예: OpenRouter",
   "customModelProviderNameRequired": "제조사 이름을 입력해주세요",
   "customModelEndpointHint": "예: https://openrouter.ai/api",
+  "customModelInvalidEndpoint": "http:// 또는 https://로 시작하는 서버 주소를 입력해 주세요.",
   "customModelRetrySection": "실패 시 재전송",
   "customModelRetryCount": "재전송 횟수",
   "customModelEdit": "수정",
