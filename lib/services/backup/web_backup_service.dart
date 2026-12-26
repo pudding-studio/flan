@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:sqflite/sqflite.dart';
 
 import '../../database/database_helper.dart';
+import '../../database/prompt_persistence.dart';
 import '../../utils/log_redaction.dart';
 import 'backup_preferences.dart';
 
@@ -160,6 +161,9 @@ class WebBackupService {
             }
           }
           if (batch.length > 0) await batch.commit(noResult: true);
+        }
+        if (backupSchemaVersion < 63) {
+          await PromptPersistence.markLegacyEdits(txn);
         }
         await apply();
       });

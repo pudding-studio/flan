@@ -34,7 +34,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 62;
+  static const schemaVersion = 63;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -92,6 +92,7 @@ class DatabaseHelper {
     (table: 'chat_prompts', column: 'supported_model', def: "TEXT NOT NULL DEFAULT 'ALL'"),
     (table: 'chat_prompts', column: 'parameters', def: 'TEXT'),
     (table: 'chat_prompts', column: 'is_default', def: 'INTEGER NOT NULL DEFAULT 0'),
+    (table: 'chat_prompts', column: 'customized_default_name', def: 'TEXT'),
     (table: 'chat_prompts', column: 'use_english_prompt', def: 'INTEGER NOT NULL DEFAULT 0'),
     (table: 'characters', column: 'sort_order', def: 'INTEGER'),
     (table: 'characters', column: 'nickname', def: 'TEXT'),
@@ -294,6 +295,8 @@ class DatabaseHelper {
         parameters $textTypeNullable,
         is_selected $boolType,
         is_default $boolType,
+        customized_default_name TEXT,
+        role TEXT DEFAULT 'system',
         use_english_prompt $boolType,
         `order` $intType DEFAULT 0,
         created_at $textType,
@@ -1676,6 +1679,14 @@ class DatabaseHelper {
         }
       }
     }
+
+    if (oldVersion < 63) {
+      // Some earlier installs only had 'role' after a migration. Restore
+      // requires matching column names on both old and fresh databases.
+      await _ensureColumn(db, 'chat_prompts', 'role', "TEXT DEFAULT 'system'");
+      await _ensureColumn(db, 'chat_prompts', 'customized_default_name', 'TEXT');
+      await PromptPersistence.markLegacyEdits(db);
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2200,12 +2211,15 @@ class DatabaseHelper {
 
   Future<int> updateChatPrompt(ChatPrompt prompt) async {
     final db = await database;
-    return await db.update(
-      'chat_prompts',
-      prompt.toMap(),
-      where: 'id = ?',
-      whereArgs: [prompt.id],
-    );
+    return db.transaction((txn) async {
+      await PromptPersistence.markEdited(txn, prompt.id!);
+      return txn.update(
+        'chat_prompts',
+        prompt.toMap(),
+        where: 'id = ?',
+        whereArgs: [prompt.id],
+      );
+    });
   }
 
   Future<int> deleteChatPrompt(int id) async {

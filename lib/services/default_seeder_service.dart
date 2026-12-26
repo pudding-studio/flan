@@ -39,7 +39,7 @@ class DefaultSeederService {
     }
   }
 
-  Future<void> seedDefaultChatPrompts() async {
+  Future<void> seedDefaultChatPrompts({bool resetEdits = false}) async {
     final assets = await _resolveLocalizedChatPromptAssets();
     final defaults = <Map<String, dynamic>>[];
     for (final path in assets) {
@@ -53,7 +53,10 @@ class DefaultSeederService {
     }
     // Read every asset before replacing any data. A failed load must leave
     // the user's existing prompt selection and room presets untouched.
-    await PromptPersistence(await _db.database).refreshDefaults(defaults);
+    await PromptPersistence(await _db.database).refreshDefaults(
+      defaults,
+      resetEdits: resetEdits,
+    );
   }
 
   /// Injects each item's English-variant `content` (looked up by id in the

@@ -11,6 +11,26 @@ class PromptPersistence {
   final Database db;
   const PromptPersistence(this.db);
 
+  // Older versions only recorded edits by changing updated_at. SQLite's
+  // date conversion ignores the sub-millisecond offset between the two
+  // DateTime.now() calls used when creating the original prompt.
+  static Future<void> markLegacyEdits(DatabaseExecutor db) async {
+    await db.execute(
+      'UPDATE chat_prompts SET customized_default_name = name '
+      'WHERE is_default = 1 AND customized_default_name IS NULL '
+      'AND julianday(updated_at) > julianday(created_at)',
+    );
+  }
+
+  static Future<void> markEdited(Transaction txn, int id) async {
+    // Keep the original name even if the user renames the template again.
+    await txn.rawUpdate(
+      'UPDATE chat_prompts SET customized_default_name = name '
+      'WHERE id = ? AND is_default = 1 AND customized_default_name IS NULL',
+      [id],
+    );
+  }
+
   Future<void> _clearChildren(Transaction txn, int id) async {
     await txn.delete(
       'prompt_condition_preset_values',
@@ -82,6 +102,7 @@ class PromptPersistence {
     return _write(
       txn,
       prompt: prompt,
+      refreshingDefault: prompt.isDefault,
       conditions: prompt.conditionsFromJson(json),
       presets: prompt.conditionPresetsFromJson(json),
       folders: prompt.foldersFromJson(json),
@@ -92,7 +113,10 @@ class PromptPersistence {
 
   /// Bundled prompts have no database IDs. Match by the stable name shared
   /// by all translations, preserving the user's IDs and language preference.
-  Future<void> refreshDefaults(List<Map<String, dynamic>> assets) async {
+  Future<void> refreshDefaults(
+    List<Map<String, dynamic>> assets, {
+    bool resetEdits = false,
+  }) async {
     if (assets.isEmpty) throw StateError('Missing default chat prompts');
     await db.transaction((txn) async {
       final old =
@@ -111,23 +135,45 @@ class PromptPersistence {
       int? firstId;
       for (final asset in assets) {
         final prompt = ChatPrompt.fromJson(asset);
-        final index = old.indexWhere((row) => row['name'] == prompt.name);
-        final previous = index < 0 ? null : old.removeAt(index);
-        final id = await _writeJson(
-          txn,
-          prompt.copyWith(
-            id: previous?['id'] as int?,
-            isDefault: true,
-            useEnglishPrompt:
-                previous == null ? null : previous['use_english_prompt'] == 1,
-          ),
-          asset,
+        final index = old.indexWhere(
+          (row) =>
+              (row['customized_default_name'] ?? row['name']) == prompt.name,
         );
+        final previous = index < 0 ? null : old.removeAt(index);
+        final keep =
+            !resetEdits && previous?['customized_default_name'] != null;
+        final id =
+            keep
+                ? previous!['id'] as int
+                : await _writeJson(
+                  txn,
+                  prompt.copyWith(
+                    id: previous?['id'] as int?,
+                    isDefault: true,
+                    useEnglishPrompt:
+                        previous == null
+                            ? null
+                            : previous['use_english_prompt'] == 1,
+                  ),
+                  asset,
+                );
         firstId ??= id;
         if (previous?['is_selected'] == 1) chosen ??= id;
       }
       for (final retired in old) {
-        await _delete(txn, retired['id'] as int, allowDefault: true);
+        final id = retired['id'] as int;
+        if (retired['customized_default_name'] != null) {
+          // A removed or renamed built-in is now a personal prompt.
+          await txn.update(
+            'chat_prompts',
+            {'is_default': 0, 'customized_default_name': null},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          if (retired['is_selected'] == 1) chosen ??= id;
+        } else {
+          await _delete(txn, id, allowDefault: true);
+        }
       }
       await txn.rawUpdate('UPDATE chat_prompts SET is_selected = (id = ?)', [
         chosen ?? firstId,
@@ -158,6 +204,7 @@ class PromptPersistence {
 
   Future<int> _write(
     Transaction txn, {
+    bool refreshingDefault = false,
     required ChatPrompt prompt,
     required List<PromptCondition> conditions,
     required List<PromptConditionPreset> presets,
@@ -172,6 +219,11 @@ class PromptPersistence {
       id = await txn.insert('chat_prompts', values);
     } else {
       id = prompt.id!;
+      if (refreshingDefault) {
+        values['customized_default_name'] = null;
+      } else {
+        await markEdited(txn, id);
+      }
       for (final field in [
         'created_at',
         'is_selected',
@@ -232,7 +284,7 @@ class PromptPersistence {
       // A translated preset can have a different name after an app update.
       // Asset IDs belong to the source DB, never assign them directly.
       final previousId =
-          prompt.isDefault
+          refreshingDefault
               ? _matchPreset(previousPresets.values, preset, index)
               : preset.id;
       row.remove('id');

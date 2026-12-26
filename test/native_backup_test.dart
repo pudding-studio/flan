@@ -136,6 +136,7 @@ void main() {
   );
 
   test('v52 repair and v54 migration can both add the date column', () async {
+    final fresh = await db.rawQuery('PRAGMA table_info(chat_prompts)');
     await db.execute('ALTER TABLE characters DROP COLUMN world_start_date');
     await db.execute('DROP TABLE auxiliary_prompts');
     await db.setVersion(52);
@@ -146,6 +147,11 @@ void main() {
     expect((await helper.readCharacter(id))?.name, '지민');
     final columns = await upgraded.rawQuery('PRAGMA table_info(characters)');
     expect(columns.where((c) => c['name'] == 'world_start_date'), hasLength(1));
+    final after = await upgraded.rawQuery('PRAGMA table_info(chat_prompts)');
+    expect(
+      after.map((c) => c['name']),
+      unorderedEquals(fresh.map((c) => c['name'])),
+    );
   });
 
   test('raw DB restoration leaves image files intact', () async {

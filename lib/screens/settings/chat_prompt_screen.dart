@@ -195,7 +195,7 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
     if (confirm != true) return;
 
     try {
-      await DefaultSeederService().seedDefaultChatPrompts();
+      await DefaultSeederService().seedDefaultChatPrompts(resetEdits: true);
 
       await _loadPrompts();
       if (mounted) {

@@ -1,8 +1,11 @@
 import 'dart:convert';
 
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/database/prompt_persistence.dart';
 import 'package:flan/models/chat/chat_room.dart';
 import 'package:flan/models/prompt/chat_prompt.dart';
+import 'package:flan/models/prompt/prompt_item.dart';
+import 'package:flan/services/backup/web_backup_service.dart';
 import 'package:flan/services/default_seeder_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,6 +143,80 @@ void main() {
       ]) {
         expect(await db.query(table), isEmpty, reason: table);
       }
+    },
+  );
+  test(
+    'edits to a built-in prompt survive app updates until explicit reset',
+    () async {
+      await service.seedDefaultChatPrompts();
+      final orig = (await helper.readSelectedChatPrompt())!;
+      final db = await helper.database;
+      await PromptPersistence(db).save(
+        prompt: orig.copyWith(name: '직접 수정한 제목'),
+        conditions: [],
+        presets: [],
+        folders: [],
+        standalone: [PromptItem(role: PromptRole.user, content: '개인 본문')],
+        rules: [],
+      );
+      await service.seedDefaultChatPrompts();
+      final saved = (await helper.readSelectedChatPrompt())!;
+      expect(saved.id, orig.id);
+      expect(saved.name, '직접 수정한 제목');
+      expect(
+        (await helper.readOrderedPromptItems(orig.id!)).single.content,
+        '개인 본문',
+      );
+      await service.seedDefaultChatPrompts(resetEdits: true);
+      final reset = (await helper.readSelectedChatPrompt())!;
+      expect(reset.name, orig.name);
+      expect(reset.id, orig.id);
+      expect(
+        (await helper.readOrderedPromptItems(orig.id!)).length,
+        greaterThan(1),
+      );
+      expect(await helper.readAllChatPrompts(), hasLength(1));
+    },
+  );
+
+  test(
+    'legacy database upgrade and web restore preserve customizations and the old role field',
+    () async {
+      await service.seedDefaultChatPrompts();
+      final id = (await helper.readSelectedChatPrompt())!.id!;
+      final db = await helper.database;
+      await db.update('chat_prompts', {
+        'description': '보존할 설정',
+        'created_at': '2025-01-01T12:00:00.123456',
+        'updated_at': '2025-02-01T12:00:00.000',
+      });
+      final backup = WebBackupService();
+      final snapshot = jsonDecode(utf8.decode(await backup.exportToBytes()));
+      snapshot['schema_version'] = 61;
+      final row = snapshot['tables']['chat_prompts'].single;
+      row.remove('customized_default_name');
+      row['role'] = 'system';
+      await db.execute(
+        'ALTER TABLE chat_prompts DROP COLUMN customized_default_name',
+      );
+      await db.execute('ALTER TABLE chat_prompts DROP COLUMN role');
+      await db.execute('PRAGMA user_version = 61');
+      await helper.closeDatabase();
+      Future<void> check() async {
+        await service.seedDefaultChatPrompts();
+        final current = (await helper.readSelectedChatPrompt())!;
+        expect(current.id, id);
+        expect(current.description, '보존할 설정');
+        expect(
+          (await (await helper.database).query('chat_prompts')).single['role'],
+          'system',
+        );
+      }
+
+      await check();
+      await service.seedDefaultChatPrompts(resetEdits: true);
+      await backup.restoreFromBytes(utf8.encode(jsonEncode(snapshot)));
+      await check();
     },
   );
 }
