@@ -35,32 +35,103 @@ class PromptPersistence {
     }
   }
 
-  Future<int> delete(int id, {bool allowDefault = false}) async {
-    return db.transaction((txn) async {
-      final rows = await txn.query(
+  Future<int> delete(int id) => db.transaction((txn) => _delete(txn, id));
+
+  Future<int> _delete(
+    Transaction txn,
+    int id, {
+    bool allowDefault = false,
+  }) async {
+    final rows = await txn.query(
+      'chat_prompts',
+      columns: ['is_default'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty || (!allowDefault && rows.single['is_default'] == 1)) {
+      return 0;
+    }
+    await txn.update(
+      'chat_rooms',
+      {'selected_condition_preset_id': null},
+      where:
+          'selected_condition_preset_id IN (SELECT id FROM prompt_condition_presets WHERE chat_prompt_id = ?)',
+      whereArgs: [id],
+    );
+    await txn.update(
+      'chat_rooms',
+      {'selected_chat_prompt_id': null, 'selected_condition_preset_id': null},
+      where: 'selected_chat_prompt_id = ?',
+      whereArgs: [id],
+    );
+    await _clearChildren(txn, id);
+    return txn.delete('chat_prompts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> insertFromJson(ChatPrompt prompt, Map<String, dynamic> json) {
+    if (prompt.id != null) throw ArgumentError('Expected a new prompt');
+    return db.transaction((txn) => _writeJson(txn, prompt, json));
+  }
+
+  Future<int> _writeJson(
+    Transaction txn,
+    ChatPrompt prompt,
+    Map<String, dynamic> json,
+  ) {
+    final grouped = json['folders'] != null || json['standaloneItems'] != null;
+    return _write(
+      txn,
+      prompt: prompt,
+      conditions: prompt.conditionsFromJson(json),
+      presets: prompt.conditionPresetsFromJson(json),
+      folders: prompt.foldersFromJson(json),
+      standalone: grouped ? prompt.standaloneItemsFromJson(json) : prompt.items,
+      rules: prompt.regexRulesFromJson(json),
+    );
+  }
+
+  /// Bundled prompts have no database IDs. Match by the stable name shared
+  /// by all translations, preserving the user's IDs and language preference.
+  Future<void> refreshDefaults(List<Map<String, dynamic>> assets) async {
+    if (assets.isEmpty) throw StateError('Missing default chat prompts');
+    await db.transaction((txn) async {
+      final old =
+          (await txn.query(
+            'chat_prompts',
+            where: 'is_default = 1',
+            orderBy: 'is_selected DESC, id',
+          )).toList();
+      final custom = await txn.query(
         'chat_prompts',
-        columns: ['is_default'],
-        where: 'id = ?',
-        whereArgs: [id],
+        columns: ['id'],
+        where: 'is_selected = 1 AND is_default = 0',
+        limit: 1,
       );
-      if (rows.isEmpty || (!allowDefault && rows.single['is_default'] == 1)) {
-        return 0;
+      int? chosen = custom.firstOrNull?['id'] as int?;
+      int? firstId;
+      for (final asset in assets) {
+        final prompt = ChatPrompt.fromJson(asset);
+        final index = old.indexWhere((row) => row['name'] == prompt.name);
+        final previous = index < 0 ? null : old.removeAt(index);
+        final id = await _writeJson(
+          txn,
+          prompt.copyWith(
+            id: previous?['id'] as int?,
+            isDefault: true,
+            useEnglishPrompt:
+                previous == null ? null : previous['use_english_prompt'] == 1,
+          ),
+          asset,
+        );
+        firstId ??= id;
+        if (previous?['is_selected'] == 1) chosen ??= id;
       }
-      await txn.update(
-        'chat_rooms',
-        {'selected_condition_preset_id': null},
-        where:
-            'selected_condition_preset_id IN (SELECT id FROM prompt_condition_presets WHERE chat_prompt_id = ?)',
-        whereArgs: [id],
-      );
-      await txn.update(
-        'chat_rooms',
-        {'selected_chat_prompt_id': null, 'selected_condition_preset_id': null},
-        where: 'selected_chat_prompt_id = ?',
-        whereArgs: [id],
-      );
-      await _clearChildren(txn, id);
-      return txn.delete('chat_prompts', where: 'id = ?', whereArgs: [id]);
+      for (final retired in old) {
+        await _delete(txn, retired['id'] as int, allowDefault: true);
+      }
+      await txn.rawUpdate('UPDATE chat_prompts SET is_selected = (id = ?)', [
+        chosen ?? firstId,
+      ]);
     });
   }
 
@@ -72,114 +143,159 @@ class PromptPersistence {
     required List<PromptItem> standalone,
     required List<PromptRegexRule> rules,
   }) {
-    return db.transaction((txn) async {
-      final values = prompt.toMap()..remove('id');
-      final int id;
-      final previousPresets = <int>{};
-      if (prompt.id == null) {
-        id = await txn.insert('chat_prompts', values);
-      } else {
-        id = prompt.id!;
-        for (final field in [
-          'created_at',
-          'is_selected',
-          'is_default',
-          'order',
-        ]) {
-          values.remove(field);
-        }
-        final changes = await txn.update(
-          'chat_prompts',
-          values,
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-        if (changes != 1) throw StateError('Prompt no longer exists');
-        final rows = await txn.query(
-          'prompt_condition_presets',
-          columns: ['id'],
-          where: 'chat_prompt_id = ?',
-          whereArgs: [id],
-        );
-        previousPresets.addAll(rows.map((row) => row['id'] as int));
-        await _clearChildren(txn, id);
-      }
-      Future<int> insert(String table, Map<String, dynamic> row, {int? order}) {
-        row.remove('id');
-        if (row.containsKey('chat_prompt_id')) row['chat_prompt_id'] = id;
-        if (order != null) row['order'] = order;
-        return txn.insert(table, row);
-      }
+    return db.transaction(
+      (txn) => _write(
+        txn,
+        prompt: prompt,
+        conditions: conditions,
+        presets: presets,
+        folders: folders,
+        standalone: standalone,
+        rules: rules,
+      ),
+    );
+  }
 
-      final conditionIds = <int, int>{};
-      for (final (index, condition) in conditions.indexed) {
-        final conditionId = await insert(
-          'prompt_conditions',
-          condition.toMap(),
-          order: index,
-        );
-        if (condition.id != null) conditionIds[condition.id!] = conditionId;
-        for (final (i, option) in condition.options.indexed) {
-          await insert(
-            'prompt_condition_options',
-            option.toMap()..['condition_id'] = conditionId,
-            order: i,
-          );
-        }
+  Future<int> _write(
+    Transaction txn, {
+    required ChatPrompt prompt,
+    required List<PromptCondition> conditions,
+    required List<PromptConditionPreset> presets,
+    required List<PromptItemFolder> folders,
+    required List<PromptItem> standalone,
+    required List<PromptRegexRule> rules,
+  }) async {
+    final values = prompt.toMap()..remove('id');
+    final int id;
+    final previousPresets = <int, Map<String, Object?>>{};
+    if (prompt.id == null) {
+      id = await txn.insert('chat_prompts', values);
+    } else {
+      id = prompt.id!;
+      for (final field in [
+        'created_at',
+        'is_selected',
+        'is_default',
+        'order',
+      ]) {
+        values.remove(field);
       }
+      final changes = await txn.update(
+        'chat_prompts',
+        values,
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (changes != 1) throw StateError('Prompt no longer exists');
+      final rows = await txn.query(
+        'prompt_condition_presets',
+        columns: ['id', 'name', 'is_default', 'order'],
+        where: 'chat_prompt_id = ?',
+        whereArgs: [id],
+      );
+      for (final row in rows) {
+        previousPresets[row['id'] as int] = row;
+      }
+      await _clearChildren(txn, id);
+    }
+    Future<int> insert(String table, Map<String, dynamic> row, {int? order}) {
+      row.remove('id');
+      if (row.containsKey('chat_prompt_id')) row['chat_prompt_id'] = id;
+      if (order != null) row['order'] = order;
+      return txn.insert(table, row);
+    }
 
-      // A room references the preset's permanent ID, even when the prompt
-      // was chosen implicitly as the default.
-      for (final (index, preset) in presets.indexed) {
-        final row =
-            preset.toMap()
-              ..['chat_prompt_id'] = id
-              ..['order'] = index;
-        if (!previousPresets.remove(preset.id)) row.remove('id');
-        final presetId = await txn.insert('prompt_condition_presets', row);
-        for (final value in preset.values) {
-          final conditionId = conditionIds[value.conditionId];
-          if (conditionId == null) continue;
-          await insert(
-            'prompt_condition_preset_values',
-            value.toMap()
-              ..['preset_id'] = presetId
-              ..['condition_id'] = conditionId,
-          );
-        }
-      }
-      for (final removed in previousPresets) {
-        await txn.update(
-          'chat_rooms',
-          {'selected_condition_preset_id': null},
-          where: 'selected_condition_preset_id = ?',
-          whereArgs: [removed],
-        );
-      }
-
-      Future<void> saveItem(PromptItem item, int? folder, {int? order}) async {
+    final conditionIds = <int, int>{};
+    for (final (index, condition) in conditions.indexed) {
+      final conditionId = await insert(
+        'prompt_conditions',
+        condition.toMap(),
+        order: index,
+      );
+      if (condition.id != null) conditionIds[condition.id!] = conditionId;
+      for (final (i, option) in condition.options.indexed) {
         await insert(
-          'prompt_items',
-          item.toMap()
-            ..['folder_id'] = folder
-            ..['condition_id'] = conditionIds[item.conditionId],
-          order: order,
+          'prompt_condition_options',
+          option.toMap()..['condition_id'] = conditionId,
+          order: i,
         );
       }
+    }
 
-      for (final folder in folders) {
-        final folderId = await insert('prompt_item_folders', folder.toMap());
-        for (final (index, item) in folder.items.indexed) {
-          await saveItem(item, folderId, order: index);
-        }
+    // A room references the preset's permanent ID, even when the prompt
+    // was chosen implicitly as the default.
+    for (final (index, preset) in presets.indexed) {
+      final row =
+          preset.toMap()
+            ..['chat_prompt_id'] = id
+            ..['order'] = index;
+      // A translated preset can have a different name after an app update.
+      // Asset IDs belong to the source DB, never assign them directly.
+      final previousId =
+          prompt.isDefault
+              ? _matchPreset(previousPresets.values, preset, index)
+              : preset.id;
+      row.remove('id');
+      if (previousPresets.remove(previousId) != null) {
+        row['id'] = previousId;
       }
-      for (final item in standalone) {
-        await saveItem(item, null);
+      final presetId = await txn.insert('prompt_condition_presets', row);
+      for (final value in preset.values) {
+        final conditionId = conditionIds[value.conditionId];
+        if (conditionId == null) continue;
+        await insert(
+          'prompt_condition_preset_values',
+          value.toMap()
+            ..['preset_id'] = presetId
+            ..['condition_id'] = conditionId,
+        );
       }
-      for (final (index, rule) in rules.indexed) {
-        await insert('prompt_regex_rules', rule.toMap(), order: index);
+    }
+    for (final removed in previousPresets.keys) {
+      await txn.update(
+        'chat_rooms',
+        {'selected_condition_preset_id': null},
+        where: 'selected_condition_preset_id = ?',
+        whereArgs: [removed],
+      );
+    }
+
+    Future<void> saveItem(PromptItem item, int? folder, {int? order}) async {
+      await insert(
+        'prompt_items',
+        item.toMap()
+          ..['folder_id'] = folder
+          ..['condition_id'] = conditionIds[item.conditionId],
+        order: order,
+      );
+    }
+
+    for (final folder in folders) {
+      final folderId = await insert('prompt_item_folders', folder.toMap());
+      for (final (index, item) in folder.items.indexed) {
+        await saveItem(item, folderId, order: index);
       }
-      return id;
-    });
+    }
+    for (final item in standalone) {
+      await saveItem(item, null);
+    }
+    for (final (index, rule) in rules.indexed) {
+      await insert('prompt_regex_rules', rule.toMap(), order: index);
+    }
+    return id;
+  }
+
+  int? _matchPreset(
+    Iterable<Map<String, Object?>> previous,
+    PromptConditionPreset preset,
+    int index,
+  ) {
+    int? byPosition;
+    for (final old in previous) {
+      if ((old['is_default'] == 1) != preset.isDefault) continue;
+      if (old['name'] == preset.name) return old['id'] as int;
+      if (old['order'] == index) byPosition = old['id'] as int;
+    }
+    return byPosition;
   }
 }

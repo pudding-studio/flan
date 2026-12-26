@@ -2220,22 +2220,6 @@ class DatabaseHelper {
     return (result.first['cnt'] as int) > 0;
   }
 
-  Future<void> deleteChatPromptWithRelations(int id) async {
-    await PromptPersistence(await database).delete(id, allowDefault: true);
-  }
-
-  Future<void> deleteDefaultChatPrompts() async {
-    final db = await database;
-    final defaults = await db.query(
-      'chat_prompts',
-      columns: ['id'],
-      where: 'is_default = 1',
-    );
-    for (final row in defaults) {
-      await deleteChatPromptWithRelations(row['id'] as int);
-    }
-  }
-
   Future<void> setSelectedChatPrompt(int id) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -3439,130 +3423,11 @@ class DatabaseHelper {
 
   // ==================== 프롬프트 JSON 임포트 ====================
 
-  /// Insert a full chat prompt from JSON data (conditions, items, presets, regex rules).
-  /// Used by both default seeder and user import.
   Future<int> insertChatPromptFromJson(
     ChatPrompt prompt,
     Map<String, dynamic> jsonData,
   ) async {
-    final promptId = await createChatPrompt(prompt);
-
-    // Conditions first to build ID remap
-    final conditions = prompt.conditionsFromJson(jsonData);
-    final conditionIdMap = <int, int>{};
-    for (int i = 0; i < conditions.length; i++) {
-      final oldId = conditions[i].id;
-      final newConditionId = await createPromptCondition(
-        conditions[i].copyWith(id: null, chatPromptId: promptId, order: i),
-      );
-      if (oldId != null) conditionIdMap[oldId] = newConditionId;
-      for (int j = 0; j < conditions[i].options.length; j++) {
-        await createPromptConditionOption(
-          conditions[i].options[j].copyWith(
-            id: null,
-            conditionId: newConditionId,
-            order: j,
-          ),
-        );
-      }
-    }
-
-    // Folders and items
-    if (jsonData.containsKey('folders') || jsonData.containsKey('standaloneItems')) {
-      final folders = prompt.foldersFromJson(jsonData);
-      for (final folder in folders) {
-        final folderId = await createPromptItemFolder(
-          folder.copyWith(id: null, chatPromptId: promptId),
-        );
-        for (int i = 0; i < folder.items.length; i++) {
-          final item = folder.items[i];
-          final remappedConditionId = item.conditionId != null
-              ? conditionIdMap[item.conditionId!]
-              : null;
-          await createPromptItem(
-            item.copyWithNullableFolderId(
-              id: null,
-              chatPromptId: promptId,
-              folderId: folderId,
-              order: i,
-              enableMode: item.enableMode,
-              conditionId: remappedConditionId,
-              conditionValue: item.conditionValue,
-            ),
-          );
-        }
-      }
-      final standaloneItems = prompt.standaloneItemsFromJson(jsonData);
-      for (int i = 0; i < standaloneItems.length; i++) {
-        final item = standaloneItems[i];
-        final remappedConditionId = item.conditionId != null
-            ? conditionIdMap[item.conditionId!]
-            : null;
-        await createPromptItem(
-          item.copyWithNullableFolderId(
-            id: null,
-            chatPromptId: promptId,
-            folderId: null,
-            order: i,
-            enableMode: item.enableMode,
-            conditionId: remappedConditionId,
-            conditionValue: item.conditionValue,
-          ),
-        );
-      }
-    } else {
-      for (int i = 0; i < prompt.items.length; i++) {
-        final item = prompt.items[i];
-        final remappedConditionId = item.conditionId != null
-            ? conditionIdMap[item.conditionId!]
-            : null;
-        await createPromptItem(
-          item.copyWithNullableCondition(
-            enableMode: item.enableMode,
-            conditionId: remappedConditionId,
-            conditionValue: item.conditionValue,
-          ).copyWith(
-            id: null,
-            chatPromptId: promptId,
-            order: i,
-          ),
-        );
-      }
-    }
-
-    // Regex rules
-    final regexRules = prompt.regexRulesFromJson(jsonData);
-    for (int i = 0; i < regexRules.length; i++) {
-      await createPromptRegexRule(
-        regexRules[i].copyWith(
-          id: null,
-          chatPromptId: promptId,
-          order: i,
-        ),
-      );
-    }
-
-    // Condition presets
-    final conditionPresets = prompt.conditionPresetsFromJson(jsonData);
-    for (int i = 0; i < conditionPresets.length; i++) {
-      final newPresetId = await createPromptConditionPreset(
-        conditionPresets[i].copyWith(id: null, chatPromptId: promptId, order: i),
-      );
-      for (final value in conditionPresets[i].values) {
-        final remappedConditionId = value.conditionId != null
-            ? conditionIdMap[value.conditionId!]
-            : null;
-        await createPromptConditionPresetValue(
-          value.copyWith(
-            id: null,
-            presetId: newPresetId,
-            conditionId: remappedConditionId,
-          ),
-        );
-      }
-    }
-
-    return promptId;
+    return PromptPersistence(await database).insertFromJson(prompt, jsonData);
   }
 
   // ==================== 커뮤니티 CRUD ====================
