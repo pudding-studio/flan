@@ -24,23 +24,30 @@ const String showAgentHighlightKey = 'show_agent_highlight';
 Future<bool> isTutorialCompleted() async {
   final prefs = await SharedPreferences.getInstance();
 
-  // Check if any API key is registered
-  for (final type in ApiKeyType.values) {
-    final multiKeys = prefs.getString(type.multiStorageKey);
-    if (multiKeys != null) {
-      final List<dynamic> decoded = jsonDecode(multiKeys);
-      if (decoded.isNotEmpty) return true;
+  if (prefs.get(_tutorialCompletedKey) == true) return true;
+
+  bool hasValue(Object? value) => value is String && value.trim().isNotEmpty;
+  bool containsEntry(String key, bool Function(Object?) accept) {
+    final value = prefs.get(key);
+    if (value is! String) return false;
+    try {
+      final decoded = jsonDecode(value);
+      return decoded is List && decoded.any(accept);
+    } on FormatException {
+      // A damaged preference must not strand the user on the splash screen.
+      return false;
     }
   }
 
-  // Check if custom models exist (user has their own endpoint)
-  final customModels = prefs.getString('custom_models');
-  if (customModels != null) {
-    final List<dynamic> decoded = jsonDecode(customModels);
-    if (decoded.isNotEmpty) return true;
+  if (hasValue(prefs.get('api_key'))) return true;
+  for (final type in ApiKeyType.values) {
+    if (hasValue(prefs.get(type.storageKey)) ||
+        containsEntry(type.multiStorageKey, hasValue)) {
+      return true;
+    }
   }
-
-  return prefs.getBool(_tutorialCompletedKey) ?? false;
+  return containsEntry('custom_models', (entry) =>
+      entry is Map && hasValue(entry['id']));
 }
 
 Future<void> setTutorialCompleted() async {

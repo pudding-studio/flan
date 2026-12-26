@@ -64,24 +64,7 @@ void main() async {
     // Delete API logs older than 7 days
     await DatabaseHelper.instance.deleteOldChatLogs();
 
-    runApp(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
-          ChangeNotifierProvider(create: (_) => LocalizationProvider()),
-          ChangeNotifierProvider(create: (_) => ChatModelSettingsProvider()),
-          ChangeNotifierProvider(create: (_) => TokenizerProvider()),
-          ChangeNotifierProvider(create: (_) => ViewerSettingsProvider()),
-          ChangeNotifierProvider(create: (_) => CommunityModelProvider()),
-          ChangeNotifierProvider(create: (_) => DiaryModelProvider()),
-          ChangeNotifierProvider(create: (_) => ChatBackgroundProvider()),
-          ChangeNotifierProvider(create: (_) => MessageSendKeyProvider()),
-          ChangeNotifierProvider(create: (_) => SoundNotificationProvider()),
-          ChangeNotifierProvider(create: (_) => ContextPdfProvider()),
-        ],
-        child: const MyApp(),
-      ),
-    );
+    runApp(const MyApp());
   }, (error, stack) {
     if (_isFirebaseSupported && !kIsWeb) {
       FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
@@ -144,6 +127,30 @@ class _DesktopAspectLock extends StatelessWidget {
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => LocalizationProvider()),
+        ChangeNotifierProvider(create: (_) => ChatModelSettingsProvider()),
+        ChangeNotifierProvider(create: (_) => TokenizerProvider()),
+        ChangeNotifierProvider(create: (_) => ViewerSettingsProvider()),
+        ChangeNotifierProvider(create: (_) => CommunityModelProvider()),
+        ChangeNotifierProvider(create: (_) => DiaryModelProvider()),
+        ChangeNotifierProvider(create: (_) => ChatBackgroundProvider()),
+        ChangeNotifierProvider(create: (_) => MessageSendKeyProvider()),
+        ChangeNotifierProvider(create: (_) => SoundNotificationProvider()),
+        ChangeNotifierProvider(create: (_) => ContextPdfProvider()),
+      ],
+      child: const _AppView(),
+    );
+  }
+}
+
+class _AppView extends StatelessWidget {
+  const _AppView();
 
   @override
   Widget build(BuildContext context) {
