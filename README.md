@@ -44,7 +44,7 @@ assets/
 
 ### 필수 조건
 
-- Flutter SDK ^3.7.2
+- Flutter SDK 3.38.10과 Dart 3.10.9에서 테스트했습니다.
 - Android Studio 또는 VS Code
 - Google Gemini API 키 (또는 Gemini Enterprise / 구 Vertex AI 설정)
 
@@ -54,6 +54,26 @@ assets/
 flutter pub get
 flutter run
 ```
+
+### 웹에서 실행
+
+웹에서는 SQLite를 실행할 워커와 WebAssembly 파일이 필요합니다. 처음 내려받은 작업 폴더에서는 다음 명령으로 두 파일을 생성한 뒤 실행하세요.
+
+```bash
+flutter pub get
+dart run sqflite_common_ffi_web:setup
+flutter run -d chrome
+```
+
+### 테스트
+
+```bash
+flutter analyze --no-pub
+flutter test --no-pub
+flutter test --no-pub --platform chrome test/backup_screen_test.dart test/character_file_test.dart test/chat_search_test.dart test/file_transfer_test.dart
+```
+
+[오류 및 사용성 점검표](docs/BUGFIX_CHECKLIST.md)에서 위험도별 수정 내용과 검증 범위를 확인할 수 있습니다.
 
 ### 릴리즈 빌드 (AAB)
 
