@@ -121,8 +121,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   List<PromptRegexRule> _regexRules = [];
   final FocusNode _messageFocusNode = FocusNode();
 
+  int get _visibleMessageCount =>
+      (_messages.length - _hiddenNewMessageCount).clamp(0, _messages.length);
+
   late final ChatSearchController _searchController = ChatSearchController(
-    messagesProvider: () => _messages,
+    messagesProvider: () => _hiddenNewMessageCount == 0
+        ? _messages
+        : _messages.sublist(0, _visibleMessageCount),
     displayContentBuilder: _buildDisplayContent,
     itemScrollController: _itemScrollController,
     itemPositionsListener: _itemPositionsListener,
@@ -169,6 +174,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           _hiddenNewMessageCount = 0;
         }
       });
+      if (shouldReveal) _searchController.refresh();
     }
   }
 
@@ -339,6 +345,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _regexRules = regexRules;
         _isLoading = false;
       });
+      _searchController.refresh();
 
     } catch (e) {
       debugPrint('Error loading chat data: $e');
@@ -552,6 +559,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _hiddenNewMessageCount = 0;
       _hasNewMessage = false;
     });
+    _searchController.refresh();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_itemScrollController.isAttached) return;
       _itemScrollController.scrollTo(
@@ -938,6 +946,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     // message. ScrollablePositionedList leaves the previous index-0 pinned
     // to its physical position on insertion, so without this nudge the new
     // message would land just below the viewport.
+    if (wasScrolledUp && delta > 0) _searchController.refresh();
     if (!wasScrolledUp && delta > 0 && _messages.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_itemScrollController.isAttached) return;
@@ -1006,6 +1015,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final rules = await _db.readPromptRegexRules(promptId);
     if (!mounted || _chatRoom?.selectedChatPromptId != promptId) return;
     setState(() => _regexRules = rules);
+    _searchController.refresh();
   }
 
   Future<void> _onPresetChanged(int? presetId) async {
@@ -1245,7 +1255,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Widget _buildMessage(ChatMessage message, int index) {
     final isUser = message.role == MessageRole.user;
-    final visibleCount = _messages.length - _hiddenNewMessageCount;
+    final visibleCount = _visibleMessageCount;
     final isLastMessage = index == visibleCount - 1;
     final metadata = message.id != null ? _metadataMap[message.id!] : null;
     final isSummaryThreshold =
@@ -1406,9 +1416,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   },
                   child: Builder(
                     builder: (context) {
-                      final visibleCount =
-                          (_messages.length - _hiddenNewMessageCount)
-                              .clamp(0, _messages.length);
+                      final visibleCount = _visibleMessageCount;
                       return ScrollablePositionedList.builder(
                         itemScrollController: _itemScrollController,
                         itemPositionsListener: _itemPositionsListener,
@@ -1442,6 +1450,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       _hasNewMessage = false;
                       _hiddenNewMessageCount = 0;
                     });
+                    _searchController.refresh();
                     _itemScrollController.scrollTo(
                       index: 0,
                       duration: const Duration(milliseconds: 300),
@@ -1449,9 +1458,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     );
                   },
                   onScrollToTop: () {
-                    final visibleCount =
-                        (_messages.length - _hiddenNewMessageCount)
-                            .clamp(0, _messages.length);
+                    final visibleCount = _visibleMessageCount;
                     _itemScrollController.scrollTo(
                       index: visibleCount,
                       duration: const Duration(milliseconds: 300),
@@ -1463,6 +1470,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       _hasNewMessage = false;
                       _hiddenNewMessageCount = 0;
                     });
+                    _searchController.refresh();
                     _itemScrollController.scrollTo(
                       index: 0,
                       duration: const Duration(milliseconds: 300),
