@@ -147,6 +147,42 @@ class AppLocalizationsKo extends AppLocalizations {
   String get settingsSoundOnAiReply => 'AI 답장 소리 알림';
 
   @override
+  String get settingsReplyVolume => '알림음 크기';
+
+  @override
+  String get settingsReplyStrength => '진동 세기';
+
+  @override
+  String get settingsReplyDuration => '진동 길이';
+
+  @override
+  String get settingsPreviewSound => '알림음 미리 듣기';
+
+  @override
+  String get settingsPreviewVibration => '진동 테스트';
+
+  @override
+  String get settingsVibrationDefault => '기기 기본값';
+
+  @override
+  String get settingsResetVibration => '기기 기본 진동으로 재설정';
+
+  @override
+  String get settingsVibrationDurationHint => '이 기기에서는 진동 길이만 조절할 수 있습니다.';
+
+  @override
+  String get settingsVibrationFixedHint => '이 기기에서는 0%보다 높게 설정하면 기본 세기로 진동합니다.';
+
+  @override
+  String get settingsVibrationUnavailable => '이 기기에서는 진동을 사용할 수 없습니다.';
+
+  @override
+  String get settingsPreviewSoundFailed => '알림음을 재생할 수 없습니다.';
+
+  @override
+  String get settingsPreviewVibrationFailed => '진동을 실행할 수 없습니다.';
+
+  @override
   String get settingsVibrateOnAiReply => 'AI 답장 진동 알림';
 
   @override

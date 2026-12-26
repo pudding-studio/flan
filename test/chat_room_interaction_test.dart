@@ -11,7 +11,6 @@ import 'package:flan/services/default_seeder_service.dart';
 import 'package:flan/services/chat_branch_service.dart';
 import 'package:flan/widgets/common/common_dropdown_button.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -37,15 +36,6 @@ void main() {
       buildNumber: '1',
       buildSignature: '',
     );
-    for (final name in [
-      'xyz.luan/audioplayers',
-      'xyz.luan/audioplayers.global',
-      'xyz.luan/audioplayers.global/events',
-      'xyz.luan/audioplayers/events/flan-ai-reply-notification',
-    ]) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(MethodChannel(name), (call) async => null);
-    }
   });
 
   Future<void> waitFor(WidgetTester tester, bool Function() ready) async {

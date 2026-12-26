@@ -147,6 +147,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSoundOnAiReply => 'Sound on AI reply';
 
   @override
+  String get settingsReplyVolume => 'Sound volume';
+
+  @override
+  String get settingsReplyStrength => 'Vibration strength';
+
+  @override
+  String get settingsReplyDuration => 'Vibration duration';
+
+  @override
+  String get settingsPreviewSound => 'Preview sound';
+
+  @override
+  String get settingsPreviewVibration => 'Test vibration';
+
+  @override
+  String get settingsVibrationDefault => 'Device default';
+
+  @override
+  String get settingsResetVibration => 'Restore default vibration';
+
+  @override
+  String get settingsVibrationDurationHint =>
+      'This device only supports changing vibration duration.';
+
+  @override
+  String get settingsVibrationFixedHint =>
+      'This device uses its standard vibration for any value above 0%.';
+
+  @override
+  String get settingsVibrationUnavailable =>
+      'Vibration is unavailable on this device.';
+
+  @override
+  String get settingsPreviewSoundFailed =>
+      'Could not play the notification sound.';
+
+  @override
+  String get settingsPreviewVibrationFailed => 'Could not start vibration.';
+
+  @override
   String get settingsVibrateOnAiReply => 'Vibrate on AI reply';
 
   @override

@@ -147,6 +147,42 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsSoundOnAiReply => 'AI返信サウンド通知';
 
   @override
+  String get settingsReplyVolume => '通知音量';
+
+  @override
+  String get settingsReplyStrength => '振動の強さ';
+
+  @override
+  String get settingsReplyDuration => '振動の長さ';
+
+  @override
+  String get settingsPreviewSound => '通知音を試す';
+
+  @override
+  String get settingsPreviewVibration => '振動を試す';
+
+  @override
+  String get settingsVibrationDefault => '端末の既定値';
+
+  @override
+  String get settingsResetVibration => '端末の既定の振動に戻す';
+
+  @override
+  String get settingsVibrationDurationHint => 'この端末では振動の長さのみ調整できます。';
+
+  @override
+  String get settingsVibrationFixedHint => 'この端末では0%を超えると既定の強さで振動します。';
+
+  @override
+  String get settingsVibrationUnavailable => 'この端末では振動を利用できません。';
+
+  @override
+  String get settingsPreviewSoundFailed => '通知音を再生できませんでした。';
+
+  @override
+  String get settingsPreviewVibrationFailed => '振動を開始できませんでした。';
+
+  @override
   String get settingsVibrateOnAiReply => 'AI返信バイブ通知';
 
   @override
