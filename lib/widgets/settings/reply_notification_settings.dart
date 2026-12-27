@@ -17,6 +17,7 @@ class ReplyNotificationSettings extends StatelessWidget {
         SwitchListTile(
           secondary: const Icon(Icons.notifications_active_outlined),
           title: Text(l10n.settingsSoundOnAiReply),
+          subtitle: Text(l10n.generationNotificationHint),
           value: settings.enabled,
           onChanged: settings.setEnabled,
         ),

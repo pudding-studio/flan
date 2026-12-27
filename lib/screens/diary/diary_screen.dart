@@ -1,25 +1,19 @@
 import 'package:flutter/material.dart';
-import '../../widgets/common/request_controls.dart';
+import '../../mixins/generation_screen.dart';
+import '../../services/generation_tasks.dart';
+import '../auxiliary_generation_runner.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
-import '../../models/prompt/auxiliary_prompt.dart';
-import '../../services/auxiliary_prompt_service.dart';
 import '../../models/character/character.dart';
 import '../../models/character/start_scenario.dart';
-import '../../models/chat/chat_message.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/chat_room.dart';
-import '../../services/chat_model_resolver.dart';
 import '../../models/chat/model_preset.dart';
 import '../../widgets/chat/feature_model_selector.dart';
-import '../../models/chat/unified_model.dart';
 import '../../models/diary/diary_entry.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../providers/diary_model_provider.dart';
-import '../../providers/localization_provider.dart';
-import '../../services/ai_service.dart';
-import '../../utils/diary_parser.dart';
 import '../../utils/metadata_parser.dart';
 import '../../widgets/common/common_dropdown_button.dart';
 import '../../widgets/common/common_setting_row.dart';
@@ -39,17 +33,17 @@ class DiaryScreen extends StatefulWidget {
   State<DiaryScreen> createState() => _DiaryScreenState();
 }
 
-class _DiaryScreenState extends State<DiaryScreen> {
+class _DiaryScreenState extends State<DiaryScreen> with GenerationScreen<DiaryScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
-  final AiService _aiService = AiService();
-  int _requestNumber = 0;
+  @override
+  GenerationKey get generationKey => (widget.chatRoomId, GenerationArea.diary);
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   Character? _character;
   ChatRoom? _chatRoom;
   StartScenario? _selectedScenario;
   bool _isLoading = true;
-  String? _generatingDate;
+  String? get _generatingDate => generation?.date;
   bool get _isGenerating => _generatingDate != null;
 
   // Calendar state
@@ -66,6 +60,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
   void initState() {
     super.initState();
     _currentMonth = DateTime.now();
+    _selectedDate = generation?.date ?? failedGeneration?.date;
     _load();
   }
 
@@ -151,21 +146,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
       _diaryDates = diaryDateList.toSet();
       _isLoading = false;
     });
-  }
-
-  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
-    final override = prompt.generation.modelId;
-    if (override != null) return ChatModelResolver.loadStored(override);
-    final diaryProvider = context.read<DiaryModelProvider>();
-    final chatProvider = context.read<ChatModelSettingsProvider>();
-    final l10n = AppLocalizations.of(context);
-    await diaryProvider.initialized;
-    return ChatModelResolver.resolve(
-      provider: chatProvider,
-      preset: diaryProvider.modelPreset,
-      customModelId: diaryProvider.selectedModelId,
-      l10n: l10n,
-    );
+    if (_selectedDate case final date?) await _reloadDayEntries(date);
+    showGenerationFailure();
   }
 
   String _buildWorldviewText() {
@@ -186,107 +168,33 @@ class _DiaryScreenState extends State<DiaryScreen> {
     String date, {
     List<DiaryEntry> previous = const [],
   }) async {
-    if (_isGenerating) return;
-    final l10n = AppLocalizations.of(context);
-    final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    setState(() => _generatingDate = date);
-    final requestNumber = ++_requestNumber;
-    var savedResult = false;
-    try {
-      // Get chat messages for the target date
-      final allMessages = await _db.readChatMessagesByChatRoom(widget.chatRoomId);
-      final summaries = await _db.getChatSummaries(widget.chatRoomId);
+    if (!mounted || _isGenerating) return;
+    final run = AuxiliaryGenerationRunner(
+      context, widget.characterId, _buildWorldviewText(), character: _character, diary: true,
+    );
+    await runGeneration('diary', (task) => run.diary(task, date, previous), date: date);
+  }
 
-      // Filter messages that belong to the target date
-      final dateMessages = <ChatMessage>[];
-      String? trackingDate;
-      for (final msg in allMessages) {
-        final parsed = MetadataParser.parse(msg.content);
-        if (parsed.date != null) {
-          trackingDate = parsed.date;
-        } else if (trackingDate == null) {
-          final dt = msg.createdAt;
-          trackingDate = '${dt.year}.${dt.month.toString().padLeft(2, '0')}.${dt.day.toString().padLeft(2, '0')}';
-        }
-        if (trackingDate == date) {
-          dateMessages.add(msg);
-        }
-      }
+  @override
+  Future<void> generationSaved(GenerationTask task) => _reloadDayEntries(task.date!);
 
-      // Limit messages to avoid token overflow (keep latest ~30)
-      final limitedMessages = dateMessages.length > 30
-          ? dateMessages.sublist(dateMessages.length - 30)
-          : dateMessages;
+  @override
+  Future<void> generationFailed(GenerationTask task) => _reloadDayEntries(task.date!);
 
-      // Build context
-      final worldview = _buildWorldviewText();
-      final messageText = limitedMessages.map((m) {
-        final role = m.role == MessageRole.user ? '{{user}}' : _character?.name ?? 'Assistant';
-        final clean = MetadataParser.removeMetadataTags(m.content);
-        return '$role: $clean';
-      }).join('\n');
+  @override
+  String generationError(GenerationTask task, Object error, AppLocalizations l) =>
+      error is FormatException ? error.message : l.diaryGenerateFailed(error.toString());
 
-      // Include relevant summaries (up to 3 most recent)
-      final relevantSummaries = summaries.length > 3
-          ? summaries.sublist(summaries.length - 3)
-          : summaries;
-      final summaryText = relevantSummaries.map((s) => s.summaryContent).join('\n\n');
-
-      final prompt = await AuxiliaryPromptService.instance.prepare(
-        AuxiliaryPromptKey.diaryGenerate,
-        characterId: widget.characterId,
-        variables: {'output_language': outputLanguage},
-      );
-      final userMessage = 'Target date: $date\n\n'
-          '${worldview.isNotEmpty ? '$worldview\n\n' : ''}'
-          '${summaryText.isNotEmpty ? '## Episode Summaries\n$summaryText\n\n' : ''}'
-          '## Chat Messages on $date\n$messageText';
-
-      final response = await _aiService.sendMessage(
-        systemPrompt: prompt.systemPrompt,
-        contents: prompt.withUser(userMessage),
-        model: await _getModel(prompt),
-        promptParameters: prompt.generation.parameters(),
-        characterId: widget.characterId,
-        chatRoomId: widget.chatRoomId,
-        logType: 'diary',
-      );
-
-      final entries = DiaryParser.parse(response.text, chatRoomId: widget.chatRoomId, date: date);
-      if (!mounted) return;
-      if (entries.isEmpty || entries.any((e) => e.content.trim().isEmpty)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.diaryIncompleteResponse)),
-        );
-        return;
-      }
-      final saved = await _db.replaceDiaryDay(
-        chatRoomId: widget.chatRoomId,
-        date: date,
-        expected: previous,
-        entries: entries,
-      );
-      if (!mounted) return;
-      savedResult = true;
-      if (!saved) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.diaryChangedWhileGenerating)),
-        );
-        await _reloadDayEntries(date);
-        return;
-      }
-
-      await _reloadDayEntries(date);
-    } catch (e) {
-      if (!mounted) return;
-      showRequestError(context, e,
-          AppLocalizations.of(context).diaryGenerateFailed(e.toString()),
-          retry: savedResult ? null : () {
-            if (requestNumber == _requestNumber) _generateDiary(date, previous: previous);
-          });
-    } finally {
-      if (mounted) setState(() => _generatingDate = null);
-    }
+  @override
+  Future<void> retryGeneration(GenerationTask task) async {
+    final date = task.date!;
+    final existing = await _db.readDiaryEntriesByDate(widget.chatRoomId, date);
+    if (!mounted || failedGeneration != task) return;
+    setState(() {
+      _selectedDate = date;
+      _selectedDayEntries = existing;
+    });
+    await _generateDiary(date, previous: existing);
   }
 
   Future<void> _onDayTapped(String date) async {
@@ -423,7 +331,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         iconTheme: IconThemeData(color: onSecondary),
         title: Text('Diary', style: TextStyle(color: onSecondary)),
         actions: [
-          RequestStop(owner: _aiService),
+          GenerationStop(generation),
           IconButton(
             icon: Icon(Icons.menu, color: onSecondary),
             tooltip: AppLocalizations.of(context).diarySettingsTooltip,

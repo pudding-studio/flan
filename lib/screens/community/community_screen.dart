@@ -1,14 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/common/request_controls.dart';
+import '../../mixins/generation_screen.dart';
+import '../../services/generation_tasks.dart';
+import '../auxiliary_generation_runner.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/common/edit_text_entry_sheet.dart';
 import '../../database/database_helper.dart';
 import '../../database/community_store.dart';
-import '../../models/prompt/auxiliary_prompt.dart';
-import '../../services/auxiliary_prompt_service.dart';
 import '../../models/character/character.dart';
 import '../../models/character/persona.dart';
 import '../../models/character/start_scenario.dart';
@@ -20,15 +20,10 @@ import '../../models/chat/chat_summary.dart';
 import '../../models/community/community_post.dart';
 import '../../models/news/news_article.dart';
 import '../../models/community/community_comment.dart';
-import '../../services/chat_model_resolver.dart';
 import '../../models/chat/model_preset.dart';
 import '../../widgets/chat/feature_model_selector.dart';
-import '../../models/chat/unified_model.dart';
 import '../../providers/chat_model_provider.dart';
 import '../../providers/community_model_provider.dart';
-import '../../providers/localization_provider.dart';
-import '../../services/ai_service.dart';
-import '../../utils/community_parser.dart';
 import '../../utils/date_formatter.dart';
 import '../../widgets/common/common_dropdown_button.dart';
 import '../../widgets/common/common_setting_row.dart';
@@ -50,10 +45,10 @@ class CommunityScreen extends StatefulWidget {
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
 
-class _CommunityScreenState extends State<CommunityScreen> {
+class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen<CommunityScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
-  final AiService _aiService = AiService();
-  int _requestNumber = 0;
+  @override
+  GenerationKey get generationKey => (widget.chatRoomId, GenerationArea.community);
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   Character? _character;
@@ -67,8 +62,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
   List<CommunityPost> _posts = [];
   ChatMessageMetadata? _latestMetadata;
   bool _isLoading = true;
-  bool _isGenerating = false;
-  bool _isSubmitting = false;
+  bool get _isGenerating => generation?.type == 'community';
+  bool get _isSubmitting => generation != null && !_isGenerating;
+  int _loadVersion = 0;
 
   // Track newly created items for highlighting
   final Set<int> _newPostIds = {};
@@ -80,7 +76,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<void> _writing = Future.value();
 
   void _remember(int target, CommunityDraft draft) {
-    _requestNumber++;
+    discardGeneration();
     _drafts[target] = draft;
     _writing = _writing.then((_) async {
       if (_drafts[target] != draft) return;
@@ -104,6 +100,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _load({bool showLoading = true}) async {
     if (!mounted) return;
+    final version = ++_loadVersion;
     if (showLoading) {
       setState(() => _isLoading = true);
       _drafts.addAll(await _store.drafts());
@@ -129,7 +126,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (chatRoom?.selectedPersonaId != null) {
       persona = await _db.readPersona(chatRoom!.selectedPersonaId!);
     }
-    if (!mounted) return;
+    if (!mounted || _loadVersion != version) return;
     setState(() {
       _character = results[0] as Character?;
       _chatRoom = chatRoom;
@@ -144,6 +141,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       _latestMetadata = results[7] as ChatMessageMetadata?;
       _isLoading = false;
     });
+    if (showLoading) showGenerationFailure();
   }
 
   /// The story's current time: the latest chat date tag, else the world's
@@ -155,50 +153,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
       ) ??
       _character?.worldStartDate ??
       DateTime.now();
-
-  /// The post's newest activity: its last comment, or the post itself.
-  static DateTime _latestCommentTime(CommunityPost post) {
-    DateTime latest = post.time;
-    for (final comment in post.comments) {
-      if (comment.time.isAfter(latest)) latest = comment.time;
-    }
-    return latest;
-  }
-
-  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
-    final override = prompt.generation.modelId;
-    if (override != null) return ChatModelResolver.loadStored(override);
-    final communityProvider = context.read<CommunityModelProvider>();
-    final chatProvider = context.read<ChatModelSettingsProvider>();
-    final l10n = AppLocalizations.of(context);
-    await communityProvider.initialized;
-    return ChatModelResolver.resolve(
-      provider: chatProvider,
-      preset: communityProvider.modelPreset,
-      customModelId: communityProvider.selectedModelId,
-      l10n: l10n,
-    );
-  }
-
-  Future<AuxiliaryPromptRequest> _communityPrompt(
-    AuxiliaryPromptKey key,
-    String outputLanguage,
-  ) {
-    final character = _character;
-    final language = character?.communityLanguage;
-    final mood = character?.communityMood;
-    final user = _persona?.name ?? '';
-    return AuxiliaryPromptService.instance.prepare(
-      key,
-      characterId: widget.characterId,
-      variables: {
-        'output_language': language?.isNotEmpty == true ? language! : outputLanguage,
-        'user': user.isEmpty ? 'User' : user,
-        'char': character?.name ?? '',
-      },
-      suffix: mood?.isNotEmpty == true ? '\n- Community mood: $mood' : '',
-    );
-  }
 
   String _buildWorldviewText() {
     final parts = <String>[];
@@ -238,90 +192,51 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return parts.join('\n\n');
   }
 
+  AuxiliaryGenerationRunner _capture() => AuxiliaryGenerationRunner(
+    context, widget.characterId, _buildWorldviewText(),
+    character: _character, personaName: _persona?.name,
+  );
+
   Future<void> _regenerate() async {
-    if (!mounted || _busy) return;
-    final worldview = _buildWorldviewText();
-    if (worldview.isEmpty) {
-      if (!mounted) return;
+    if (!mounted || _busy || _isLoading) return;
+    final run = _capture();
+    if (run.worldview.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context).communityNeedDescription)),
       );
       return;
     }
+    final posts = List<CommunityPost>.of(_posts);
+    final now = _worldNow();
+    await runGeneration('community', (task) => run.feed(task, now, posts));
+  }
 
-    final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    _newPostIds.clear();
-    _newCommentIds.clear();
-    setState(() => _isGenerating = true);
+  @override
+  Future<void> generationSaved(GenerationTask task) async {
+    _newPostIds..clear()..addAll(task.postIds);
+    _newCommentIds..clear()..addAll(task.commentIds);
+    if (task.targetId != null) _drafts.remove(task.targetId);
+    await _load(showLoading: false);
+  }
 
-    final requestNumber = ++_requestNumber;
-    var savedResult = false;
-    try {
-      // New posts follow the story's clock; the feed lists them first by
-      // posting order, whatever times earlier posts carry.
-      final storyNow = _worldNow();
-      final nowStr = DateFormatter.formatPromptDateTime(storyNow);
+  @override
+  String generationError(GenerationTask task, Object error, AppLocalizations l) =>
+      task.targetId == null ? l.communityGenerateFailed(error.toString())
+          : l.communityRegisterFailed(error.toString());
 
-      final prompt = await _communityPrompt(AuxiliaryPromptKey.snsGenerate, outputLanguage);
-
-      final latestPostInfo =
-          '\nBase time (generate only after this time): $nowStr\n';
-
-      String previousPosts = '';
-      if (_posts.isNotEmpty) {
-        final recent = _posts.take(10).map((p) {
-          final comments = p.comments.map((c) => '  - ${c.author}: ${c.content}').join('\n');
-          return '- [${p.author}] ${p.title}: ${p.content}${comments.isNotEmpty ? '\n$comments' : ''}';
-        }).join('\n');
-        previousPosts = '\n## Previously Published Posts (DO NOT repeat similar topics or content)\n$recent\n';
+  @override
+  Future<void> retryGeneration(GenerationTask task) async {
+    final id = task.targetId;
+    if (id == null) return _regenerate();
+    final draft = _drafts[id];
+    if (draft == null) return;
+    if (id == 0) {
+      await _submitPost(author: draft.author, title: draft.title, content: draft.content);
+    } else {
+      final post = _posts.where((p) => p.id == id).firstOrNull;
+      if (post != null) {
+        await _submitComment(post: post, author: draft.author, content: draft.content);
       }
-
-      final userMessage =
-          'Current time: $nowStr\n$latestPostInfo\n'
-          '$previousPosts\n'
-          'Based on the worldview and chat summary below, generate community posts.\n\n'
-          '$worldview';
-
-      final response = await _aiService.sendMessage(
-        systemPrompt: prompt.systemPrompt,
-        contents: prompt.withUser(userMessage),
-        model: await _getModel(prompt),
-        promptParameters: prompt.generation.parameters(),
-        characterId: widget.characterId,
-        chatRoomId: widget.chatRoomId,
-        logType: 'community',
-      );
-
-      final parsed = CommunityParser.parse(
-        response.text,
-        chatRoomId: widget.chatRoomId,
-        fallbackStart: storyNow,
-      )..sort((a, b) => a.time.compareTo(b.time));
-      // Times are the AI's call. Within one batch, a later time counts as
-      // posted later so the feed shows the batch newest first.
-      final postedAt = DateTime.now();
-      if (!mounted) return;
-      if (parsed.isEmpty || parsed.any((p)=>p.content.trim().isEmpty)) {
-        throw FormatException(AppLocalizations.of(context).nextInvalidGeneration);
-      }
-      final saved = await _store.publish(posts:[
-        for (final (index, post) in parsed.indexed)
-          post.copyWith(createdAt:postedAt.add(Duration(milliseconds:index))),
-      ]);
-      savedResult = true;
-      _newPostIds.addAll(saved.posts);
-      _newCommentIds.addAll(saved.comments);
-
-      await _load(showLoading: false);
-    } catch (e) {
-      if (!mounted) return;
-      showRequestError(context, e,
-          AppLocalizations.of(context).communityGenerateFailed(e.toString()),
-          retry: savedResult ? null : () {
-            if (requestNumber == _requestNumber) _regenerate();
-          });
-    } finally {
-      if (mounted) setState(() => _isGenerating = false);
     }
   }
 
@@ -348,50 +263,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _submitPost({required String author, required String title, required String content}) async {
     if (!mounted || _busy) return;
-    _newPostIds.clear();
-    _newCommentIds.clear();
-    setState(() => _isSubmitting = true);
-    final anonymous = AppLocalizations.of(context).communityAnonymous;
-    final requestNumber = ++_requestNumber;
-    var savedResult = false;
-    try {
-      // Story time, like the AI posts; the feed shows it first because it
-      // is the latest one posted.
-      final postTime = _worldNow();
-      final result = await _generatePostReplies(
-        author: author,
-        title: title,
-        content: content,
-        postTime: postTime,
-      );
-      final replies = result.replies;
-
-      final post = CommunityPost(
-        chatRoomId: widget.chatRoomId,
-        author: author.isNotEmpty ? author : result.chosenAuthor ?? anonymous,
-        title: title,
-        time: postTime,
-        content: content,
-      );
-      await _writing;
-      if (!mounted) return;
-      final saved = await _store.publish(
-        posts:[post.copyWith(comments:replies)],submitted:true);
-      savedResult = true;
-      _newPostIds.addAll(saved.posts);
-      _newCommentIds.addAll(saved.comments);
-      _drafts.remove(0);
-      await _load(showLoading: false);
-    } catch (e) {
-      if (!mounted) return;
-      showRequestError(context, e,
-          AppLocalizations.of(context).communityRegisterFailed(e.toString()),
-          retry: savedResult ? null : () {
-            if (requestNumber == _requestNumber) _submitPost(author: author, title: title, content: content);
-          });
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+    final run = _capture();
+    final now = _worldNow();
+    final writing = _writing;
+    await runGeneration('sns_post_replies', (task) => run.submitPost(
+      task, writing, now, author: author, title: title, content: content,
+    ), targetId: 0);
   }
 
   void _showWriteComment(CommunityPost post) {
@@ -418,158 +295,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _submitComment({required CommunityPost post, required String author, required String content}) async {
     if (!mounted || _busy) return;
-    _newPostIds.clear();
-    _newCommentIds.clear();
-    setState(() => _isSubmitting = true);
-    final anonymous = AppLocalizations.of(context).communityAnonymous;
-    final requestNumber = ++_requestNumber;
-    var savedResult = false;
-    try {
-      // Add user comment to post context for AI without saving to DB yet
-      final now =
-          CommunityParser.nextTime(_worldNow(), _latestCommentTime(post));
-      final postWithUserComment = CommunityPost(
-        id: post.id,
-        chatRoomId: post.chatRoomId,
-        author: post.author,
-        title: post.title,
-        time: post.time,
-        content: post.content,
-        createdAt: post.createdAt,
-        comments: [
-          ...post.comments,
-          CommunityComment(postId: post.id!, author: author, time: now, content: content),
-        ],
-      );
-
-      final result = await _generateCommentReplies(
-        post: postWithUserComment,
-        nameLastCommenter: author.isEmpty,
-      );
-      final aiReplies = result.replies;
-
-      // AI succeeded — now save user comment + AI replies to DB
-      final userComment = CommunityComment(
-        postId: post.id!,
-        author: author.isNotEmpty ? author : result.chosenAuthor ?? anonymous,
-        time: now,
-        content: content,
-      );
-      await _writing;
-      if (!mounted) return;
-      final saved = await _store.publish(
-        replyTo:post.id!, comments:[userComment,...aiReplies],submitted:true);
-      savedResult = true;
-      _newCommentIds.addAll(saved.comments);
-      _drafts.remove(post.id!);
-      await _load(showLoading: false);
-    } catch (e) {
-      if (!mounted) return;
-      showRequestError(context, e,
-          AppLocalizations.of(context).communityRegisterFailed(e.toString()),
-          retry: savedResult ? null : () {
-            if (requestNumber == _requestNumber) _submitComment(post: post, author: author, content: content);
-          });
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  /// Asks the AI to name the user, in the reply it is already writing, when
-  /// they left the nickname blank.
-  static const String _chooseNicknameInstruction =
-      "Before the comments, output one line [Author]Name:'nickname' with a "
-      'nickname for that writer that fits this community.';
-
-  /// AI replies to the user's post, plus the nickname the AI picked when
-  /// [author] is empty.
-  Future<({List<CommunityComment> replies, String? chosenAuthor})>
-      _generatePostReplies({
-    required String author,
-    required String title,
-    required String content,
-    required DateTime postTime,
-  }) async {
-    final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    final prompt = await _communityPrompt(AuxiliaryPromptKey.snsPostReplies, outputLanguage);
-    final nowStr = DateFormatter.formatPromptDateTime(postTime);
-    final worldview = _buildWorldviewText();
-
-    final userMessage =
-        'Current time: $nowStr\nBase time (generate only after this time): $nowStr\n\n'
-        '${worldview.isNotEmpty ? '## Worldview\n$worldview\n\n' : ''}'
-        '## Post\n'
-        '${author.isNotEmpty ? 'Author: $author' : 'Author: (not set) $_chooseNicknameInstruction'}\n'
-        'Title: $title\nContent: $content';
-
-    final response = await _aiService.sendMessage(
-      systemPrompt: prompt.systemPrompt,
-      contents: prompt.withUser(userMessage),
-      model: await _getModel(prompt),
-      promptParameters: prompt.generation.parameters(),
-      characterId: widget.characterId,
-      chatRoomId: widget.chatRoomId,
-      logType: 'sns_post_replies',
-    );
-
-    return (
-      replies: CommunityParser.parseComments(
-        response.text,
-        postId: 0,
-        fallbackStart: postTime,
-      ),
-      chosenAuthor:
-          author.isEmpty ? CommunityParser.parseChosenAuthor(response.text) : null,
-    );
-  }
-
-  /// AI replies to the user's comment (the last one on [post]), plus the
-  /// nickname the AI picked for it when [nameLastCommenter] is set.
-  Future<({List<CommunityComment> replies, String? chosenAuthor})>
-      _generateCommentReplies({
-    required CommunityPost post,
-    required bool nameLastCommenter,
-  }) async {
-    final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    final prompt = await _communityPrompt(AuxiliaryPromptKey.snsCommentReplies, outputLanguage);
-    final latestComment = _latestCommentTime(post);
-    final nowStr = DateFormatter.formatPromptDateTime(latestComment);
-    final worldview = _buildWorldviewText();
-
-    final existingComments = post.comments.map((c) {
-      final author = c.author.isNotEmpty ? c.author : '(nickname not set)';
-      return '  - $author (${DateFormatter.formatDateTime(c.time)}): ${c.content}';
-    }).join('\n');
-    final nicknameNote = nameLastCommenter
-        ? '\n\nThe last comment has no nickname. $_chooseNicknameInstruction'
-        : '';
-
-    final userMessage =
-        'Current time: $nowStr\nBase time (generate only after this time): $nowStr\n\n'
-        '${worldview.isNotEmpty ? '## Worldview\n$worldview\n\n' : ''}'
-        '## Post\nAuthor: ${post.author}\nTitle: ${post.title}\nContent: ${post.content}\n\n'
-        '## Existing Comments\n$existingComments$nicknameNote';
-
-    final response = await _aiService.sendMessage(
-      systemPrompt: prompt.systemPrompt,
-      contents: prompt.withUser(userMessage),
-      model: await _getModel(prompt),
-      promptParameters: prompt.generation.parameters(),
-      characterId: widget.characterId,
-      chatRoomId: widget.chatRoomId,
-      logType: 'sns_comment_replies',
-    );
-
-    return (
-      replies: CommunityParser.parseComments(
-        response.text,
-        postId: post.id!,
-        fallbackStart: latestComment,
-      ),
-      chosenAuthor: nameLastCommenter
-          ? CommunityParser.parseChosenAuthor(response.text)
-          : null,
-    );
+    final run = _capture();
+    final now = _worldNow();
+    final writing = _writing;
+    await runGeneration('sns_comment_replies', (task) => run.submitComment(
+      task, writing, now, post: post, author: author, content: content,
+    ), targetId: post.id);
   }
 
   Future<void> _editPost(CommunityPost post) async {
@@ -668,7 +399,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           style: TextStyle(color: onSecondary),
         ),
         actions: [
-          RequestStop(owner: _aiService),
+          GenerationStop(generation),
           Transform.translate(
               offset: const Offset(6, 0),
               child: _isSubmitting

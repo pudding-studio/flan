@@ -4,6 +4,7 @@ import '../../database/database_helper.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/chat/request_usage.dart';
 import '../../services/ai_requests.dart';
+import '../../services/generation_tasks.dart';
 
 class AiRequestsScreen extends StatefulWidget {
   const AiRequestsScreen({super.key});
@@ -13,6 +14,7 @@ class AiRequestsScreen extends StatefulWidget {
 
 class _RequestsState extends State<AiRequestsScreen> {
   final _requests = AiRequests.instance;
+  final _tasks = GenerationTasks.instance;
   late Future<List<RequestUsage>> _usage;
 
   @override
@@ -20,6 +22,11 @@ class _RequestsState extends State<AiRequestsScreen> {
     super.initState();
     _usage = DatabaseHelper.instance.requestUsage();
     _requests.addListener(_refresh);
+    _tasks.addListener(_progress);
+  }
+
+  void _progress() {
+    if (mounted) setState(() {});
   }
 
   void _refresh() {
@@ -33,6 +40,7 @@ class _RequestsState extends State<AiRequestsScreen> {
   @override
   void dispose() {
     _requests.removeListener(_refresh);
+    _tasks.removeListener(_progress);
     super.dispose();
   }
 
@@ -59,6 +67,12 @@ class _RequestsState extends State<AiRequestsScreen> {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final running = _requests.active;
+    // Network requests already have a row. Keep the same operation visible
+    // while assembling the prompt, moving between articles, and saving.
+    final between = _tasks.active.where(
+      (task) =>
+          task.request == null && task.phase != GenerationPhase.summarizing,
+    );
     Widget line(String label, String value) => Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
@@ -87,16 +101,40 @@ class _RequestsState extends State<AiRequestsScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(l.aiRequestsRunning, style: theme.textTheme.titleMedium),
-            if (running.isEmpty)
+            if (running.isEmpty && between.isEmpty)
               Text(l.aiRequestsEmpty)
             else ...[
               Text(l.aiRequestStopNote, style: theme.textTheme.bodySmall),
+              for (final task in between)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_feature(task.type, l)),
+                  subtitle: Text(
+                    [
+                      '${l.logDetailChatRoomId} ${task.room}',
+                      if (task.date != null) task.date!,
+                      task.phase == GenerationPhase.saving
+                          ? l.generationSaving
+                          : l.generationPreparing,
+                    ].join(' · '),
+                  ),
+                  trailing:
+                      task.canStop
+                          ? IconButton(
+                            tooltip: l.aiRequestStop,
+                            onPressed: task.cancel,
+                            icon: const Icon(Icons.stop_circle_outlined),
+                          )
+                          : null,
+                ),
               for (final request in running)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(_feature(request.type, l)),
                   subtitle: Text(
                     [
+                      if (request.roomId != null)
+                        '${l.logDetailChatRoomId} ${request.roomId}',
                       request.model,
                       request.started.toLocal().toString().split('.').first,
                       if (request.retry > 0) l.chatRoomRetrying(request.retry),

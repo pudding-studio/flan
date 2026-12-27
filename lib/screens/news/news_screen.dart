@@ -1,28 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/common/request_controls.dart';
-import 'package:provider/provider.dart';
+import '../../mixins/generation_screen.dart';
+import '../../services/generation_tasks.dart';
+import '../auxiliary_generation_runner.dart';
 import '../../l10n/app_localizations.dart';
 import '../../database/database_helper.dart';
-import '../../database/community_store.dart';
-import '../../models/prompt/auxiliary_prompt.dart';
-import '../../services/auxiliary_prompt_service.dart';
 import '../../models/character/character.dart';
 import '../../models/character/start_scenario.dart';
 import '../../models/chat/chat_room.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/chat_summary.dart';
-import '../../models/chat/agent_entry.dart';
 import '../../models/news/news_article.dart';
-import '../../services/chat_model_resolver.dart';
-import '../../models/chat/unified_model.dart';
-import '../../providers/chat_model_provider.dart';
-import '../../providers/community_model_provider.dart';
-import '../../providers/localization_provider.dart';
-import '../../services/ai_service.dart';
 import '../../utils/date_formatter.dart';
-import '../../utils/news_parser.dart';
 import '../../widgets/common/edit_text_entry_sheet.dart';
 
 class NewsScreen extends StatefulWidget {
@@ -39,10 +29,10 @@ class NewsScreen extends StatefulWidget {
   State<NewsScreen> createState() => _NewsScreenState();
 }
 
-class _NewsScreenState extends State<NewsScreen> {
+class _NewsScreenState extends State<NewsScreen> with GenerationScreen<NewsScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
-  final AiService _aiService = AiService();
-  int _requestNumber = 0;
+  @override
+  GenerationKey get generationKey => (widget.chatRoomId, GenerationArea.news);
 
   Character? _character;
   ChatRoom? _chatRoom;
@@ -51,21 +41,9 @@ class _NewsScreenState extends State<NewsScreen> {
   List<NewsArticle> _articles = [];
   ChatMessageMetadata? _latestMetadata;
   bool _isLoading = true;
-  bool _isGenerating = false;
-  final _pending = <int,List<NewsArticle>>{};
-
-  void _stage(String text,{int? eventId}) {
-    final articles = NewsParser.parse(text,chatRoomId:widget.chatRoomId,agentEntryId:eventId);
-    if (articles.isEmpty || articles.any((e)=>e.content.trim().isEmpty)) {
-      throw FormatException(AppLocalizations.of(context).nextInvalidGeneration);
-    }
-    _pending[eventId??0] = articles;
-  }
-
+  bool get _isGenerating => generation != null;
+  int _loadVersion = 0;
   final Set<int> _newArticleIds = {};
-
-  static const _allTopics = ['politics', 'society', 'entertainment', 'economy', 'culture'];
-  static const _allTones = ['positive', 'negative', 'neutral'];
 
   static const _topicColors = {
     'politics': Colors.red,
@@ -82,6 +60,7 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   Future<void> _load({bool showLoading = true}) async {
+    final version = ++_loadVersion;
     if (showLoading) setState(() => _isLoading = true);
     final results = await Future.wait([
       _db.readCharacter(widget.characterId),
@@ -96,7 +75,7 @@ class _NewsScreenState extends State<NewsScreen> {
     if (chatRoom?.selectedStartScenarioId != null) {
       scenario = await _db.readStartScenario(chatRoom!.selectedStartScenarioId!);
     }
-    if (!mounted) return;
+    if (!mounted || _loadVersion != version) return;
     setState(() {
       _character = results[0] as Character?;
       _chatRoom = chatRoom;
@@ -107,21 +86,7 @@ class _NewsScreenState extends State<NewsScreen> {
       _latestMetadata = results[4] as ChatMessageMetadata?;
       _isLoading = false;
     });
-  }
-
-  Future<UnifiedModel> _getModel(AuxiliaryPromptRequest prompt) async {
-    final override = prompt.generation.modelId;
-    if (override != null) return ChatModelResolver.loadStored(override);
-    final communityProvider = context.read<CommunityModelProvider>();
-    final chatProvider = context.read<ChatModelSettingsProvider>();
-    final l10n = AppLocalizations.of(context);
-    await communityProvider.initialized;
-    return ChatModelResolver.resolve(
-      provider: chatProvider,
-      preset: communityProvider.modelPreset,
-      customModelId: communityProvider.selectedModelId,
-      l10n: l10n,
-    );
+    if (showLoading) showGenerationFailure();
   }
 
   String _buildWorldviewText() {
@@ -158,137 +123,26 @@ class _NewsScreenState extends State<NewsScreen> {
       return;
     }
 
-    final outputLanguage = context.read<LocalizationProvider>().effectiveAiLanguageName;
-    _newArticleIds.clear();
-    setState(() => _isGenerating = true);
-
-    final requestNumber = ++_requestNumber;
-    var savedResult = false;
-    try {
-      final worldNow = DateFormatter.parseMetadataDateTime(
-            _latestMetadata?.date,
-            _latestMetadata?.time,
-          ) ??
-          _character?.worldStartDate ??
-          DateTime.now();
-      final nowStr = DateFormatter.formatPromptDateTime(worldNow);
-
-      // Step 1: Generate general articles for 2 random topics
-      final topics = List<String>.from(_allTopics)..shuffle();
-      final selectedTopics = topics.take(2).toList();
-
-      String latestArticleInfo = '';
-      if (_articles.isNotEmpty) {
-        final latestStr = DateFormatter.formatPromptDateTime(_articles.first.time);
-        latestArticleInfo = '\nBase time (generate only after this time): $latestStr\n';
-      }
-
-      String previousNews = '';
-      if (_articles.isNotEmpty) {
-        final recent = _articles.take(10).map((a) => '- [${a.topic}] ${a.title}').join('\n');
-        previousNews = '\n## Previously Published Articles (DO NOT repeat these topics or similar angles)\n$recent\n';
-      }
-
-      final userMessage =
-          'Current time: $nowStr\n$latestArticleInfo\n'
-          'Topics: ${selectedTopics.join(', ')}\n\n'
-          '$previousNews\n'
-          'Based on the worldview and chat summary below, generate newspaper articles.\n\n'
-          '$worldview';
-
-      if (!_pending.containsKey(0)) {
-        final prompt = await AuxiliaryPromptService.instance.prepare(
-          AuxiliaryPromptKey.newsGenerate,
-          characterId: widget.characterId,
-          variables: {'output_language': outputLanguage},
-        );
-        if (!mounted) return;
-        final response = await _aiService.sendMessage(
-          systemPrompt: prompt.systemPrompt,
-          contents: prompt.withUser(userMessage),
-          model: await _getModel(prompt),
-          promptParameters: prompt.generation.parameters(),
-          characterId: widget.characterId,
-          chatRoomId: widget.chatRoomId,
-          logType: 'news',
-        );
-        if (!mounted) return;
-        _stage(response.text);
-      }
-
-      // Step 2: Generate event-based articles
-      await _generateEventArticles(nowStr, latestArticleInfo, worldview, outputLanguage);
-
-      if (!mounted) return;
-      final ids=await CommunityStore(widget.chatRoomId).publishNews(
-        _pending.values.expand((items)=>items).toList());
-      savedResult = true;
-      _pending.clear();
-      _newArticleIds.addAll(ids);
-      if (!mounted) return;
-      await _load(showLoading: false);
-    } catch (e) {
-      if (!mounted) return;
-      showRequestError(context, e,
-          AppLocalizations.of(context).communityGenerateFailed(e.toString()),
-          retry: savedResult ? null : () {
-            if (requestNumber == _requestNumber) _regenerate();
-          });
-    } finally {
-      if (mounted) setState(() => _isGenerating = false);
-    }
+    final now = DateFormatter.parseMetadataDateTime(
+      _latestMetadata?.date, _latestMetadata?.time,
+    ) ?? _character?.worldStartDate ?? DateTime.now();
+    final articles = List<NewsArticle>.of(_articles);
+    final run = AuxiliaryGenerationRunner(context, widget.characterId, worldview);
+    await runGeneration('news', (task) => run.news(task, now, articles));
   }
 
-  Future<void> _generateEventArticles(
-    String nowStr,
-    String latestArticleInfo,
-    String worldview,
-    String outputLanguage,
-  ) async {
-    final events = await _db.getAgentEntries(
-      widget.chatRoomId,
-      type: AgentEntryType.event,
-    );
-    if (events.isEmpty) return;
-
-    final coveredIds = await _db.getNewsArticleAgentEntryIds(widget.chatRoomId);
-    final uncovered = events.where((e) => e.id != null && !coveredIds.contains(e.id)).toList();
-    if (uncovered.isEmpty) return;
-
-    // Limit to 3 most recent uncovered events
-    final toProcess = uncovered.length > 3 ? uncovered.sublist(uncovered.length - 3) : uncovered;
-
-    final prompt = await AuxiliaryPromptService.instance.prepare(
-      AuxiliaryPromptKey.newsEventGenerate,
-      characterId: widget.characterId,
-      variables: {'output_language': outputLanguage},
-    );
-    for (final event in toProcess) {
-      if (!mounted) return;
-      if (_pending.containsKey(event.id)) continue;
-      final tones = List<String>.from(_allTones)..shuffle();
-      final selectedTones = tones.take(2).toList();
-
-      final eventMessage =
-          'Current time: $nowStr\n$latestArticleInfo\n'
-          'Tones: ${selectedTones.join(', ')}\n\n'
-          '## Event\n${event.toReadableText()}\n\n'
-          '$worldview';
-
-      final eventResponse = await _aiService.sendMessage(
-        systemPrompt: prompt.systemPrompt,
-        contents: prompt.withUser(eventMessage),
-        model: await _getModel(prompt),
-        promptParameters: prompt.generation.parameters(),
-        characterId: widget.characterId,
-        chatRoomId: widget.chatRoomId,
-        logType: 'news_event',
-      );
-
-      if (!mounted) return;
-      _stage(eventResponse.text,eventId:event.id);
-    }
+  @override
+  Future<void> generationSaved(GenerationTask task) async {
+    _newArticleIds..clear()..addAll(task.articleIds);
+    await _load(showLoading: false);
   }
+
+  @override
+  String generationError(GenerationTask task, Object error, AppLocalizations l) =>
+      l.communityGenerateFailed(error.toString());
+
+  @override
+  Future<void> retryGeneration(GenerationTask task) => _regenerate();
 
   Future<void> _deleteArticle(NewsArticle article) async {
     if (article.id == null) return;
@@ -327,7 +181,7 @@ class _NewsScreenState extends State<NewsScreen> {
           style: TextStyle(color: onSecondary),
         ),
         actions: [
-          RequestStop(owner: _aiService),
+          GenerationStop(generation),
           if (kIsWeb || defaultTargetPlatform == TargetPlatform.windows)
             IconButton(
               icon: Icon(Icons.refresh, color: onSecondary),
@@ -340,12 +194,12 @@ class _NewsScreenState extends State<NewsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                if (_pending.isNotEmpty && !_isGenerating)
+                if (failedGeneration?.articles.isNotEmpty == true)
                   ListTile(
                     title:Text(l10n.newsPending),
                     trailing:Row(mainAxisSize:MainAxisSize.min,children:[
                       IconButton(onPressed:_regenerate,tooltip:l10n.commonRetry,icon:const Icon(Icons.refresh)),
-                      IconButton(onPressed:()=>setState(_pending.clear),tooltip:l10n.auxDiscardChanges,icon:const Icon(Icons.close)),
+                      IconButton(onPressed:()=>setState(discardGeneration),tooltip:l10n.auxDiscardChanges,icon:const Icon(Icons.close)),
                     ]),
                   ),
                 if (_isGenerating)

@@ -11,10 +11,13 @@ import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/providers/community_model_provider.dart';
 import 'package:flan/providers/diary_model_provider.dart';
 import 'package:flan/providers/localization_provider.dart';
+import 'package:flan/providers/sound_notification_provider.dart';
+import 'package:flan/services/generation_tasks.dart';
 import 'package:flan/screens/community/community_screen.dart';
 import 'package:flan/screens/diary/diary_screen.dart';
 import 'package:flan/screens/news/news_screen.dart';
 import 'package:flan/screens/settings/auxiliary_prompt_edit_screen.dart';
+import 'package:flan/screens/settings/ai_requests_screen.dart';
 import 'package:flan/services/agent_summary_service.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flutter/material.dart';
@@ -39,12 +42,38 @@ Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
   fail('Screen did not finish loading: ${find.byType(SnackBar)}');
 }
 
-Future<void> _open(WidgetTester tester, Widget screen) async {
+class _Notifications extends SoundNotificationProvider {
+  int count = 0;
+  @override
+  Future<void> notifyReply() async {
+    count++;
+  }
+}
+
+Future<void> _pumpUntil(WidgetTester tester, bool Function() ready) async {
+  for (var i = 0; i < 250 && !ready(); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(ready(), isTrue);
+}
+
+Future<void> _open(
+  WidgetTester tester,
+  Widget screen, {
+  _Notifications? alerts,
+}) async {
   await tester.binding.setSurfaceSize(const Size(430, 930));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MultiProvider(
       providers: [
+        if (alerts != null)
+          ChangeNotifierProvider<SoundNotificationProvider>.value(
+            value: alerts,
+          ),
         // The app reads this at startup, before navigating to feature screens.
         ChangeNotifierProvider(
           lazy: false,
@@ -132,6 +161,357 @@ void main() {
           ),
         ],
       );
+
+  for (final key in [
+    AuxiliaryPromptKey.snsGenerate,
+    AuxiliaryPromptKey.snsPostReplies,
+    AuxiliaryPromptKey.snsCommentReplies,
+    AuxiliaryPromptKey.newsGenerate,
+    AuxiliaryPromptKey.diaryGenerate,
+  ]) {
+    for (final reopen in [true, false]) {
+      testWidgets('${key.name} survives pop, reopen before completion=$reopen', (
+        tester,
+      ) async {
+        final diary = key == AuxiliaryPromptKey.diaryGenerate;
+        final news = key == AuxiliaryPromptKey.newsGenerate;
+        final comment = key == AuxiliaryPromptKey.snsCommentReplies;
+        final submit = comment || key == AuxiliaryPromptKey.snsPostReplies;
+        await tester.runAsync(() async {
+          await configure(key, sns: !news && !diary);
+          if (diary) {
+            final db = await helper.database;
+            await db.update(
+              'chat_messages',
+              {'content': 'hello【👤|】【👤|Test】'},
+              where: 'id=?',
+              whereArgs: [chat.messages.first],
+            );
+            await db.delete('diary_entries');
+          }
+        });
+        final area =
+            diary
+                ? GenerationArea.diary
+                : news
+                ? GenerationArea.news
+                : GenerationArea.community;
+        final taskKey = (chat.room, area);
+        Widget screen() => switch (key) {
+          AuxiliaryPromptKey.diaryGenerate => DiaryScreen(
+            characterId: chat.character,
+            chatRoomId: chat.room,
+          ),
+          AuxiliaryPromptKey.newsGenerate => NewsScreen(
+            characterId: chat.character,
+            chatRoomId: chat.room,
+          ),
+          _ => CommunityScreen(
+            characterId: chat.character,
+            chatRoomId: chat.room,
+          ),
+        };
+        answer = switch (key) {
+          AuxiliaryPromptKey.newsGenerate =>
+            "[Article]Author:'writer'|Title:'Probe'|Time:'203004011000'|Content:'fromMock'",
+          AuxiliaryPromptKey.diaryGenerate =>
+            "[Diary]Author:'writer'|Title:'Probe'|Content:'fromMock'",
+          AuxiliaryPromptKey.snsGenerate =>
+            "[Post]Auther:'A'|Title:'Probe'|Time:'203004011000'|Content:'fromMock'",
+          _ => "[Comment]Auther:'A'|Time:'203004011000'|Content:'fromMock'",
+        };
+        final alerts = _Notifications();
+        addTearDown(alerts.dispose);
+        await _open(tester, const Scaffold(body: Text('base')), alerts: alerts);
+        final nav = Navigator.of(tester.element(find.text('base')));
+        Future<void> show() async {
+          nav.push(MaterialPageRoute<void>(builder: (_) => screen()));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+        }
+
+        await show();
+        await _waitFor(
+          tester,
+          () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+        );
+        final source = tester.element(find.byType(screen().runtimeType));
+        final release = Completer<void>();
+        var sent = 0;
+        await http.runWithClient(
+          () async {
+            if (!diary && !submit) {
+              unawaited(
+                tester
+                    .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+                    .onRefresh(),
+              );
+            } else if (diary) {
+              await tester.tap(find.text('1'));
+              await _waitFor(
+                tester,
+                () => find.text('OK').evaluate().isNotEmpty,
+              );
+              await tester.tap(find.text('OK'));
+            } else {
+              await tester.tap(
+                comment
+                    ? find.byIcon(Icons.comment_outlined).first
+                    : find.text('Write Post'),
+              );
+              await tester.pumpAndSettle();
+              final fields = find.byType(TextField);
+              await tester.enterText(fields.first, 'author');
+              if (!comment) await tester.enterText(fields.at(1), 'probe title');
+              await tester.enterText(fields.last, 'my probe');
+              await tester.pump();
+              await tester.tap(find.byType(FilledButton).last);
+            }
+            await _pumpUntil(tester, () => sent > 0);
+            await tester.pump(const Duration(milliseconds: 600));
+            nav.pop();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 700));
+            await tester.pump();
+            expect(source.mounted, isFalse);
+            if (reopen) {
+              await show();
+              await _pumpUntil(
+                tester,
+                () => find.byTooltip('Stop generation').evaluate().isNotEmpty,
+              );
+              if (!diary) {
+                await _pumpUntil(
+                  tester,
+                  () => find.byType(RefreshIndicator).evaluate().isNotEmpty,
+                );
+                await tester
+                    .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+                    .onRefresh();
+              }
+            }
+            expect(alerts.count, 0);
+            release.complete();
+            await _pumpUntil(
+              tester,
+              () => GenerationTasks.instance.current(taskKey) == null,
+            );
+            if (!reopen) await show();
+            await _waitFor(
+              tester,
+              () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+            );
+          },
+          () => MockClient((req) async {
+            sent++;
+            await release.future;
+            return http.Response(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': answer},
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        );
+        expect(sent, 1);
+        expect(alerts.count, 1);
+        expect(find.byTooltip('Stop generation'), findsNothing);
+        final table = switch (key) {
+          AuxiliaryPromptKey.snsGenerate => 'community_posts',
+          AuxiliaryPromptKey.newsGenerate => 'news_articles',
+          AuxiliaryPromptKey.diaryGenerate => 'diary_entries',
+          _ => 'community_comments',
+        };
+        final saved = await tester.runAsync(() async {
+          final db = await helper.database;
+          return (await db.query(
+            table,
+            where: "content LIKE '%fromMock%'",
+          )).length;
+        });
+        expect(saved, 1);
+        if (!reopen && diary) {
+          await tester.tap(find.text('1'));
+          await _waitFor(
+            tester,
+            () => find.text('Probe').evaluate().isNotEmpty,
+          );
+        }
+        expect(
+          find.text(submit ? 'fromMock' : 'Probe', findRichText: true),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  for (final cancel in [false, true]) {
+    testWidgets(
+      'SNS detached request ${cancel ? "stopped from monitor" : "retries on return"}',
+      (tester) async {
+        await tester.runAsync(
+          () => configure(AuxiliaryPromptKey.snsGenerate, sns: true),
+        );
+        final alerts = _Notifications();
+        addTearDown(alerts.dispose);
+        await _open(tester, const Scaffold(body: Text('base')), alerts: alerts);
+        final nav = Navigator.of(tester.element(find.text('base')));
+        Future<void> enter(Widget screen) async {
+          nav.push(MaterialPageRoute<void>(builder: (_) => screen));
+          await tester.pump();
+          await _waitFor(
+            tester,
+            () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+          );
+        }
+
+        Widget sns() =>
+            CommunityScreen(characterId: chat.character, chatRoomId: chat.room);
+        await enter(sns());
+        final gate = Completer<void>();
+        var sent = false;
+        final key = (chat.room, GenerationArea.community);
+        const valid =
+            "[Post]Auther:'A'|Title:'Late'|Time:'203004011000'|Content:'late'";
+        await http.runWithClient(
+          () async {
+            unawaited(
+              tester
+                  .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+                  .onRefresh(),
+            );
+            await _pumpUntil(tester, () => sent);
+            nav.pop();
+            await tester.pumpAndSettle();
+            if (cancel) {
+              await enter(const AiRequestsScreen());
+              expect(find.byTooltip('Stop generation'), findsOneWidget);
+              await tester.tap(find.byTooltip('Stop generation'));
+              await _pumpUntil(
+                tester,
+                () => GenerationTasks.instance.current(key) == null,
+              );
+              await tester.pump();
+              expect(find.text('No active requests.'), findsOneWidget);
+            }
+            gate.complete();
+            await _pumpUntil(
+              tester,
+              () => GenerationTasks.instance.current(key) == null,
+            );
+            await _waitFor(
+              tester,
+              () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+            );
+          },
+          () => MockClient((req) async {
+            sent = true;
+            await gate.future;
+            return http.Response(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': cancel ? valid : 'broken'},
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        );
+        expect(alerts.count, 0);
+        final initial = await tester.runAsync(
+          () => helper.readCommunityPosts(chat.room),
+        );
+        expect(initial, hasLength(1));
+        if (cancel) {
+          expect(GenerationTasks.instance.failed(key), isNull);
+          nav.pop();
+          await tester.pumpAndSettle();
+          await enter(sns());
+          expect(find.text('Late'), findsNothing);
+          expect(find.text('Retry'), findsNothing);
+        } else {
+          await enter(sns());
+          expect(find.text('Retry'), findsOneWidget);
+          answer = valid;
+          await http.runWithClient(() async {
+            await tester.tap(find.text('Retry'));
+            await _waitFor(
+              tester,
+              () => find.text('Late').evaluate().isNotEmpty,
+            );
+          }, client);
+          expect(alerts.count, 1);
+          expect(calls, hasLength(1));
+          expect(GenerationTasks.instance.failed(key), isNull);
+        }
+      },
+    );
+  }
+
+  testWidgets('a failed SNS post keeps the draft for one retry after reopening', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await configure(AuxiliaryPromptKey.snsPostReplies, sns: true);
+      await (await helper.database).execute(
+        "CREATE TRIGGER reject BEFORE INSERT ON community_comments BEGIN SELECT RAISE(ABORT,'test'); END",
+      );
+    });
+    final alerts = _Notifications();
+    addTearDown(alerts.dispose);
+    Widget sns() =>
+        CommunityScreen(characterId: chat.character, chatRoomId: chat.room);
+    await _open(tester, sns(), alerts: alerts);
+    answer = "[Comment]Auther:'writer'|Time:'203004011000'|Content:'one reply'";
+    await http.runWithClient(() async {
+      await tester.tap(find.text('Write Post'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.first, 'author');
+      await tester.enterText(fields.at(1), 'post title');
+      await tester.enterText(fields.last, 'untouched draft');
+      await tester.pump();
+      await tester.tap(find.byType(FilledButton).last);
+      await _waitFor(tester, () => find.text('Retry').evaluate().isNotEmpty);
+    }, client);
+    expect(alerts.count, 0);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      final db = await helper.database;
+      await db.execute('DROP TRIGGER reject');
+      expect((await helper.readCommunityPosts(chat.room)), hasLength(1));
+    });
+    await _open(tester, sns(), alerts: alerts);
+    expect(find.text('Retry'), findsOneWidget);
+    await http.runWithClient(() async {
+      await tester.tap(find.text('Retry'));
+      await _waitFor(
+        tester,
+        () => find.text('one reply').evaluate().isNotEmpty,
+      );
+    }, client);
+    expect(find.text('untouched draft'), findsOneWidget);
+    expect(alerts.count, 1);
+    expect(calls, hasLength(2));
+    final saved = await tester.runAsync(
+      () => helper.readCommunityPosts(chat.room),
+    );
+    expect(saved, hasLength(2));
+    await tester.tap(find.text('Write Post'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller?.text,
+      isEmpty,
+    );
+  });
 
   void checkCall(
     int index,
@@ -538,6 +918,13 @@ void main() {
         await tester.runAsync(() => helper.readNewsArticles(chat.room)),
         hasLength(1),
       );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await _open(
+        tester,
+        NewsScreen(characterId: chat.character, chatRoomId: chat.room),
+      );
+      expect(find.byTooltip('Retry'), findsOneWidget);
       await run();
       expect(calls, hasLength(3));
       expect(calls[2].first, calls[1].first);

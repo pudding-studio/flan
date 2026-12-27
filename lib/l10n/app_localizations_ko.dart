@@ -453,6 +453,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aiRequestsHelp => '실행 중인 요청 중지 및 기능별 사용량';
 
   @override
+  String get generationRetryHint => '화면을 떠난 동안 생성에 실패했습니다.';
+
+  @override
+  String get generationPreparing => '요청 준비 중';
+
+  @override
+  String get generationSaving => '결과 저장 중';
+
+  @override
+  String get generationRestoreBusy => '진행 중인 생성을 마치거나 중지한 후 복원해 주세요.';
+
+  @override
+  String get generationNotificationHint => '채팅 답장과 SNS·뉴스·일기 생성 완료 시 알립니다.';
+
+  @override
   String get aiRequestStop => '생성 중지';
 
   @override
