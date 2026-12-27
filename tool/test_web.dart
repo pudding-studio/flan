@@ -18,6 +18,7 @@ const _suites = [
   'context_pdf',
   'custom_provider_editor',
   'file_transfer',
+  'generation_tasks',
   'metadata_parser',
   'model_routing',
   'provider_retry',

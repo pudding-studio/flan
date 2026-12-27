@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flan/database/database_helper.dart';
 import 'package:flan/main.dart';
 import 'package:flan/models/chat/chat_model.dart';
@@ -6,12 +9,19 @@ import 'package:flan/models/chat/unified_model.dart';
 import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/screens/character/character_screen.dart';
 import 'package:flan/screens/chat/chat_room_screen.dart';
+import 'package:flan/screens/chat/chat_screen.dart';
+import 'package:flan/widgets/chat/chat_room_list_entry.dart';
+import 'package:flan/screens/chat/chat_sending_phase.dart';
+import 'package:flan/screens/chat/widgets/chat_room_input_bar.dart';
+import 'package:flan/services/generation_tasks.dart';
 import 'package:flan/screens/chat/widgets/chat_room_drawer.dart';
 import 'package:flan/services/default_seeder_service.dart';
 import 'package:flan/services/chat_branch_service.dart';
 import 'package:flan/widgets/common/common_dropdown_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,6 +75,152 @@ void main() {
     scaffold.openEndDrawer();
     await waitFor(tester, () => find.text('채팅창 설정').evaluate().isNotEmpty);
     return scaffold;
+  }
+
+  for (final scenario in [
+    'reopen early',
+    'reopen after save',
+    'retry on return',
+  ]) {
+    final reopenEarly = scenario == 'reopen early';
+    final retry = scenario == 'retry on return';
+    testWidgets('chat persists after pop, $scenario', (tester) async {
+      late ChatFixture fix;
+      await tester.runAsync(() async {
+        await DefaultSeederService().seedDefaultChatPrompts();
+        final db = await helper.database;
+        fix = await seedChat(db, 'ChatCheck');
+        final prefs = await SharedPreferences.getInstance();
+        final model = UnifiedModel.fromChatModel(ChatModel.gpt6Astra);
+        await prefs.remove('chat_model_provider');
+        await prefs.setString('chat_model', ChatModel.gpt6Astra.name);
+        await prefs.setString('sub_model', ChatModel.gpt6Astra.name);
+        await prefs.setString('api_key_${model.apiKeyType}', 'test-only');
+      });
+      await tester.pumpWidget(const MyApp());
+      await waitFor(tester, () => find.text('ChatCheck').evaluate().isNotEmpty);
+      final nav = Navigator.of(tester.element(find.byType(CharacterScreen)));
+      final input = find.byType(ChatRoomInputBar);
+      final key = (fix.room, GenerationArea.chat);
+      Future<void> until(bool Function() ready) async {
+        for (int i = 0; i < 200 && !ready(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 12)),
+          );
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+        expect(ready(), isTrue);
+      }
+
+      Future<void> openChat() async {
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatRoomScreen(chatRoomId: fix.room),
+          ),
+        );
+        await until(() => input.evaluate().isNotEmpty);
+        await tester.pump(const Duration(milliseconds: 650));
+      }
+
+      await openChat();
+      final source = tester.element(find.byType(ChatRoomScreen));
+      final bar = tester.widget<ChatRoomInputBar>(input);
+      final gate = Completer<void>();
+      var calls = 0;
+      await http.runWithClient(
+        () async {
+          bar.controller.text = 'test user input';
+          bar.onSend();
+          await until(() => calls > 0);
+          nav.pop();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+          await tester.pump();
+          expect(source.mounted, isFalse);
+          if (reopenEarly) {
+            await openChat();
+            final pending = tester.widget<ChatRoomInputBar>(input);
+            expect(pending.sendingPhase, SendingPhase.waiting);
+            pending.onSend();
+          }
+          final checkList = !reopenEarly && !retry;
+          if (checkList) {
+            nav.push(
+              MaterialPageRoute<void>(builder: (_) => const ChatScreen()),
+            );
+            await until(
+              () => find.byType(ChatRoomListEntry).evaluate().isNotEmpty,
+            );
+            await tester.pumpAndSettle();
+            expect(find.textContaining('mockchatreply'), findsNothing);
+          }
+          gate.complete();
+          await until(() => GenerationTasks.instance.current(key) == null);
+          if (checkList) {
+            await until(
+              () => tester
+                  .widgetList<ChatRoomListEntry>(find.byType(ChatRoomListEntry))
+                  .any(
+                    (entry) =>
+                        entry.data.lastMessage?.content == 'mockchatreply',
+                  ),
+            );
+          }
+          if (!reopenEarly) await openChat();
+          if (retry) {
+            expect(GenerationTasks.instance.failed(key), isNotNull);
+            await until(
+              () => find.byType(SnackBarAction).evaluate().isNotEmpty,
+            );
+            await tester.tap(find.byType(SnackBarAction));
+            await until(
+              () => calls == 2 && GenerationTasks.instance.current(key) == null,
+            );
+          }
+          await tester.pumpAndSettle();
+        },
+        () => MockClient((req) async {
+          calls++;
+          await gate.future;
+          if (retry && calls == 1) return http.Response('invalid', 400);
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': 'mockchatreply'},
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      expect(calls, retry ? 2 : 1);
+      expect(GenerationTasks.instance.failed(key), isNull);
+      final saved = await tester.runAsync(
+        () => helper.readChatMessagesByChatRoom(fix.room),
+      );
+      expect(saved!.where((m) => m.content == 'mockchatreply'), hasLength(1));
+      expect(
+        'test user input'.allMatches(saved.map((m) => m.content).join()).length,
+        1,
+      );
+      final metadata = await tester.runAsync(
+        () => helper.readChatMessageMetadataByMessage(saved.last.id!),
+      );
+      expect(metadata, isNotNull);
+      expect(
+        find.textContaining('mockchatreply', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ChatRoomInputBar>(input).sendingPhase,
+        SendingPhase.none,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
   }
 
   ChatRoomDrawer drawer(WidgetTester tester) =>

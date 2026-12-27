@@ -466,6 +466,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiRequestsHelp => 'Stop active requests and view usage by feature';
 
   @override
+  String get generationRetryHint => 'Generation failed while you were away.';
+
+  @override
+  String get generationPreparing => 'Preparing request';
+
+  @override
+  String get generationSaving => 'Saving result';
+
+  @override
+  String get generationRestoreBusy =>
+      'Wait for generation to finish or stop it before restoring.';
+
+  @override
+  String get generationNotificationHint =>
+      'Alerts for chat replies, SNS, news and diary entries.';
+
+  @override
   String get aiRequestStop => 'Stop generation';
 
   @override

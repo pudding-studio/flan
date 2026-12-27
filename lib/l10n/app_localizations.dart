@@ -970,6 +970,36 @@ abstract class AppLocalizations {
   /// **'실행 중인 요청 중지 및 기능별 사용량'**
   String get aiRequestsHelp;
 
+  /// No description provided for @generationRetryHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'화면을 떠난 동안 생성에 실패했습니다.'**
+  String get generationRetryHint;
+
+  /// No description provided for @generationPreparing.
+  ///
+  /// In ko, this message translates to:
+  /// **'요청 준비 중'**
+  String get generationPreparing;
+
+  /// No description provided for @generationSaving.
+  ///
+  /// In ko, this message translates to:
+  /// **'결과 저장 중'**
+  String get generationSaving;
+
+  /// No description provided for @generationRestoreBusy.
+  ///
+  /// In ko, this message translates to:
+  /// **'진행 중인 생성을 마치거나 중지한 후 복원해 주세요.'**
+  String get generationRestoreBusy;
+
+  /// No description provided for @generationNotificationHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'채팅 답장과 SNS·뉴스·일기 생성 완료 시 알립니다.'**
+  String get generationNotificationHint;
+
   /// No description provided for @aiRequestStop.
   ///
   /// In ko, this message translates to:

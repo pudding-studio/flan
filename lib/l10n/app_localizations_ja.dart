@@ -451,6 +451,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aiRequestsHelp => 'リクエストの停止と機能別の使用状況';
 
   @override
+  String get generationRetryHint => '別の画面を表示中に生成に失敗しました。';
+
+  @override
+  String get generationPreparing => 'リクエストを準備中';
+
+  @override
+  String get generationSaving => '結果を保存中';
+
+  @override
+  String get generationRestoreBusy => '生成を完了または停止してから復元してください。';
+
+  @override
+  String get generationNotificationHint => 'チャットの返信やSNS・ニュース・日記の生成完了をお知らせします。';
+
+  @override
   String get aiRequestStop => '生成を停止';
 
   @override

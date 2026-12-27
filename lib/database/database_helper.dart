@@ -2780,6 +2780,50 @@ class DatabaseHelper {
     return await db.insert('chat_messages', map);
   }
 
+  /// Commit the reply and its derived data together. A retry after a failed
+  /// metadata write must not append a second reply or lose the old version.
+  Future<({int id, bool pinned})> saveGeneratedReply(
+    ChatMessage reply, {
+    required int userId,
+    required int? pinInterval,
+    ChatMessage? original,
+  }) async {
+    final room = reply.chatRoomId;
+    return (await database).transaction((tx) async {
+      final source = await tx.rawQuery(
+        'SELECT m.id FROM chat_messages m JOIN chat_rooms r ON r.id=m.chat_room_id '
+        'WHERE m.chat_room_id=? AND m.id=?',
+        [room, userId],
+      );
+      if (source.isEmpty) throw StateError('Missing source message');
+      final int id;
+      if (original == null) {
+        id = await tx.insert('chat_messages', reply.toMap()..remove('id'));
+      } else {
+        id = original.id!;
+        final changed = await tx.update(
+          'chat_messages', reply.toMap()..remove('id'),
+          where: 'id=? AND chat_room_id=? AND content=? AND version_index=?',
+          whereArgs: [id, room, original.content, original.versionIndex],
+        );
+        if (changed != 1) throw StateError('Reply changed while generating');
+        await tx.delete('chat_message_metadata', where: 'chat_message_id=?', whereArgs: [id]);
+      }
+      final metadata = MetadataParser.buildMetadata(
+        chatMessageId: id,
+        chatRoomId: room,
+        content: reply.content,
+        previous: await _latestMetadata(tx, room),
+      );
+      final pinned = pinInterval != null && pinInterval > 0 &&
+          await _countSincePin(tx, room) >= pinInterval;
+      await tx.insert('chat_message_metadata',
+          (pinned ? metadata.copyWith(isPinned: true) : metadata).toMap()..remove('id'));
+      await _refreshRoomTokens(tx, room, markUpdated: original == null);
+      return (id: id, pinned: pinned);
+    });
+  }
+
   Future<ChatMessage?> readChatMessage(int id) async {
     final db = await database;
     final maps = await db.query(
@@ -3150,8 +3194,10 @@ class DatabaseHelper {
     return result.map((map) => ChatMessageMetadata.fromMap(map)).toList();
   }
 
-  Future<ChatMessageMetadata?> readLatestChatMessageMetadata(int chatRoomId) async {
-    final db = await database;
+  Future<ChatMessageMetadata?> readLatestChatMessageMetadata(int chatRoomId) async =>
+      _latestMetadata(await database, chatRoomId);
+
+  Future<ChatMessageMetadata?> _latestMetadata(DatabaseExecutor db, int chatRoomId) async {
     final maps = await db.query(
       'chat_message_metadata',
       where: 'chat_room_id = ?',
@@ -3219,8 +3265,10 @@ class DatabaseHelper {
     );
   }
 
-  Future<int> countMetadataSinceLastPin(int chatRoomId) async {
-    final db = await database;
+  Future<int> countMetadataSinceLastPin(int chatRoomId) async =>
+      _countSincePin(await database, chatRoomId);
+
+  Future<int> _countSincePin(DatabaseExecutor db, int chatRoomId) async {
     final lastPin = await db.query(
       'chat_message_metadata',
       where: 'chat_room_id = ? AND is_pinned = 1',

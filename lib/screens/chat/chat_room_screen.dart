@@ -4,6 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../../widgets/common/request_controls.dart';
+import '../../services/generation_tasks.dart';
+import '../../mixins/generation_screen.dart';
+import 'chat_generation.dart';
 import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../l10n/app_localizations.dart';
@@ -19,21 +22,13 @@ import '../../models/character/start_scenario.dart';
 import '../../models/prompt/chat_prompt.dart';
 import '../../models/prompt/prompt_regex_rule.dart';
 import '../../utils/chat_content_formatter.dart';
-import '../../utils/regex_processor.dart';
 import '../../database/database_helper.dart';
-import '../../providers/context_pdf_provider.dart';
-import '../../providers/sound_notification_provider.dart';
 import '../../providers/tokenizer_provider.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/token_counter.dart';
-import '../../services/ai_service.dart';
-import '../../services/agent_summary_service.dart';
 import '../../services/auto_summary_service.dart';
-import '../../services/chat_api_data_builder.dart';
 import '../../services/chat_branch_service.dart';
 import 'branch_tree_screen.dart';
-import '../../services/chat_model_resolver.dart';
-import '../../services/emotion_service.dart';
 import '../../models/chat/chat_message_metadata.dart';
 import '../../models/chat/unified_model.dart';
 import '../../models/chat/model_preset.dart';
@@ -41,7 +36,6 @@ import '../../utils/metadata_parser.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../providers/chat_background_provider.dart';
 import '../../providers/chat_model_provider.dart';
-import '../../providers/localization_provider.dart';
 import 'chat_send_errors.dart';
 import 'controllers/chat_message_edit_controller.dart';
 import 'controllers/chat_search_controller.dart';
@@ -69,15 +63,16 @@ class ChatRoomScreen extends StatefulWidget {
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
 }
 
-class _ChatRoomScreenState extends State<ChatRoomScreen> {
+class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<ChatRoomScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<ChatRoomDrawerState> _drawerKey = GlobalKey<ChatRoomDrawerState>();
   DrawerTab _drawerTab = DrawerTab.info;
   final DatabaseHelper _db = DatabaseHelper.instance;
-  final AiService _aiService = AiService();
-  int _requestNumber = 0;
+  @override
+  GenerationKey get generationKey => (widget.chatRoomId, GenerationArea.chat);
+  int _loadVersion = 0;
+  String? _submittedText;
   final AutoSummaryService _autoSummaryService = AutoSummaryService();
-  final EmotionService _emotionService = EmotionService();
   final TextEditingController _messageController = TextEditingController();
   final ItemScrollController _itemScrollController = ItemScrollController();
   final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
@@ -98,8 +93,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Map<String, String> _emotionImageMap = {};
   bool _isLoading = true;
   SendingPhase _sendingPhase = SendingPhase.none;
-  int _retryAttempt = 0;
-  bool get _isSending => _sendingPhase != SendingPhase.none;
+  SendingPhase get _currentPhase => switch (generation?.phase) {
+    GenerationPhase.preparing => SendingPhase.preparing,
+    GenerationPhase.waiting || GenerationPhase.saving => SendingPhase.waiting,
+    GenerationPhase.summarizing => SendingPhase.summarizing,
+    null => _sendingPhase,
+  };
+  bool get _isSending => _currentPhase != SendingPhase.none;
   late final ChatMessageEditController _editController =
       ChatMessageEditController(onChanged: () => setState(() {}));
   Map<int, ChatMessageMetadata> _metadataMap = {};
@@ -194,6 +194,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _loadChatData({bool showLoading = true}) async {
+    final version = ++_loadVersion;
     if (showLoading && mounted) setState(() => _isLoading = true);
 
     try {
@@ -320,7 +321,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         }
       }
 
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
 
       setState(() {
         _chatRoom = chatRoom;
@@ -341,6 +342,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _isLoading = false;
       });
       _searchController.refresh();
+      if (showLoading) showGenerationFailure();
 
     } catch (e) {
       debugPrint('Error loading chat data: $e');
@@ -350,195 +352,74 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
 
-  Future<ChatApiData> _buildApiData({
-    required UnifiedModel model,
-    required String userMessage,
-    List<int>? excludeMessageIds,
-    int? beforeMessageIndex,
-  }) async {
-    if (_chatRoom == null || _character == null) return ChatApiData.empty;
+  Future<void> _sendMessage() => _generate(text: _messageController.text.trim());
 
-    // Capture context-derived values before any async gaps.
-    final l10n = AppLocalizations.of(context);
-    final outputLanguage =
-        context.read<LocalizationProvider>().effectiveAiLanguageName;
-    final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
-    final allowContextPdf = context.read<ContextPdfProvider>().appliesTo(model);
-
-    return ChatApiDataBuilder.instance.build(
-      chatRoom: _chatRoom!,
-      character: _character!,
-      chatRoomId: widget.chatRoomId,
-      messages: _messages,
-      metadataMap: _metadataMap,
-      userMessage: userMessage,
-      outputLanguage: outputLanguage,
-      tokenizer: tokenizer,
-      promptLoadFailedMessage: l10n.chatRoomPromptLoadFailed,
-      excludeMessageIds: excludeMessageIds,
-      beforeMessageIndex: beforeMessageIndex,
-      allowContextPdf: allowContextPdf,
-      modelId: model.modelId,
-    );
+  Future<void> _generate({String? text, int? regenerate}) async {
+    if (!mounted || _isSending || _chatRoom == null || _character == null) return;
+    if (regenerate != null) {
+      final index = _messages.indexWhere((m) => m.id == regenerate);
+      if (index <= 0 || _messages[index - 1].role != MessageRole.user) return;
+    }
+    final run = ChatGeneration(context, _chatRoom!, _character!, _messages, _metadataMap);
+    _submittedText = text;
+    await runGeneration('ai', (task) => run.run(task, text: text), targetId: regenerate);
+    _submittedText = null;
   }
 
-  Future<void> _sendMessage() async {
-    final text = _messageController.text.trim();
-    if (_chatRoom == null || _isSending) return;
+  @override
+  Future<void> messageSent(GenerationTask task) async {
+    _showSentMessage(task.sentMessage!);
+    if (_submittedText == _messageController.text.trim()) _messageController.clear();
+  }
 
-    setState(() => _sendingPhase = SendingPhase.preparing);
+  @override
+  Future<void> generationSaved(GenerationTask task) => _finishSending();
 
-    final requestNumber = ++_requestNumber;
-    var requesting = false;
-    String? replyText;
-    var pinCreated = false;
-    try {
-      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
-      final model = await _resolveModel();
-      if (!mounted) return;
-      // Fetch and prepend unused favorite community posts
-      final favoritePosts = await _db.readUnusedFavoritePosts(widget.chatRoomId);
-      String favoritePrefix = '';
-      if (favoritePosts.isNotEmpty) {
-        final parts = favoritePosts.map((p) {
-          final buf = StringBuffer('[${p.author}] ${p.title}\n${p.content}');
-          for (final c in p.comments) {
-            buf.write('\n  ㄴ ${c.author}: ${c.content}');
-          }
-          return buf.toString();
-        });
-        favoritePrefix = '【SNS|${parts.join('\n\n')}】';
-      }
+  @override
+  Future<void> generationFailed(GenerationTask task) => _finishSending();
 
-      String combinedUserMessage;
-      int excludeId;
-
-      // Safety net: if the user added CharacterBook entries AFTER the chat
-      // room was created (room creation already seeds, but later-added books
-      // would be missed), re-seed on the first user message. Idempotent.
-      final isFirstUserMessage = !_messages.any((m) => m.role == MessageRole.user);
-      if (isFirstUserMessage && _character != null) {
-        await AgentSummaryService().seedFromCharacterBooks(
-          chatRoomId: widget.chatRoomId,
-          characterId: _character!.id!,
-        );
-      }
-
-      if (_messages.isNotEmpty && _messages.last.role == MessageRole.user) {
-        final lastUserMessage = _messages.last;
-        final baseContent = text.isEmpty
-            ? lastUserMessage.content
-            : '${lastUserMessage.content}\n$text';
-        combinedUserMessage = favoritePrefix.isNotEmpty
-            ? '$favoritePrefix\n\n$baseContent'
-            : baseContent;
-
-        final tokenCount = TokenCounter.estimateTokenCount(combinedUserMessage, tokenizer: tokenizer);
-        final updatedUserMessage = lastUserMessage.copyWith(
-          content: combinedUserMessage,
-          tokenCount: tokenCount,
-          editedAt: DateTime.now(),
-        );
-        await _db.updateChatMessage(updatedUserMessage);
-        excludeId = lastUserMessage.id!;
-        _showSentMessage(updatedUserMessage);
-      } else {
-        combinedUserMessage = favoritePrefix.isNotEmpty
-            ? '$favoritePrefix\n\n$text'
-            : text;
-        final tokenCount = TokenCounter.estimateTokenCount(combinedUserMessage, tokenizer: tokenizer);
-        final userMessage = ChatMessage(
-          chatRoomId: widget.chatRoomId,
-          role: MessageRole.user,
-          content: combinedUserMessage,
-          tokenCount: tokenCount,
-        );
-        excludeId = await _db.createChatMessage(userMessage);
-        _showSentMessage(userMessage.copyWith(id: excludeId));
-      }
-
-      // Mark favorite posts as used
-      if (favoritePosts.isNotEmpty) {
-        await _db.markFavoritePostsAsUsed(favoritePosts.map((p) => p.id!).toList());
-      }
-
-      if (!mounted) return;
-      if (_messageController.text.trim() == text) _messageController.clear();
-      final apiData = await _buildApiData(
-        model: model,
-        userMessage: combinedUserMessage,
-        excludeMessageIds: [excludeId],
+  @override
+  Future<void> generationFinished(GenerationTask task) async {
+    if (task.phase != GenerationPhase.summarizing) return;
+    if (task.summaryError case final error?) {
+      final l = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l.chatRoomSummaryFailed(error.toString()))),
       );
+    }
+    await _loadChatData(showLoading: false);
+  }
 
-      if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
-
-      requesting = true;
-      final aiResponse = await _aiService.sendMessage(
-        systemPrompt: apiData.systemPrompt,
-        contents: apiData.contents,
-        model: model,
-        promptParameters: apiData.parameters,
-        chatRoomId: widget.chatRoomId,
-        characterId: _character?.id,
-        onRetry: _showRetryAttempt,
-      );
-      requesting = false;
-
-      // Stage 3: Apply outputModify to AI response
-      final responseText = RegexProcessor.apply(
-          aiResponse.text, apiData.regexRules, RegexTarget.outputModify);
-
-      final assistantTokenCount = aiResponse.usageMetadata?.candidatesTokenCount ??
-          TokenCounter.estimateTokenCount(responseText, tokenizer: tokenizer);
-      final assistantMessage = ChatMessage(
-        chatRoomId: widget.chatRoomId,
-        role: MessageRole.assistant,
-        content: responseText,
-        tokenCount: assistantTokenCount,
-        usageMetadata: aiResponse.usageMetadata,
-        modelId: aiResponse.modelId,
-      );
-
-      final assistantMessageId = await _db.createChatMessage(assistantMessage);
-      _playAiReplyNotification();
-      _pickEmotion(assistantMessageId, responseText);
-      pinCreated = await _saveMessageMetadata(assistantMessageId, responseText);
-      replyText = responseText;
-
-      // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId, markUpdated: true);
-    } catch (e) {
-      debugPrint('Error sending message: $e');
-      if (mounted) {
-        final l10n = AppLocalizations.of(context);
-        final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
-            ? e.toString()
-            : l10n.chatRoomMessageSendFailed(e.toString());
-        showRequestError(context, e, message, retry: !requesting ? null : () {
-          if (_requestNumber == requestNumber) _resendLastUserMessage();
-        });
-      }
-    } finally {
-      await _completeReply(replyText, pinCreated: pinCreated);
+  @override
+  void emotionPicked(GenerationTask task) {
+    final index = _messages.indexWhere((m) => m.id == task.replyId);
+    if (index != -1) {
+      setState(() {
+        _messages[index] = _messages[index].copyWith(emotion: task.emotion);
+      });
     }
   }
 
-  /// Shows the new reply first, then summarizes (keeping the input locked
-  /// so the next send already includes the new summary) and follows the
-  /// reply's future plan. Without a reply only the screen is refreshed.
-  Future<void> _completeReply(
-    String? reply, {
-    required bool pinCreated,
-    bool followFuturePlan = true,
-  }) async {
-    final summarize =
-        reply != null && await _shouldSummarize(pinCreated: pinCreated);
-    await _finishSending(
-      nextPhase: summarize ? SendingPhase.summarizing : SendingPhase.none,
-    );
-    if (reply == null) return;
-    await _runAfterReply(summarize: summarize);
-    if (followFuturePlan) await _processFuturePlan(reply);
+  @override
+  String generationError(GenerationTask task, Object error, AppLocalizations l) {
+    if (error is ChatModelLoadException || error is ChatPromptLoadException) {
+      return error.toString();
+    }
+    return task.targetId != null
+        ? l.chatRoomMessageRegenerateFailed(error.toString())
+        : l.chatRoomMessageSendFailed(error.toString());
+  }
+
+  @override
+  Future<void> retryGeneration(GenerationTask task) async {
+    if (task.targetId case final id?) return _regenerateMessage(id);
+    if (task.sentMessageId != null) {
+      if (_messages.lastOrNull?.id == task.sentMessageId) await _resendLastUserMessage();
+    } else if (task.unsentText case final text?) {
+      await _generate(text: text);
+    } else {
+      await _resendLastUserMessage();
+    }
   }
 
   /// Puts the user's own message on screen as soon as it is saved, instead
@@ -567,68 +448,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         curve: Curves.easeOut,
       );
     });
-  }
-
-  /// Automatic summaries run once a new pin was created; agent summaries
-  /// also catch up pin ranges an earlier run missed.
-  Future<bool> _shouldSummarize({required bool pinCreated}) async {
-    try {
-      final latestChatRoom = await _db.readChatRoom(widget.chatRoomId);
-      if (latestChatRoom == null) return false;
-      return await _autoSummaryService.shouldTriggerSummary(
-        chatRoomId: widget.chatRoomId,
-        currentTokenCount: latestChatRoom.totalTokenCount,
-        pinCreated: pinCreated,
-      );
-    } catch (e) {
-      debugPrint('Summary trigger check failed: $e');
-      return false;
-    }
-  }
-
-  /// The automatic summary after a reply; it runs before the future plan so
-  /// the plan takes priority. A failure here never undoes or resends the
-  /// reply.
-  Future<void> _runAfterReply({required bool summarize}) async {
-    try {
-      if (summarize) {
-        await _autoSummaryService.generateAllPendingSummaries(
-            chatRoomId: widget.chatRoomId);
-      }
-    } catch (e) {
-      debugPrint('Automatic summary failed: $e');
-      if (mounted) {
-        final l10n = AppLocalizations.of(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.chatRoomSummaryFailed(e.toString()))),
-        );
-      }
-    } finally {
-      if (summarize && mounted) {
-        // Refresh the summarized-range markers.
-        await _loadChatData(showLoading: false);
-        if (mounted) setState(() => _sendingPhase = SendingPhase.none);
-      }
-    }
-  }
-
-  void _showRetryAttempt(int attempt) {
-    if (!mounted) return;
-    setState(() {
-      _sendingPhase = SendingPhase.waiting;
-      _retryAttempt = attempt;
-    });
-  }
-
-  Future<void> _processFuturePlan(String reply) async {
-    try {
-      final agentSettings = await _db.getAutoSummarySettings(0);
-      if (agentSettings?.usesAgentMode ?? false) {
-        await AgentSummaryService().processFuturePlan(widget.chatRoomId, reply);
-      }
-    } catch (e) {
-      debugPrint('Future plan processing failed: $e');
-    }
   }
 
   Future<void> _deleteMessage(int messageId) async {
@@ -768,32 +587,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  /// Returns true if a new pin was created for this message.
-  Future<bool> _saveMessageMetadata(int messageId, String content) async {
-    final previous = await _db.readLatestChatMessageMetadata(widget.chatRoomId);
-    final metadata = MetadataParser.buildMetadata(
-      chatMessageId: messageId,
-      chatRoomId: widget.chatRoomId,
-      content: content,
-      previous: previous,
-    );
-
-    bool shouldPin = false;
-    if (_chatRoom != null && _chatRoom!.autoPinByMessageCount != null && _chatRoom!.autoPinByMessageCount! > 0) {
-      final count = await _db.countMetadataSinceLastPin(widget.chatRoomId);
-      if (count >= _chatRoom!.autoPinByMessageCount!) {
-        shouldPin = true;
-      }
-    }
-    final finalMetadata = shouldPin ? metadata.copyWith(isPinned: true) : metadata;
-
-    final metadataId = await _db.createChatMessageMetadata(finalMetadata);
-    setState(() {
-      _metadataMap[messageId] = finalMetadata.copyWith(id: metadataId);
-    });
-    return shouldPin;
-  }
-
   /// Summarizes from the start or the previous pin up to [messageId], for
   /// a range the automatic summary missed. The range has to end at a pin
   /// so the next automatic range starts after it, so the message is pinned.
@@ -859,40 +652,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  void _playAiReplyNotification() {
-    if (!mounted) return;
-    unawaited(context.read<SoundNotificationProvider>().notifyReply());
-  }
-
-  /// Classifies the reply's emotion in the background (RisuAI runs this
-  /// after the reply too) and shows it once stored. The reply never waits
-  /// on it.
-  void _pickEmotion(int messageId, String reply) {
-    final character = _character;
-    if (character == null) return;
-    if (!mounted) return;
-    final provider = context.read<ChatModelSettingsProvider>();
-    if (provider.hasSubLoadFailed) return;
-    final model = provider.subModel;
-    final history = List<ChatMessage>.of(_messages);
-    unawaited(_emotionService
-        .pickForReply(
-      character: character,
-      messageId: messageId,
-      reply: reply,
-      history: history,
-      model: model,
-    )
-        .then((emotion) {
-      if (emotion == null || !mounted) return;
-      final index = _messages.indexWhere((m) => m.id == messageId);
-      if (index == -1) return;
-      setState(() {
-        _messages[index] = _messages[index].copyWith(emotion: emotion);
-      });
-    }));
-  }
-
   /// Shows the new messages. [nextPhase] keeps the input locked for work
   /// that continues after the reply is visible (the automatic summary).
   Future<void> _finishSending({SendingPhase nextPhase = SendingPhase.none}) async {
@@ -905,7 +664,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final delta = _messages.length - prevMessageCount;
     setState(() {
       _sendingPhase = nextPhase;
-      _retryAttempt = 0;
       // Only buffer when the user is reading older messages. When they're at
       // the bottom, reveal immediately — hiding there would strand them on
       // the chip with no scroll transition available to trigger reveal.
@@ -931,13 +689,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       });
     }
   }
-
-  Future<UnifiedModel> _resolveModel() => ChatModelResolver.resolve(
-    provider: context.read<ChatModelSettingsProvider>(),
-    preset: ModelPreset.fromString(_chatRoom?.modelPreset),
-    customModelId: _chatRoom?.selectedModelId,
-    l10n: AppLocalizations.of(context),
-  );
 
   Future<void> _saveRoomSettings(ChatRoom updated) async {
     final previous = _chatRoom!;
@@ -1030,81 +781,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _resendLastUserMessage() async {
-    if (_isSending || _messages.isEmpty) return;
-
-    final lastMessage = _messages.last;
-    if (lastMessage.role != MessageRole.user) return;
-
-    setState(() => _sendingPhase = SendingPhase.preparing);
-
-    final requestNumber = ++_requestNumber;
-    var requesting = false;
-    String? replyText;
-    var pinCreated = false;
-    try {
-      final tokenizerProvider = context.read<TokenizerProvider>();
-      final tokenizer = tokenizerProvider.selectedTokenizer;
-
-      final model = await _resolveModel();
-
-      final apiData = await _buildApiData(
-        model: model,
-        userMessage: lastMessage.content,
-        excludeMessageIds: [lastMessage.id!],
-      );
-
-      if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
-
-      requesting = true;
-      final aiResponse2 = await _aiService.sendMessage(
-        systemPrompt: apiData.systemPrompt,
-        contents: apiData.contents,
-        model: model,
-        promptParameters: apiData.parameters,
-        chatRoomId: widget.chatRoomId,
-        characterId: _character?.id,
-        onRetry: _showRetryAttempt,
-      );
-      requesting = false;
-
-      // Stage 3: Apply outputModify to AI response
-      final responseText2 = RegexProcessor.apply(
-          aiResponse2.text, apiData.regexRules, RegexTarget.outputModify);
-
-      final tokenCount = aiResponse2.usageMetadata?.candidatesTokenCount ??
-          TokenCounter.estimateTokenCount(responseText2, tokenizer: tokenizer);
-      final assistantMessage = ChatMessage(
-        chatRoomId: widget.chatRoomId,
-        role: MessageRole.assistant,
-        content: responseText2,
-        tokenCount: tokenCount,
-        usageMetadata: aiResponse2.usageMetadata,
-        modelId: aiResponse2.modelId,
-      );
-
-      final assistantMessageId = await _db.createChatMessage(assistantMessage);
-      _playAiReplyNotification();
-      _pickEmotion(assistantMessageId, responseText2);
-      pinCreated =
-          await _saveMessageMetadata(assistantMessageId, responseText2);
-
-      replyText = responseText2;
-
-      // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId, markUpdated: true);
-    } catch (e) {
-      debugPrint('Error resending message: $e');
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
-          ? e.toString()
-          : l10n.chatRoomMessageRetryFailed(e.toString());
-      showRequestError(context, e, message, retry: !requesting ? null : () {
-          if (_requestNumber == requestNumber) _resendLastUserMessage();
-        });
-    } finally {
-      await _completeReply(replyText, pinCreated: pinCreated);
-    }
+    if (_messages.lastOrNull?.role == MessageRole.user) await _generate();
   }
 
   Future<void> _createBranch(int messageIndex) async {
@@ -1167,91 +844,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     ));
   }
 
-  Future<void> _regenerateMessage(int messageId) async {
-    if (_isSending) return;
-
-    setState(() => _sendingPhase = SendingPhase.preparing);
-
-    final requestNumber = ++_requestNumber;
-    var requesting = false;
-    String? replyText;
-    var pinCreated = false;
-    try {
-      final tokenizerProvider = context.read<TokenizerProvider>();
-      final tokenizer = tokenizerProvider.selectedTokenizer;
-      final message = await _db.readChatMessage(messageId);
-      if (message == null) return;
-
-      final messageIndex = _messages.indexWhere((m) => m.id == messageId);
-      if (messageIndex <= 0) return;
-
-      final previousMessage = _messages[messageIndex - 1];
-      if (previousMessage.role != MessageRole.user) return;
-
-      final model = await _resolveModel();
-
-      final apiData = await _buildApiData(
-        model: model,
-        userMessage: previousMessage.content,
-        beforeMessageIndex: messageIndex - 1,
-      );
-
-      if (mounted) setState(() => _sendingPhase = SendingPhase.waiting);
-
-      requesting = true;
-      final aiResponse3 = await _aiService.sendMessage(
-        systemPrompt: apiData.systemPrompt,
-        contents: apiData.contents,
-        model: model,
-        promptParameters: apiData.parameters,
-        chatRoomId: widget.chatRoomId,
-        characterId: _character?.id,
-        onRetry: _showRetryAttempt,
-      );
-      requesting = false;
-
-      // Stage 3: Apply outputModify to AI response
-      final responseText3 = RegexProcessor.apply(
-          aiResponse3.text, apiData.regexRules, RegexTarget.outputModify);
-
-      final tokenCount = aiResponse3.usageMetadata?.candidatesTokenCount ??
-          TokenCounter.estimateTokenCount(responseText3, tokenizer: tokenizer);
-      // Keep the earlier reply as a version the user can switch back to.
-      final updatedMessage = message.withNewVersion(ChatMessageVersion(
-        content: responseText3,
-        tokenCount: tokenCount,
-        createdAt: DateTime.now(),
-        usageMetadata: aiResponse3.usageMetadata,
-        modelId: aiResponse3.modelId,
-      ));
-
-      await _db.updateChatMessage(updatedMessage);
-      _playAiReplyNotification();
-      _pickEmotion(messageId, responseText3);
-      await _db.deleteChatMessageMetadataByMessage(messageId);
-      pinCreated = await _saveMessageMetadata(messageId, responseText3);
-      replyText = responseText3;
-
-      // 채팅방 토큰 합산 업데이트
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-    } catch (e) {
-      debugPrint('Error regenerating message: $e');
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      final message = (e is ChatModelLoadException || e is ChatPromptLoadException)
-          ? e.toString()
-          : l10n.chatRoomMessageRegenerateFailed(e.toString());
-      showRequestError(context, e, message, retry: !requesting ? null : () {
-          if (_requestNumber == requestNumber) _regenerateMessage(messageId);
-        });
-    } finally {
-      await _completeReply(
-        replyText,
-        pinCreated: pinCreated,
-        followFuturePlan: false,
-      );
-    }
-  }
+  Future<void> _regenerateMessage(int messageId) => _generate(regenerate: messageId);
 
   Widget _buildMessage(ChatMessage message, int index) {
     final isUser = message.role == MessageRole.user;
@@ -1490,13 +1083,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ChatRoomInputBar(
             controller: _messageController,
             focusNode: _messageFocusNode,
-            sendingPhase: _sendingPhase,
-            retryAttempt: _retryAttempt,
+            sendingPhase: _currentPhase,
+            retryAttempt: generation?.retry ?? 0,
             isMorePanelOpen: _showMorePanel,
             onSend: _sendMessage,
-            stopButton: _sendingPhase == SendingPhase.summarizing
+            stopButton: _currentPhase == SendingPhase.summarizing
                 ? RequestStop(summaryRoom: widget.chatRoomId)
-                : RequestStop(owner: _aiService, type: 'ai'),
+                : GenerationStop(generation),
             onMoreToggle: _showMoreMenu,
           ),
           if (_showMorePanel)

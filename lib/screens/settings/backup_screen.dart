@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/generation_tasks.dart';
 import '../../services/backup/native_backup_service.dart';
 import '../../services/backup/web_backup_service.dart';
 import '../../utils/character_image_storage.dart';
@@ -128,6 +129,11 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<void> _restoreBackup() async {
     if (_isProcessing) return;
     final l10n = AppLocalizations.of(context);
+    // A restore can replace room IDs while a detached request is writing.
+    if (GenerationTasks.instance.active.isNotEmpty) {
+      CommonDialog.showSnackBar(context: context, message: l10n.generationRestoreBusy);
+      return;
+    }
     setState(() => _isProcessing = true);
     try {
       if (kIsWeb) {
@@ -251,6 +257,7 @@ class _BackupScreenState extends State<BackupScreen> {
     AppLocalizations l10n, {
     String versionInfo = '',
   }) async {
+    GenerationTasks.instance.clear();
     await CommonDialog.showInfo(
       context: context,
       title: l10n.backupRestoreSuccessTitle,
