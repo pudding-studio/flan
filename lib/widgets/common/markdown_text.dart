@@ -9,18 +9,8 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import '../../utils/character_card_parser.dart';
 import '../../utils/risu_markup.dart';
 import 'fullscreen_image_viewer.dart';
-
-// Only the custom widget below can resolve a sanitized card image.
-class _OfflineFactory extends WidgetFactory {
-  @override
-  ImageProvider? imageProviderFromNetwork(String url) => null;
-  @override
-  ImageProvider? imageProviderFromAsset(String url) => null;
-  @override
-  ImageProvider? imageProviderFromFileUri(String url) => null;
-  @override
-  ImageProvider? imageProviderFromDataUri(String dataUri) => null;
-}
+import 'risu_html_factory.dart';
+import 'risu_media_player.dart';
 
 class MarkdownText extends StatelessWidget {
   final String text;
@@ -63,11 +53,42 @@ class MarkdownText extends StatelessWidget {
       }
       return HtmlWidget(
         text,
+        // Keep bounded card panels mounted through local button changes.
+        buildAsync: text.length > 65536,
         textStyle: style,
-        factoryBuilder: _OfflineFactory.new,
+        factoryBuilder: RisuHtmlFactory.new,
         rebuildTriggers: [card],
         onTapUrl: (_) => true,
         customWidgetBuilder: (element) {
+          if (element.localName == 'audio' || element.localName == 'video') {
+            final item = card.media(element.attributes['src'] ?? '');
+            if (item == null) return const SizedBox.shrink();
+            return KeyedSubtree(
+              child: RisuMediaPlayer(key: ObjectKey(item), item: item),
+            );
+          }
+          if (element.localName == 'button') {
+            final click = element.attributes['data-click'];
+            final action = element.attributes['data-action'] ?? click;
+            if (action == null || card.onAction == null) {
+              return const SizedBox.shrink();
+            }
+            void activate() => card.onAction!(action, click != null);
+            if (element.text.isEmpty && action.toLowerCase().startsWith('close')) {
+              return IconButton(
+                onPressed: activate,
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                icon: const Icon(Icons.close),
+              );
+            }
+            final fallback = click == null
+                ? action
+                : MaterialLocalizations.of(context).okButtonLabel;
+            return FilledButton.tonal(
+              onPressed: activate,
+              child: Text(element.text.isEmpty ? fallback : element.text),
+            );
+          }
           if (element.localName != 'img') return null;
           final src = card.lookup(element.attributes['src'] ?? '');
           if (src == null || !RisuAssets.isLocal(src)) {

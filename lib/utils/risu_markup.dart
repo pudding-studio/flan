@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' show parseFragment;
+import 'risu_effects.dart';
+import 'risu_media.dart';
 
 /// Local asset references are resolved against the current card only.
 /// No paths, HTML provided URLs or image data are copied into chat history.
@@ -10,7 +12,18 @@ class RisuAssets {
   final Map<String, String> images;
   final Map<String, String> emotions;
   final Map<String, String> _folded = {};
-  final Map<String, String> _css;
+  Map<String, String> _css;
+  Map<String, String> _frames;
+  final _media = <String, RisuMedia>{};
+  Map<String, String> _vars = const {};
+  final void Function(String, bool)? onAction;
+
+  void updatePanel(Map<String, String> vars, String styles) {
+    _vars = vars;
+    _css = _classes(styles);
+    _frames = RisuEffects.keyframes(styles);
+  }
+
   final bool localOnly;
   final Map<String, Future<Uint8List?> Function()> deferred;
   final _cache = <String, Future<Uint8List?>>{};
@@ -33,7 +46,15 @@ class RisuAssets {
     String styles = '',
     this.localOnly = false,
     this.deferred = const {},
-  }) : _css = _classes(styles) {
+    this.onAction,
+    Iterable<RisuMedia> media = const [],
+  }) : _css = _classes(styles),
+       _frames = RisuEffects.keyframes(styles) {
+    for (final item in media) {
+      final name = item.name.trim().toLowerCase();
+      _media[name] = item;
+      _media.putIfAbsent(name.replaceFirst(_mediaExt, ''), () => item);
+    }
     for (final entry in images.entries) {
       final key = entry.key.trim().toLowerCase();
       _folded.putIfAbsent(key, () => entry.value);
@@ -41,12 +62,24 @@ class RisuAssets {
     }
   }
 
+  static final _mediaExt = RegExp(
+    r'\.(mp3|aac|m4a|ogg|wav|flac|mp4|webm|mov)$',
+  );
+  static final _mediaToken = RegExp(
+    r'\{\{(audio|sound|bgm|video|asset)::([^{}\n]+)\}\}',
+    caseSensitive: false,
+  );
+  RisuMedia? media(String key) {
+    final name = (_asset.firstMatch(key)?[2] ?? key).trim().toLowerCase();
+    return _media[name] ?? _media[name.replaceFirst(_mediaExt, '')];
+  }
+
   static final _ext = RegExp(
     r'\.(?:png|jpe?g|gif|webp|bmp|heic|avif)$',
     caseSensitive: false,
   );
   static final _asset = RegExp(
-    r'\{\{(img|image|raw|path|source|asset|emotion|bg)::([^{}\n]+)\}\}',
+    r'\{\{(img|image|raw|path|source|asset|emotion|bg|audio|sound|video|bgm)::([^{}\n]+)\}\}',
     caseSensitive: false,
   );
   static final _legacy = RegExp(
@@ -57,7 +90,7 @@ class RisuAssets {
     r'!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)',
   );
   static final _inline = RegExp(
-    r'\{\{(?:img|image|raw|path|source|asset|emotion|bg)::[^{}\n]+\}\}'
+    r'\{\{(?:img|image|raw|path|source|asset|emotion|bg|audio|sound|video|bgm)::[^{}\n]+\}\}'
     r'|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|~~([^~\n]+)~~|\x60([^\x60\n]+)\x60|\n',
     caseSensitive: false,
   );
@@ -90,7 +123,11 @@ class RisuAssets {
   /// Keep Markdown for ordinary messages. HTML image tags carry only the
   /// logical asset name until the widget is built, including on the web.
   String format(String text, {required bool showImages, String? emotion}) {
-    final html = hasHtml(text);
+    final html =
+        hasHtml(text) ||
+        _mediaToken
+            .allMatches(text)
+            .any((m) => m[1]!.toLowerCase() != 'asset' || media(m[2]!) != null);
     String image(String name) {
       if (!showImages) return '';
       final source = lookup(name);
@@ -123,9 +160,12 @@ class RisuAssets {
     // Turn standalone CBS macros into elements, without touching attributes.
     text = text.replaceAllMapped(markdownImage, (m) => image(m[2]!));
     final root = parseFragment(text);
-    final embedded = _classes(
-      root.querySelectorAll('style').map((style) => style.text).join('\n'),
-    );
+    final localCss = root
+        .querySelectorAll('style')
+        .map((style) => style.text)
+        .join('\n');
+    final embedded = _classes(localCss);
+    final frames = {..._frames, ...RisuEffects.keyframes(localCss)};
     void visit(Node parent, int depth, {bool literal = false}) {
       for (final node in parent.nodes.toList()) {
         if (node is Text) {
@@ -142,8 +182,17 @@ class RisuAssets {
             }
             final value = match[0]!;
             if (value.startsWith('{{')) {
+              final item = _mediaToken.hasMatch(value) ? media(value) : null;
               final ref = lookup(value);
-              if (showImages && ref != null && isLocal(ref)) {
+              if (item != null) {
+                if (showImages || !item.video) {
+                  parent.insertBefore(
+                    Element.tag(item.video ? 'video' : 'audio')
+                      ..attributes['src'] = item.name,
+                    node,
+                  );
+                }
+              } else if (showImages && ref != null && isLocal(ref)) {
                 parent.insertBefore(
                   Element.tag('img')..attributes['src'] = value,
                   node,
@@ -174,6 +223,93 @@ class RisuAssets {
           continue;
         }
         final attrs = node.attributes;
+        final id = node.id;
+        if (id.isNotEmpty && _vars.isNotEmpty) {
+          final label = _vars['@textContent:$id'];
+          if (label != null) node.text = label;
+          for (final e in _vars.entries) {
+            final prefix = '@class:$id:';
+            if (!e.key.startsWith(prefix)) continue;
+            final name = e.key.substring(prefix.length);
+            if (RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(name)) {
+              if (e.value == '1') {
+                node.classes.add(name);
+              } else {
+                node.classes.remove(name);
+              }
+            }
+          }
+        }
+        final effects = <String, String>{};
+        final style = _inlineStyle(
+          [
+            for (final c in node.classes.take(24)) ...[
+              if (_css.containsKey(c)) _css[c]!,
+              if (embedded.containsKey(c)) embedded[c]!,
+              for (final modifier in node.classes.take(12)) ...[
+                if (_css.containsKey('$c.$modifier')) _css['$c.$modifier']!,
+                if (embedded.containsKey('$c.$modifier'))
+                  embedded['$c.$modifier']!,
+              ],
+            ],
+            if (id.isNotEmpty) ...[_css['#$id'] ?? '', embedded['#$id'] ?? ''],
+            attrs['style'] ?? '',
+            if (_vars.containsKey('@style:$id'))
+              'display:${_vars['@style:$id']}',
+          ].join(';'),
+          effects,
+          frames,
+        );
+        if (style.contains('display:none') ||
+            style.contains('visibility:hidden') ||
+            (style.contains('position:fixed') &&
+                RegExp(r'(right|left):-').hasMatch(style))) {
+          node.remove();
+          continue;
+        }
+        if (node.localName == 'audio' || node.localName == 'video') {
+          final ref = media(
+            attrs['src'] ??
+                node.querySelector('source')?.attributes['src'] ??
+                '',
+          );
+          if (ref == null ||
+              ref.video && !showImages ||
+              ref.video != (node.localName == 'video')) {
+            node.remove();
+          } else {
+            node.nodes.clear();
+            attrs
+              ..clear()
+              ..['src'] = ref.name;
+          }
+          continue;
+        }
+        if (node.localName == 'button') {
+          final action =
+              attrs['risu-trigger'] ?? attrs['risu-btn'] ?? attrs['onclick'];
+          final inline =
+              attrs.containsKey('onclick') &&
+              !attrs.containsKey('risu-trigger') &&
+              !attrs.containsKey('risu-btn');
+          final label = node.text.trim();
+          final title =
+              attrs['aria-label'] ??
+              attrs['title'] ??
+              node.querySelector('img')?.attributes['alt'] ??
+              node.parent?.attributes['title'];
+          if (onAction == null ||
+              action == null ||
+              action.isEmpty ||
+              action.length > 512) {
+            node.remove();
+          } else {
+            attrs.clear();
+            attrs[inline ? 'data-click' : 'data-action'] = action;
+            node.text = label.isNotEmpty ? label : title ?? '';
+          }
+          continue;
+        }
         if (node.localName == 'img') {
           final name = attrs['src'] ?? '';
           final source = lookup(name);
@@ -186,17 +322,16 @@ class RisuAssets {
           }
           continue;
         }
-        final style = _inlineStyle(
-          [
-            for (final c in node.classes) ...[
-              if (_css.containsKey(c)) _css[c]!,
-              if (embedded.containsKey(c)) embedded[c]!,
-            ],
-            attrs['style'] ?? '',
-          ].join(';'),
-        );
+        if (attrs['title'] case final title?) {
+          for (final child in node.children.where(
+            (e) => e.localName == 'button',
+          )) {
+            child.attributes.putIfAbsent('title', () => title);
+          }
+        }
         final open = node.localName == 'details' && attrs.containsKey('open');
         attrs.clear();
+        attrs.addAll(effects);
         if (open) attrs['open'] = '';
         if (style.isNotEmpty) attrs['style'] = style;
         visit(
@@ -219,8 +354,6 @@ class RisuAssets {
     'object',
     'embed',
     'template',
-    'video',
-    'audio',
     'source',
     'svg',
     'math',
@@ -230,39 +363,56 @@ class RisuAssets {
     'base',
     'input',
     'form',
-    'button',
   };
 
-  static final _selector = RegExp(r'\.([a-zA-Z0-9_-]+)\s*\{([^{}]*)\}');
+  static final _selector = RegExp(
+    r'([.#][a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)?)\s*\{([^{}]*)\}',
+  );
   static Map<String, String> _classes(String css) {
     if (css.isEmpty) return const {};
     // Later size overrides for the same class must retain its base colors.
     final groups = <String, StringBuffer>{};
-    final clean = css.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '');
+    final clean = css
+        .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
+        .replaceAllMapped(
+          RegExp(r'''\[class\*=["']([\w-]+)["']\]'''),
+          (m) => '.${m[1]}',
+        );
     for (final match in _selector.allMatches(clean)) {
-      groups.putIfAbsent(match[1]!, StringBuffer.new)
+      final key = match[1]!;
+      groups.putIfAbsent(
+          key.startsWith('.') ? key.substring(1) : key,
+          StringBuffer.new,
+        )
         ..write(match[2])
         ..write(';');
     }
-    return groups.map(
-      (key, value) => MapEntry(key, _inlineStyle(value.toString())),
-    );
+    return groups.map((key, value) => MapEntry(key, value.toString()));
   }
 
   static final _prop = RegExp(
-    r'^(color|background(-color)?|font-(size|weight|style)|text-(align|decoration)|border(-[a-z-]+)?|padding(-[a-z]+)?|margin(-[a-z]+)?|line-height|white-space|vertical-align)$',
+    r'^(display|visibility|flex-direction|justify-content|align-items|gap|position|right|left|color|background(-color)?|font-(size|weight|style)|text-(align|decoration)|border(-[a-z-]+)?|padding(-[a-z]+)?|margin(-[a-z]+)?|line-height|white-space|vertical-align)$',
   );
   static final _value = RegExp(r'^(?:[#a-zA-Z0-9. %,-]+|rgba?\([0-9. %,]+\))$');
   static final _colorStop = RegExp(r'#[0-9a-fA-F]{3,8}\b|rgba?\([0-9. %,]+\)');
 
-  static String _inlineStyle(String css) {
+  static String _inlineStyle(
+    String css,
+    Map<String, String> effects,
+    Map<String, String> frames,
+  ) {
     final result = <String, String>{};
     for (final part in css.split(';')) {
       final colon = part.indexOf(':');
       if (colon < 0) continue;
       var name = part.substring(0, colon).trim().toLowerCase();
-      var value = part.substring(colon + 1).trim();
-      // Preserve the contrast of dark panels when gradients aren't supported.
+      var value = part.substring(colon + 1).replaceAll('!important', '').trim();
+      RisuEffects.parse(name, value, effects, frames);
+      if (name == 'display' && value == 'grid') {
+        effects.putIfAbsent('data-cols', () => '2');
+        value = 'flex';
+      }
+      // Keep a fallback solid color when a gradient cannot be drawn.
       if ((name == 'background' || name == 'background-image') &&
           value.startsWith('linear-gradient(')) {
         final stop = _colorStop.firstMatch(value);
@@ -275,7 +425,10 @@ class RisuAssets {
           !_value.hasMatch(value)) {
         continue;
       }
-      if (RegExp(r'\d{4,}|-\d').hasMatch(value) && !value.startsWith('#')) {
+      if (RegExp(r'\d{4,}|-\d').hasMatch(value) &&
+          !value.startsWith('#') &&
+          name != 'right' &&
+          name != 'left') {
         continue;
       }
       result[name] = value;

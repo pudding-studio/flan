@@ -160,6 +160,30 @@ abstract class AppLocalizations {
   /// **'저장'**
   String get commonSave;
 
+  /// No description provided for @risuActionFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 카드 동작은 지원하지 않아요.'**
+  String get risuActionFailed;
+
+  /// No description provided for @risuMediaFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'미디어를 재생할 수 없어요.'**
+  String get risuMediaFailed;
+
+  /// No description provided for @risuPlay.
+  ///
+  /// In ko, this message translates to:
+  /// **'재생'**
+  String get risuPlay;
+
+  /// No description provided for @risuPause.
+  ///
+  /// In ko, this message translates to:
+  /// **'일시정지'**
+  String get risuPause;
+
   /// No description provided for @commonRetry.
   ///
   /// In ko, this message translates to:

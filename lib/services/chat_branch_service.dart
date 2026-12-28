@@ -81,7 +81,7 @@ class ChatBranchService {
       if (rooms.isEmpty) throw StateError('Source room no longer exists');
       final ids = await txn.query(
         'chat_messages',
-        columns: ['id', 'created_at'],
+        columns: ['id', 'created_at', 'risu_vars'],
         where: 'chat_room_id = ?',
         whereArgs: [sourceId],
         orderBy: 'created_at ASC, id ASC',
@@ -136,9 +136,11 @@ class ChatBranchService {
         _BranchTime.storyEnd(selected, metadata, cachedMetadata),
       );
       final messageIds = <int, int>{0: 0};
-      for (final message in selected) {
+      for (final (index, message) in selected.indexed) {
         final oldId = message.id!;
-        final newId = await clone('chat_messages', message.toMap());
+        final newId = await clone('chat_messages', message.toMap(), {
+          'risu_vars': ids[index]['risu_vars'],
+        });
         messageIds[oldId] = newId;
         final saved = metadata[oldId];
         final cached = cachedMetadata[oldId];

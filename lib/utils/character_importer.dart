@@ -75,6 +75,15 @@ class CharacterImporter {
         final ext = CharacterCardParser.mimeToExt(
           CharacterCardParser.detectMimeType(bytes),
         );
+        if (image.isMedia) {
+          final stored = await CharacterImageStorage.saveMediaBytes(
+            data.character.name, image.name, ext, bytes,
+          );
+          paths.add(stored.path!);
+          image.path = stored.path;
+          image.imageData = null;
+          continue;
+        }
         final path = await CharacterImageStorage.saveImage(
           data.character.name,
           image.name,
@@ -101,7 +110,7 @@ class CharacterImporter {
     final Map<String, dynamic> data;
     Uint8List? Function(String)? readArchiveFile;
     Map<String, Uint8List>? pngAssets;
-    List? moduleRules;
+    List? moduleRules, moduleTriggers;
     switch (extension) {
       case '.flan':
         return FlanCharacterFile.decode(bytes);
@@ -128,7 +137,9 @@ class CharacterImporter {
             jsonDecode(utf8.decode(manifest.content)) as Map<String, dynamic>;
         final module = archive.findFile('module.risum');
         if (module != null && module.size <= 4 * 1024 * 1024) {
-          moduleRules = await RisuDisplay.moduleRules(module.content);
+          final parsed = await RisuDisplay.readModule(module.content);
+          if (parsed?['regex'] is List) moduleRules = parsed!['regex'];
+          if (parsed?['trigger'] is List) moduleTriggers = parsed!['trigger'];
         }
         // Decode only the referenced entry and release its uncompressed
         // buffer as soon as the image has been saved.
@@ -143,7 +154,9 @@ class CharacterImporter {
         throw const FormatException('Unsupported file format');
     }
 
-    final character = CharacterCardParser.parseCharacterCard(data, moduleRules: moduleRules);
+    final character = CharacterCardParser.parseCharacterCard(
+      data, moduleRules: moduleRules, moduleTriggers: moduleTriggers,
+    );
     final scenarios = CharacterCardParser.parseStartScenarios(data, 0);
     final books = CharacterCardParser.parseCharacterBooks(data, 0);
     final images = [

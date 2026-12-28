@@ -40,6 +40,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get commonSave => '保存';
 
   @override
+  String get risuActionFailed => 'このカードの操作には対応していません。';
+
+  @override
+  String get risuMediaFailed => 'メディアを再生できません。';
+
+  @override
+  String get risuPlay => '再生';
+
+  @override
+  String get risuPause => '一時停止';
+
+  @override
   String get commonRetry => '再試行';
 
   @override

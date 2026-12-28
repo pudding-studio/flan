@@ -25,6 +25,7 @@ const _suites = [
   'reply_notification',
   'retired_models',
   'request_portability',
+  'risu_actions',
   'risu_markup',
   'risu_preset_converter',
   'tutorial',

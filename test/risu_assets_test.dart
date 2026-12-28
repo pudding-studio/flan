@@ -12,9 +12,12 @@ import 'package:flan/screens/character/character_screen.dart';
 import 'package:flan/screens/chat/chat_room_screen.dart';
 import 'package:flan/screens/chat/widgets/chat_message_bubble.dart';
 import 'package:flan/models/character/cover_image.dart';
+import 'package:flan/services/character_bundle.dart';
+import 'package:flan/services/character_save_service.dart';
 import 'package:flan/services/flan_character_file.dart';
 import 'package:flan/utils/cbs/cbs_context.dart';
 import 'package:flan/utils/character_card_parser.dart';
+import 'package:flan/utils/character_exporter.dart';
 import 'package:flan/utils/character_importer.dart';
 import 'package:flan/utils/risu_display.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +47,15 @@ Future<Uint8List> _module() async {
           {'type': 'editdisplay', 'in': 'x', 'out': 'off', 'disabled': true},
         ],
         'trigger': [
+          {
+            'type': 'start',
+            'effect': [
+              {
+                'type': 'triggerlua',
+                'code': 'function choose(id) setChatVar(id,"lang","en") end',
+              },
+            ],
+          },
           {'code': 'untrusted'},
         ],
       },
@@ -129,6 +141,7 @@ void main() {
       final display = RisuDisplay.parse(metadata);
       expect(display.variables, {'LowSpec': '0'});
       expect(display.styles, contains('color:red'));
+      expect(display.script.run('choose', {}), {'lang': 'en'});
       expect(
         display.apply('text [face:smile]', CbsContext()),
         'text <img src="{{raw::smile}}">',
@@ -142,6 +155,95 @@ void main() {
         CharacterCardParser.parseCharacterCard(card).risuDisplay,
         metadata,
       );
+    },
+  );
+
+  test(
+    'CHARX audio and video survive DB and Flan export, excluding playlists',
+    () async {
+      final files = {
+        'track.wav': Uint8List.fromList('RIFF0000WAVEfmt '.codeUnits),
+        'movie.mp4': Uint8List.fromList('0000ftypisom0000'.codeUnits),
+        'bad.mp3': Uint8List.fromList(
+          '#EXTM3U\nhttps://example.invalid/media'.codeUnits,
+        ),
+      };
+      final manifest = {
+        'spec': 'chara_card_v3',
+        'data': {
+          'name': 'Offline',
+          'assets': [
+            for (final file in files.keys)
+              {
+                'type': 'x-risu-asset',
+                'uri': 'embeded://assets/$file',
+                'name': file.split('.').first,
+              },
+          ],
+        },
+      };
+      final archive =
+          Archive()
+            ..addFile(ArchiveFile.string('card.json', jsonEncode(manifest)));
+      for (final file in files.entries) {
+        archive.addFile(ArchiveFile.bytes('assets/${file.key}', file.value));
+      }
+      final bundle = await CharacterImporter.read(
+        'Demo.charx',
+        Uint8List.fromList(ZipEncoder().encode(archive)),
+        'cover',
+      );
+      expect(bundle.images.map((i) => i.imageType), ['audio', 'video']);
+      final id = await CharacterImporter.saveImport(bundle);
+      expect(await db.readAssetNames(id), ['track', 'movie']);
+      expect(await db.readAdditionalImages(id), isEmpty);
+      final media = await db.readCardMedia(id, includeBytes: false);
+      expect(media.map((m) => m.name), ['track', 'movie']);
+      expect(await media.first.resolveImageData(), files['track.wav']);
+      expect(await media.last.resolveImageData(), files['movie.mp4']);
+      await CharacterSaveService.save(
+        character: (await db.readCharacter(id))!.copyWith(name: 'Edited'),
+        folders: [],
+        standaloneBooks: [],
+        personas: [],
+        scenarios: [],
+        covers: [],
+        additional: [],
+        backgrounds: [],
+        emotions: [],
+      );
+      final saved = await CharacterBundle.load(id);
+      expect(saved.images.where((i) => i.isMedia), hasLength(2));
+      for (final format
+          in {'flan': 'flan', 'v3_charx': 'charx', 'v3_json': 'json'}.entries) {
+        final encoded = await CharacterExporter.encodeCard(saved, format.key);
+        final restored = await CharacterImporter.read(
+          'copy.${format.value}',
+          encoded,
+          'cover',
+        );
+        final items = {
+          for (final i in restored.images)
+            if (i.isMedia) i.imageType: i,
+        };
+        expect(items.keys, unorderedEquals(['audio', 'video']));
+        expect(await items['audio']!.resolveImageData(), files['track.wav']);
+        expect(await items['video']!.resolveImageData(), files['movie.mp4']);
+      }
+      final invalid = FlanCharacterFile.fromJson({
+        'format': 'flan_v1',
+        'name': 'Wrong media type',
+        'coverImages': [
+          CoverImage(
+            characterId: 0,
+            name: 'fake',
+            order: 0,
+            imageType: 'video',
+            imageData: files['bad.mp3'],
+          ).toJson(),
+        ],
+      });
+      expect(invalid.images, isEmpty);
     },
   );
 
@@ -234,81 +336,86 @@ void main() {
     },
   );
 
-  testWidgets(
-    'chat displays a saved asset and panel without modifying history',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({
-        'app_locale': 'ko',
-        'tutorial_completed': true,
-      });
-      const source = '[status:Offline 7]';
-      late int room;
-      await tester.runAsync(() async {
-        final character = await db.createCharacter(
-          Character(
-            name: 'Risu Demo',
-            risuDisplay: RisuDisplay.encode({
-              'customScripts': [
-                {
-                  'type': 'editdisplay',
-                  'in': r'\[status:(.*?)\]',
-                  'out': r'<div><b>$1</b><img src="{{raw::Badge}}"></div>',
-                },
-              ],
-            }),
-          ),
-        );
-        await db.createCoverImage(
-          CoverImage(
-            characterId: character,
-            name: 'Badge',
-            order: 0,
-            imageType: 'additional',
-            imageData: _png,
-          ),
-        );
-        room = await db.createChatRoom(
-          ChatRoom(characterId: character, name: 'Demo', showImages: true),
-        );
-        await db.createChatMessage(
-          ChatMessage(
-            chatRoomId: room,
-            role: MessageRole.assistant,
-            content: source,
-          ),
-        );
-      });
-      Future<void> waitFor(Finder finder) async {
-        for (int i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
-          );
-          await tester.pump(const Duration(milliseconds: 40));
-        }
-        expect(finder, findsWidgets);
-        await tester.pumpAndSettle();
-      }
-
-      await tester.pumpWidget(const MyApp());
-      await waitFor(find.text('Risu Demo'));
-      Navigator.of(tester.element(find.byType(CharacterScreen))).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ChatRoomScreen(chatRoomId: room),
+  testWidgets('chat displays a saved asset and panel without modifying history', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'app_locale': 'ko',
+      'tutorial_completed': true,
+    });
+    const source = '[status:Offline 7]';
+    late int room;
+    await tester.runAsync(() async {
+      final character = await db.createCharacter(
+        Character(
+          name: 'Risu Demo',
+          risuDisplay: RisuDisplay.encode({
+            'backgroundHTML':
+                '<script>function selectMode(){setVar("choice","Activated");}</script>',
+            'defaultVariables': 'choice=Inactive',
+            'customScripts': [
+              {
+                'type': 'editdisplay',
+                'in': r'\[status:(.*?)\]',
+                'out':
+                    r'<div><b>$1</b><img src="{{raw::Badge}}">'
+                    r'{{button::Activate::selectMode}}<div>{{getvar::choice}}</div></div>',
+              },
+            ],
+          }),
         ),
       );
-      final bubble = find.byType(ChatMessageBubble);
-      await waitFor(find.descendant(of: bubble, matching: find.byType(Image)));
-      expect(
-        find.textContaining('Offline 7', findRichText: true),
-        findsWidgets,
+      await db.createCoverImage(
+        CoverImage(
+          characterId: character,
+          name: 'Badge',
+          order: 0,
+          imageType: 'additional',
+          imageData: _png,
+        ),
       );
-      expect(tester.widget<ChatMessageBubble>(bubble).message.content, source);
-      await tester.runAsync(() async {
-        expect(
-          (await db.readChatMessagesByChatRoom(room)).single.content,
-          source,
+      room = await db.createChatRoom(
+        ChatRoom(characterId: character, name: 'Demo', showImages: true),
+      );
+      await db.createChatMessage(
+        ChatMessage(
+          chatRoomId: room,
+          role: MessageRole.assistant,
+          content: source,
+        ),
+      );
+    });
+    Future<void> waitFor(Finder finder) async {
+      for (int i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
-      });
-    },
-  );
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      expect(finder, findsWidgets);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(const MyApp());
+    await waitFor(find.text('Risu Demo'));
+    Navigator.of(tester.element(find.byType(CharacterScreen))).push(
+      MaterialPageRoute<void>(builder: (_) => ChatRoomScreen(chatRoomId: room)),
+    );
+    final bubble = find.byType(ChatMessageBubble);
+    await waitFor(find.descendant(of: bubble, matching: find.byType(Image)));
+    expect(find.textContaining('Offline 7', findRichText: true), findsWidgets);
+    await waitFor(find.text('Activate'));
+    expect(find.textContaining('Inactive', findRichText: true), findsWidgets);
+    await tester.ensureVisible(find.text('Activate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activate'));
+    await waitFor(find.textContaining('Activated', findRichText: true));
+    expect(tester.widget<ChatMessageBubble>(bubble).message.content, source);
+    await tester.runAsync(() async {
+      expect(
+        (await db.readChatMessagesByChatRoom(room)).single.content,
+        source,
+      );
+    });
+  });
 }

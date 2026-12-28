@@ -11,6 +11,7 @@ import '../models/character/persona.dart';
 import '../models/character/start_scenario.dart';
 import '../utils/character_card_parser.dart';
 import '../utils/file_transfer.dart';
+import '../utils/risu_media.dart';
 import 'character_bundle.dart';
 
 class FlanCharacterFile {
@@ -24,6 +25,7 @@ class FlanCharacterFile {
     Map<String, dynamic> imageEntry(CoverImage image) {
       final dir = switch (image.imageType) {
         'emotion' => 'images/emotion',
+        'audio' || 'video' => 'media',
         'characterBook' => 'images/books',
         'background' => 'images/backgrounds',
         _ => 'images',
@@ -179,13 +181,20 @@ class FlanCharacterFile {
     }
     List<T> read<T>(Object? list, T Function(Map<String, dynamic>) parse) =>
         (list as List? ?? []).cast<Map<String, dynamic>>().map(parse).toList();
+    final images = read(covers, CoverImage.fromJson);
+    images.removeWhere((item) {
+      if (!item.isMedia) return false;
+      final bytes = item.imageData;
+      return bytes == null ||
+          cardMediaMime(bytes)?.startsWith('${item.imageType}/') != true;
+    });
     return CharacterBundle(
       character: Character.fromJson(data),
       personas: read(data['personas'], Persona.fromJson),
       startScenarios: read(data['startScenarios'], StartScenario.fromJson),
       characterBookFolders: read(folders, CharacterBookFolder.fromJson),
       standaloneCharacterBooks: read(standalone, CharacterBook.fromJson),
-      images: read(covers, CoverImage.fromJson),
+      images: images,
     );
   }
 }

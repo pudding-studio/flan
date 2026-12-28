@@ -66,6 +66,7 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   cryptography: ^2.7.0
   audioplayers: ^6.6.0
+  video_player: ^2.10.0
   vibration: ^3.1.8
   # Pinned below 3.12: 3.12 needs vector_math 2.2, which Flutter 3.29 (the
   # web CI) cannot take, and 3.13 needs Dart 3.12.

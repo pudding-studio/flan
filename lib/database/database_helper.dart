@@ -4,6 +4,8 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
 import 'trash_schema.dart';
+import 'risu_state.dart';
+import '../utils/risu_script.dart';
 import '../utils/character_image_storage.dart';
 import '../models/character/character.dart';
 import '../models/character/character_book_folder.dart';
@@ -38,7 +40,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 71;
+  static const schemaVersion = 72;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -152,6 +154,8 @@ class DatabaseHelper {
     (table: 'characters', column: 'risu_display', def: 'TEXT'),
     (table: 'chat_messages', column: 'emotion', def: 'TEXT'),
     (table: 'chat_messages', column: 'versions', def: 'TEXT'),
+    (table: 'chat_rooms', column: 'risu_vars', def: 'TEXT'),
+    (table: 'chat_messages', column: 'risu_vars', def: 'TEXT'),
     (table: 'chat_messages', column: 'version_index', def: 'INTEGER NOT NULL DEFAULT 0'),
     (table: 'chat_message_metadata', column: 'agent_summarized', def: 'INTEGER NOT NULL DEFAULT 0'),
   ];
@@ -461,6 +465,7 @@ class DatabaseHelper {
         branch_message_id INTEGER,
         branch_position INTEGER,
         chat_draft TEXT,
+        risu_vars TEXT,
         community_draft TEXT,
         character_id $intType,
         name $textType,
@@ -503,6 +508,7 @@ class DatabaseHelper {
         emotion $textTypeNullable,
         versions $textTypeNullable,
         version_index INTEGER NOT NULL DEFAULT 0,
+        risu_vars TEXT,
         FOREIGN KEY (chat_room_id) REFERENCES chat_rooms (id) ON DELETE CASCADE
       )
     ''');
@@ -1757,6 +1763,10 @@ class DatabaseHelper {
     if (oldVersion < 71) {
       await _ensureColumn(db, 'characters', 'risu_display', 'TEXT');
     }
+    if (oldVersion < 72) {
+      await _ensureColumn(db, 'chat_rooms', 'risu_vars', 'TEXT');
+      await _ensureColumn(db, 'chat_messages', 'risu_vars', 'TEXT');
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2184,12 +2194,22 @@ class DatabaseHelper {
     return result.map((map) => CoverImage.fromMap(map)).toList();
   }
 
+  Future<List<CoverImage>> readCardMedia(int characterId, {bool includeBytes = true}) async {
+    final rows = await (await database).query('cover_images',
+      columns: includeBytes ? null : ['id', 'character_id', 'name', '`order`', 'path', 'image_type'],
+      where: "character_id = ? AND image_type IN ('audio','video')",
+      whereArgs: [characterId],
+      orderBy: '`order` ASC',
+    );
+    return rows.map(CoverImage.fromMap).toList();
+  }
+
   Future<Uint8List?> readAssetBytes(int characterId, int imageId) async {
     final db = await database;
     final rows = await db.query(
       'cover_images',
       columns: ['image_data'],
-      where: "character_id = ? AND id = ? AND image_type = 'additional'",
+      where: "character_id = ? AND id = ? AND image_type IN ('additional','audio','video')",
       whereArgs: [characterId, imageId],
       limit: 1,
     );
@@ -2202,7 +2222,7 @@ class DatabaseHelper {
     final rows = await db.query(
       'cover_images',
       columns: ['name'],
-      where: "character_id = ? AND image_type = 'additional' AND name <> ''",
+      where: "character_id = ? AND image_type IN ('additional','audio','video') AND name <> ''",
       whereArgs: [characterId],
       orderBy: '`order` ASC',
     );
@@ -2854,7 +2874,7 @@ class DatabaseHelper {
   /// Sending from a route that has already closed must still consume its
   /// draft. A later draft, a retry, or a failed insert must leave it intact.
   Future<int> saveOutgoingMessage(ChatMessage message, String draft,
-      Iterable<int> favorites) async {
+      Iterable<int> favorites, {RisuScript? cardScript}) async {
     final room = message.chatRoomId;
     return (await database).transaction((tx) async {
       final rows = await tx.query('chat_rooms',
@@ -2864,6 +2884,9 @@ class DatabaseHelper {
       var id = message.id;
       if (id == null) {
         id = await tx.insert('chat_messages', data);
+        if (cardScript != null) {
+          await RisuState.apply(tx, room, cardScript, 'onInput', message: message.content);
+        }
       } else if (await tx.update('chat_messages', data,
           where: 'id=? AND chat_room_id=? AND role=?',
           whereArgs: [id, room, 'user']) != 1) {
@@ -2896,6 +2919,7 @@ class DatabaseHelper {
     required int userId,
     required int? pinInterval,
     ChatMessage? original,
+    RisuScript? cardScript,
   }) async {
     final room = reply.chatRoomId;
     return (await database).transaction((tx) async {
@@ -2908,6 +2932,9 @@ class DatabaseHelper {
       final int id;
       if (original == null) {
         id = await tx.insert('chat_messages', reply.toMap()..remove('id'));
+        if (cardScript != null) {
+          await RisuState.apply(tx, room, cardScript, 'onOutput', message: reply.content);
+        }
       } else {
         id = original.id!;
         final changed = await tx.update(

@@ -11,7 +11,8 @@ class CoverImage {
   bool isExpanded;
   Uint8List? imageData; // legacy BLOB data (backward compat)
   String? path; // absolute file path (file-based storage)
-  String imageType; // 'cover' | 'additional' | 'background' | 'characterBook' | 'emotion'
+  String imageType; // 'cover' | 'additional' | 'background' | 'characterBook' | 'emotion' | 'audio' | 'video'
+  bool get isMedia => imageType == 'audio' || imageType == 'video';
   int? characterBookId; // set only when imageType == 'characterBook'
 
   // A tab can be remounted with existing unsaved images.

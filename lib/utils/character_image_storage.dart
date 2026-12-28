@@ -54,6 +54,16 @@ class CharacterImageStorage {
     return filePath;
   }
 
+  /// Compressed audio and video must never go through the image encoder.
+  static Future<StoredImage> saveMediaBytes(
+    String characterName, String name, String ext, Uint8List bytes,
+  ) async {
+    if (kIsWeb) return StoredImage(bytes: bytes);
+    return StoredImage(path: await _writeImage(
+      characterName, name, ProcessedImage(bytes, ext),
+    ));
+  }
+
   /// Platform-aware variant: writes to disk on native, keeps bytes in-memory on web.
   /// Callers store the result on [CoverImage] via either `path` or `imageData`,
   /// and rendering picks whichever is available via `resolveImageData()`.

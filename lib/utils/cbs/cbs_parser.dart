@@ -287,7 +287,7 @@ class CbsParser {
   static const _displayFunctions = {
     'char', 'bot', 'user', 'chatindex', 'lastmessageid', 'lastmessageindex',
     'getvar', 'getglobalvar', 'equal', 'notequal', 'greater', 'less',
-    'greaterequal', 'lessequal', 'and', 'or', 'not',
+    'greaterequal', 'lessequal', 'and', 'or', 'not', 'button',
   };
 
   /// RisuAI `matcher`: `? expr`, then `name::args` (or `name:args`).
@@ -337,7 +337,7 @@ class CbsParser {
     if (p1.startsWith('#if') || p1.startsWith('#if_pure ')) {
       final statement = _splitLimit(p1, ' ', 2);
       final state = statement.length > 1 ? statement[1] : null;
-      if (_truthy(state)) {
+      if (_truthy(run.displaying ? state?.trim() : state)) {
         return _BlockMatch(
             p1.startsWith('#if_pure') ? _Block.ifPure : _Block.parse);
       }

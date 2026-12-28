@@ -10,6 +10,7 @@ import '../models/character/cover_image.dart';
 import '../models/character/emotion_mode.dart';
 import '../utils/character_image_storage.dart';
 import 'risu_display.dart';
+import 'risu_media.dart';
 
 class CharacterCardParser {
   /// PNG 파일에서 Character Card V2/V3 메타데이터를 추출합니다
@@ -123,7 +124,11 @@ class CharacterCardParser {
   }
 
   /// Character Card V2/V3 JSON을 Character 객체로 변환합니다
-  static Character parseCharacterCard(Map<String, dynamic> cardData, {List? moduleRules}) {
+  static Character parseCharacterCard(
+    Map<String, dynamic> cardData, {
+    List? moduleRules,
+    List? moduleTriggers,
+  }) {
     final spec = cardData['spec'] as String?;
 
     if (spec == 'chara_card_v2' || spec == 'chara_card_v3') {
@@ -153,7 +158,16 @@ class CharacterCardParser {
         isDraft: false,
         emotionMode: emotionMode,
         emotionInstructions: emotionInstructions,
-        risuDisplay: RisuDisplay.encode(_risuExtension(data), moduleRules: moduleRules),
+        risuDisplay: RisuDisplay.encode(
+          _risuExtension(data),
+          moduleRules: moduleRules,
+          moduleTriggers: moduleTriggers,
+          greetings: [
+            if (data['first_mes'] case final String first) first,
+            if (data['alternate_greetings'] case final List alternatives)
+              ...alternatives.whereType<String>().take(64),
+          ],
+        ),
       );
     }
 
@@ -353,7 +367,7 @@ class CharacterCardParser {
     for (final asset in assets.whereType<Map>()) {
       final uri = asset['uri'];
       if (uri is! String || uri.isEmpty || uri == 'ccdefault:') continue;
-      final type = switch (asset['type']) {
+      var type = switch (asset['type']) {
         'icon' => 'cover',
         'emotion' => 'emotion',
         _ => 'additional',
@@ -379,18 +393,28 @@ class CharacterCardParser {
         }
         if (bytes == null || bytes.isEmpty) continue;
         final mime = detectMimeType(bytes);
-        if (mime.startsWith('image/')) ext = mimeToExt(mime);
-        if (!const {'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic'}.contains(ext)) {
-          continue;
-        }
         if (name.isEmpty) name = 'asset_${images.length + 1}';
-        final stored = await CharacterImageStorage.saveImageBytes(
-          characterName,
-          type == 'emotion' ? 'emotion_$name' : name,
-          ext,
-          bytes,
-          cardAsset: type == 'additional',
-        );
+        final StoredImage stored;
+        if (mime.startsWith('audio/') || mime.startsWith('video/')) {
+          type = mime.split('/').first;
+          stored = await CharacterImageStorage.saveMediaBytes(
+            characterName, name, mimeToExt(mime), bytes,
+          );
+        } else {
+          if (mime.startsWith('image/')) ext = mimeToExt(mime);
+          if (!const {
+            'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic',
+          }.contains(ext)) {
+            continue;
+          }
+          stored = await CharacterImageStorage.saveImageBytes(
+            characterName,
+            type == 'emotion' ? 'emotion_$name' : name,
+            ext,
+            bytes,
+            cardAsset: type == 'additional',
+          );
+        }
         final order = orders[type] ?? 0;
         orders[type] = order + 1;
         images.add(CoverImage(
@@ -429,7 +453,7 @@ class CharacterCardParser {
   static String _cardAssetType(String imageType) => switch (imageType) {
         'cover' => 'icon',
         'emotion' => 'emotion',
-        'additional' => 'x-risu-asset',
+        'additional' || 'audio' || 'video' => 'x-risu-asset',
         _ => 'background',
       };
 
@@ -452,6 +476,8 @@ class CharacterCardParser {
   static String mimeToExt(String? mime) {
     if (mime == null) return 'bin';
     switch (mime.toLowerCase()) {
+      case 'audio/mpeg': return 'mp3';
+      case 'audio/mp4': return 'm4a';
       case 'image/png': return 'png';
       case 'image/jpeg':
       case 'image/jpg': return 'jpg';
@@ -697,7 +723,7 @@ class CharacterCardParser {
         bytes[2] == 0x46 && bytes[3] == 0x38) {
       return 'image/gif';
     }
-    return 'application/octet-stream';
+    return cardMediaMime(bytes) ?? 'application/octet-stream';
   }
 
   static bool _isPng(Uint8List bytes) =>

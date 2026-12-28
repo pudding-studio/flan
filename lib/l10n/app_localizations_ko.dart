@@ -40,6 +40,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get commonSave => '저장';
 
   @override
+  String get risuActionFailed => '이 카드 동작은 지원하지 않아요.';
+
+  @override
+  String get risuMediaFailed => '미디어를 재생할 수 없어요.';
+
+  @override
+  String get risuPlay => '재생';
+
+  @override
+  String get risuPause => '일시정지';
+
+  @override
   String get commonRetry => '재시도';
 
   @override

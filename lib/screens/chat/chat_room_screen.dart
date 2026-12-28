@@ -27,7 +27,9 @@ import '../../utils/cbs/cbs_context.dart';
 import '../../utils/chat_content_formatter.dart';
 import '../../utils/risu_display.dart';
 import '../../utils/risu_markup.dart';
+import '../../utils/risu_media.dart';
 import '../../database/database_helper.dart';
+import '../../database/risu_state.dart';
 import '../../providers/tokenizer_provider.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/token_counter.dart';
@@ -100,6 +102,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   List<CoverImage> _backgroundImages = [];
   RisuAssets _assets = RisuAssets(const {});
   RisuDisplay? _display;
+  Map<String, String> _cardVars = {};
   CbsContext? _displayContext;
   // Subset of assets restricted to additional images. Used by the
   // conversation-view renderer to look up per-speaker avatars of the form
@@ -343,12 +346,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       final display = character?.risuDisplay == null
           ? null
           : RisuDisplay.parse(character!.risuDisplay);
+      final cardVars = display == null ? <String, String>{}
+          : await RisuState.read(await _db.database, widget.chatRoomId, display.script);
+      final media = await _db.readCardMedia(chatRoom.characterId, includeBytes: false);
       final assets = RisuAssets(
         imagePathMap,
         emotions: emotionImageMap,
-        styles: display?.styles ?? '',
+        onAction: display == null ? null : _onCardAction,
+        media: [
+          for (final item in media)
+            RisuMedia(
+              item.name,
+              video: item.imageType == 'video',
+              path: item.path,
+              read: () => _db.readAssetBytes(chatRoom.characterId, item.id!),
+            ),
+        ],
         deferred: deferred,
-        localOnly: display != null || additionalImages.isNotEmpty,
+        localOnly: display != null || additionalImages.isNotEmpty || media.isNotEmpty,
       );
       final regexRules = chatRoom.selectedChatPromptId != null
           ? await _db.readPromptRegexRules(chatRoom.selectedChatPromptId!)
@@ -393,6 +408,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
         _backgroundImages = backgroundImages;
         _assets = assets;
         _display = display;
+        _cardVars = cardVars;
         _additionalImagePathMap = additionalImagePathMap;
         _metadataMap = metadataMap;
         _summaryThresholdIndex = summaryThresholdIndex;
@@ -529,6 +545,33 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     if (mounted && moved) await _loadChatData(showLoading: false);
   }
 
+  Future<void> _onCardAction(String action, bool inline) async {
+    final display = _display;
+    if (display == null) return;
+    try {
+      final db = await _db.database;
+      final updated = await db.transaction(
+        (tx) => RisuState.apply(
+          tx, widget.chatRoomId, display.script, action, inline: inline,
+        ),
+      );
+      if (!mounted || _display != display) return;
+      if (updated != null) {
+        setState(() {
+          _cardVars = updated;
+          _refreshDisplayContext();
+        });
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+    }
+    CommonDialog.showSnackBar(
+      context: context,
+      message: AppLocalizations.of(context).risuActionFailed,
+    );
+  }
+
   void _refreshDisplayContext() {
     final display = _display;
     _displayContext = display == null ? null : CbsContext(
@@ -537,7 +580,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
           .firstOrNull?.name ?? '',
       messages: _messages.map(cbsMessageOf).toList(),
       defaultChatVars: display.variables,
+      chatVars: _cardVars,
     );
+    if (display != null) {
+      _assets.updatePanel(_cardVars, display.stylesFor(
+        _displayContext!, MediaQuery.sizeOf(context).width,
+      ));
+    }
   }
 
   String _buildDisplayContent(String content, {String? emotion, int index = -1}) {

@@ -5,15 +5,28 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'cbs/cbs_context.dart';
 import 'cbs/cbs_parser.dart';
+import 'risu_script.dart';
 
-/// Only presentation data crosses the character-card boundary. Imported
-/// triggers, input/output rewrites and executable scripts are never run.
+/// Render rules are separate from the bounded, card-local action interpreter.
 class RisuDisplay {
   final List<_DisplayRule> _rules;
   final String styles;
   final Map<String, String> variables;
 
-  RisuDisplay._(this._rules, this.styles, this.variables);
+  final RisuScript script;
+  RisuDisplay._(this._rules, this.styles, this.variables, this.script);
+
+  String stylesFor(CbsContext context, double width) {
+    if (!styles.contains('{{')) return styles;
+    return CbsParser.render(
+      styles,
+      CbsRun(
+        context.withKeywords({'screen_width': width.round().toString()}),
+        displaying: true,
+        rmVar: true,
+      ),
+    );
+  }
 
   static final _style = RegExp(
     r'<style\b[^>]*>([\s\S]*?)</style\s*>',
@@ -22,7 +35,7 @@ class RisuDisplay {
 
   /// CHARX exports keep the regex list in an RPack module next to card.json.
   /// Read only its JSON record. Binary attachments follow the length prefix.
-  static Future<List?> moduleRules(Uint8List bytes) async {
+  static Future<Map?> readModule(Uint8List bytes) async {
     if (bytes.length < 6 || bytes[0] != 111 || bytes[1] != 0) return null;
     final n = ByteData.sublistView(bytes).getUint32(2, Endian.little);
     if (n > 4 * 1024 * 1024 || n > bytes.length - 6) return null;
@@ -35,21 +48,111 @@ class RisuDisplay {
       final decoded = jsonDecode(utf8.decode(json));
       if (decoded is! Map || decoded['type'] != 'risuModule') return null;
       final module = decoded['module'];
-      if (module is Map && module['regex'] is List) {
-        return module['regex'] as List;
-      }
+      if (module is Map) return module;
     } on FormatException {
       // An optional malformed module should not prevent opening the card.
     }
     return null;
   }
 
-  static String? encode(Map? ext, {List? moduleRules}) {
+  static Future<List?> moduleRules(Uint8List bytes) async {
+    final rules = (await readModule(bytes))?['regex'];
+    return rules is List ? rules : null;
+  }
+
+  static Iterable<Map> _effects(Object? triggers) sync* {
+    if (triggers is! List) return;
+    for (final trigger in triggers.whereType<Map>()) {
+      final effects = trigger['effect'];
+      final guards = trigger['conditions'];
+      if (trigger['disabled'] == true ||
+          effects is! List ||
+          guards is List && guards.isNotEmpty) {
+        continue;
+      }
+      yield* effects.whereType<Map>().where(
+        (effect) => effect['disabled'] != true,
+      );
+    }
+  }
+
+  static String? encode(
+    Map? ext, {
+    List? moduleRules,
+    List? moduleTriggers,
+    Iterable<String> greetings = const [],
+  }) {
     final rules =
         moduleRules?.isNotEmpty == true ? moduleRules : ext?['customScripts'];
     final background = ext?['backgroundHTML'];
     final defaults = ext?['defaultVariables'];
     final data = <String, dynamic>{};
+    final actions = <Map<String, String>>[];
+    int bytes = 0;
+    void addCode(String type, Object? source) {
+      if (source is! String ||
+          source.isEmpty ||
+          bytes + source.length > 131072 ||
+          actions.length >= 24 ||
+          (!source.contains('function') && !source.contains('=>'))) {
+        return;
+      }
+      actions.add({'type': type, 'code': source});
+      bytes += source.length;
+    }
+
+    for (final effect in _effects(
+      moduleTriggers?.isNotEmpty == true
+          ? moduleTriggers
+          : ext?['triggerscript'],
+    )) {
+      final type = effect['type'];
+      if (type == 'triggerlua' ||
+          type == 'triggercode' ||
+          type == 'triggerjs') {
+        addCode(type as String, effect['code']);
+      }
+    }
+    // Only collect declarations from the imported card. Script tags in live
+    // chat messages are removed by the markup filter and are never registered.
+    final scripts = RegExp(
+      r'<script\b[^>]*>([\s\S]*?)</script\s*>',
+      caseSensitive: false,
+    );
+    final handlers = RegExp(
+      r'<button\b[^<>]*\bonclick\s*=',
+      caseSensitive: false,
+    );
+    var inline = ext?['flanInlineControls'] == true;
+    final seen = {for (final entry in actions) entry['code']};
+    void declarations(String markup) {
+      if (markup.length > 262144) return;
+      if (handlers.hasMatch(markup)) inline = true;
+      for (final tag in scripts.allMatches(markup)) {
+        if (seen.add(tag[1])) addCode('triggercode', tag[1]);
+      }
+    }
+
+    if (background is String) declarations(background);
+    for (final greeting in greetings.take(64)) {
+      declarations(greeting);
+    }
+    if (rules is List) {
+      for (final rule in rules.whereType<Map>().take(64)) {
+        if (rule['type'] == 'editdisplay' &&
+            rule['disabled'] != true &&
+            rule['out'] is String &&
+            (rule['out'] as String).length <= 32768) {
+          declarations(rule['out']);
+        }
+      }
+    }
+    if (inline && actions.isEmpty) data['flanInlineControls'] = true;
+    if (actions.isNotEmpty) {
+      data['triggerscript'] = [
+        {'type': 'start', 'conditions': [], 'effect': actions},
+      ];
+    }
     if (defaults is String && defaults.isNotEmpty && defaults.length <= 65536) {
       data['defaultVariables'] = defaults;
     }
@@ -132,10 +235,12 @@ class RisuDisplay {
         }
       }
     }
+    final defaults = cbsParseKeyValue(data['defaultVariables']);
     return RisuDisplay._(
       rules,
       styles,
-      cbsParseKeyValue(data['defaultVariables']),
+      defaults,
+      RisuScript(defaults, _effects(data['triggerscript'])),
     );
   }
 
@@ -143,7 +248,20 @@ class RisuDisplay {
     if (input.isEmpty || input.length > 32768) return input;
     var text = input;
     for (final rule in _rules) {
-      text = rule.apply(text);
+      if (rule.anchor != null) {
+        // A CBS pattern can choose an insertion point, never a dynamic regex.
+        final anchor = CbsParser.render(
+          rule.anchor!,
+          CbsRun(context, chatId: index, displaying: true, rmVar: true),
+        );
+        if (anchor == r'$') {
+          text += rule.replacement;
+        } else if (anchor.isNotEmpty && anchor.length <= 64) {
+          text = text.replaceFirst(anchor, rule.replacement);
+        }
+      } else {
+        text = rule.apply(text);
+      }
       if (text.length > 65536) return input;
     }
     if (!text.contains('{{')) return text;
@@ -164,7 +282,8 @@ class _DisplayRule {
   final String replacement;
   final bool global;
 
-  _DisplayRule(this.regex, this.replacement, this.global);
+  final String? anchor;
+  _DisplayRule(this.regex, this.replacement, this.global, {this.anchor});
 
   static final _capture = RegExp(r'\$(\$|&|\d{1,2})');
 
@@ -175,10 +294,17 @@ class _DisplayRule {
       '',
     );
     final replacement = data['out'] as String;
+    if (replacement.contains('{{button::') &&
+        !RegExp(r'\{\{button::[^{}]*::[^{}]+\}\}').hasMatch(replacement)) {
+      return null;
+    }
+    if (pattern.contains('{{') &&
+        (data['flag'] as String? ?? '').contains('<cbs>')) {
+      return _DisplayRule(RegExp(r'$'), replacement, false, anchor: pattern);
+    }
     // No dynamic pattern evaluation, zero-length insertions, backreferences
     // in patterns, or repeated capture groups from imported cards.
     if (pattern.contains('{{') ||
-        replacement.contains('{{button::') ||
         RegExp(r'\\[1-9]|\\k<|\)[+*{]|\{\d|\(\?(?!:)|\(\*').hasMatch(pattern)) {
       return null;
     }

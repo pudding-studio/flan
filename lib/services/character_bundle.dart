@@ -50,6 +50,7 @@ class CharacterBundle {
         ...await db.readAdditionalImages(id),
         ...await db.readEmotionImages(id),
         ...await db.readBackgroundImages(id),
+        ...await db.readCardMedia(id),
       ],
     );
     for (final book in bundle.allCharacterBooks) {
@@ -81,6 +82,7 @@ class CharacterBundle {
       additional: ofType('additional'),
       backgrounds: ofType('background'),
       emotions: ofType('emotion'),
+      media: images.where((item) => item.isMedia).toList(),
     );
   }
 }
