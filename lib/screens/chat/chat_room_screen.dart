@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../widgets/common/trash_actions.dart';
 import '../../widgets/common/request_controls.dart';
 import '../../services/generation_tasks.dart';
 import '../../mixins/generation_screen.dart';
@@ -38,6 +39,7 @@ import '../../providers/chat_background_provider.dart';
 import '../../providers/chat_model_provider.dart';
 import 'chat_send_errors.dart';
 import 'controllers/chat_message_edit_controller.dart';
+import 'controllers/chat_draft_controller.dart';
 import 'controllers/chat_search_controller.dart';
 import 'widgets/chat_message_bubble.dart';
 import 'widgets/chat_room_character_avatar.dart';
@@ -53,10 +55,14 @@ import 'chat_sending_phase.dart';
 
 class ChatRoomScreen extends StatefulWidget {
   final int chatRoomId;
+  final int? initialMessageId;
+  final String? initialQuery;
 
   const ChatRoomScreen({
     super.key,
     required this.chatRoomId,
+    this.initialMessageId,
+    this.initialQuery,
   });
 
   @override
@@ -71,9 +77,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   @override
   GenerationKey get generationKey => (widget.chatRoomId, GenerationArea.chat);
   int _loadVersion = 0;
-  String? _submittedText;
+  bool _openedResult = false;
   final AutoSummaryService _autoSummaryService = AutoSummaryService();
-  final TextEditingController _messageController = TextEditingController();
+  late final _messageController = ChatDraftController(widget.chatRoomId, () {
+    if (!mounted) return;
+    CommonDialog.showSnackBar(
+      context: context, message: AppLocalizations.of(context).chatDraftSaveFailed,
+    );
+  });
   final ItemScrollController _itemScrollController = ItemScrollController();
   final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
 
@@ -198,6 +209,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     if (showLoading && mounted) setState(() => _isLoading = true);
 
     try {
+      await _messageController.restore();
       final chatRoom = await _db.readChatRoom(widget.chatRoomId);
       if (chatRoom == null) {
         throw Exception('Chat room not found');
@@ -342,6 +354,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
         _isLoading = false;
       });
       _searchController.refresh();
+      if (!_openedResult && widget.initialMessageId != null) {
+        _openedResult = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _searchController.openResult(widget.initialMessageId!, widget.initialQuery ?? '');
+        });
+      }
       if (showLoading) showGenerationFailure();
 
     } catch (e) {
@@ -352,7 +370,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   }
 
 
-  Future<void> _sendMessage() => _generate(text: _messageController.text.trim());
+  Future<void> _sendMessage() => _generate(text: _messageController.text);
 
   Future<void> _generate({String? text, int? regenerate}) async {
     if (!mounted || _isSending || _chatRoom == null || _character == null) return;
@@ -361,15 +379,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       if (index <= 0 || _messages[index - 1].role != MessageRole.user) return;
     }
     final run = ChatGeneration(context, _chatRoom!, _character!, _messages, _metadataMap);
-    _submittedText = text;
-    await runGeneration('ai', (task) => run.run(task, text: text), targetId: regenerate);
-    _submittedText = null;
+    final flush = _messageController.flush();
+    await runGeneration('ai', (task) async {
+      await flush;
+      task.check();
+      await run.run(task, text: text);
+    }, targetId: regenerate);
   }
 
   @override
   Future<void> messageSent(GenerationTask task) async {
     _showSentMessage(task.sentMessage!);
-    if (_submittedText == _messageController.text.trim()) _messageController.clear();
+    _messageController.sent(task.unsentText);
   }
 
   @override
@@ -451,30 +472,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   }
 
   Future<void> _deleteMessage(int messageId) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await CommonDialog.showDeleteConfirmation(
-      context: context,
-      itemName: l10n.chatRoomMessageItemName,
-    );
-
-    if (!confirmed) return;
-
-    try {
-      await _db.deleteChatMessage(messageId);
-      await _loadChatData(showLoading: false);
-      if (!mounted) return;
-      CommonDialog.showSnackBar(
-        context: context,
-        message: l10n.chatRoomMessageDeleted,
-      );
-    } catch (e) {
-      debugPrint('Error deleting message: $e');
-      if (!mounted) return;
-      CommonDialog.showSnackBar(
-        context: context,
-        message: l10n.chatRoomMessageDeleteFailed,
-      );
-    }
+    final moved = await moveToTrash(context, TrashKind.message, [messageId]);
+    if (mounted && moved) await _loadChatData(showLoading: false);
   }
 
   String _buildDisplayContent(String content, {String? emotion}) {
@@ -831,14 +830,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     final room = await BranchTreeScreen.choose(context,
         currentId: widget.chatRoomId, characterId: _character!.id);
     if (!mounted || room == null || room == widget.chatRoomId || _isSending) return;
-    if (_messageController.text.isNotEmpty) {
-      final l = AppLocalizations.of(context);
-      final discard = await CommonDialog.showConfirmation(
-        context: context, title: l.branchTree, content: l.branchLeave,
-        confirmText: l.auxDiscardChanges, isDestructive: true,
-      );
-      if (!mounted || discard != true) return;
-    }
+    await _messageController.flush();
+    if (!mounted) return;
     Navigator.pushReplacement(context, MaterialPageRoute(
       builder: (_) => ChatRoomScreen(chatRoomId: room),
     ));
@@ -920,6 +913,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       );
     }
 
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _messageController.flush();
+      },
+      child: _roomView(l10n),
+    );
+  }
+
+  Widget _roomView(AppLocalizations l10n) {
     return Scaffold(
       key: _scaffoldKey,
       endDrawerEnableOpenDragGesture: false,

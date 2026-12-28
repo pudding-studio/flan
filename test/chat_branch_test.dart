@@ -102,6 +102,108 @@ void main() {
     },
   );
 
+  test(
+    'a fork excludes later records and late replies even with backdated story dates',
+    () async {
+      final earlier = messages.first.createdAt.toIso8601String();
+      final later = messages.last.createdAt.toIso8601String();
+      for (final table in [
+        'community_posts',
+        'diary_entries',
+        'news_articles',
+        'agent_entries',
+      ]) {
+        final values =
+            Map.of((await roomRows(db, table, chat.room)).single)
+              ..remove('id')
+              ..['created_at'] = later;
+        await db.insert(table, values);
+      }
+      await db.update('chat_rooms', {'summary': 'future events'});
+      await db.insert('community_comments', {
+        'post_id': chat.post,
+        'time': earlier,
+        'created_at': later,
+        'author': 'new',
+        'content': 'future comment',
+      });
+      await db.update('community_posts', {'favorite_used_at': later});
+      final id = await branch(1);
+      expect((await helper.readChatRoom(id))!.summary, isEmpty);
+      for (final table in [
+        'community_posts',
+        'diary_entries',
+        'news_articles',
+        'agent_entries',
+      ]) {
+        expect(await roomRows(db, table, id), hasLength(1), reason: table);
+        expect(await roomRows(db, table, chat.room), hasLength(2));
+      }
+      final copy = (await helper.readCommunityPosts(id)).single;
+      expect(copy.favoriteUsed, isFalse);
+      expect(copy.comments.single.content, 'content');
+      await helper.updateCommunityCommentText(
+        copy.comments.first.id!,
+        author: 'child',
+        content: 'edited',
+      );
+      await helper.deleteNewsArticles(id);
+      await helper.deleteDiaryEntries(id);
+      final parent = (await helper.readCommunityPosts(
+        chat.room,
+      )).firstWhere((p) => p.id == chat.post);
+      expect(
+        parent.comments.map((c) => c.content),
+        containsAll(['content', 'future comment']),
+      );
+      expect(parent.favoriteUsed, isTrue);
+      expect(await helper.readNewsArticles(chat.room), hasLength(2));
+      expect(await helper.readDiaryEntries(chat.room), hasLength(2));
+    },
+  );
+
+  test(
+    'a fork honors the latest known story minute and dates before the selected user turn',
+    () async {
+      await db.update(
+        'chat_message_metadata',
+        {'date': '2031.02.03', 'time': '10:20'},
+        where: 'chat_message_id=?',
+        whereArgs: [messages.first.id],
+      );
+      await db.update(
+        'chat_message_metadata',
+        {'date': '2031.02.07', 'time': '10:20'},
+        where: 'chat_message_id=?',
+        whereArgs: [messages.last.id],
+      );
+      await db.update('community_posts', {'time': '2031-02-03T10:18:00'});
+      await db.update('community_comments', {'time': '2031-02-03T10:20:00'});
+      await db.insert('community_comments', {
+        'post_id': chat.post,
+        'time': '2031-02-03T10:21:00',
+        'author': 'late',
+        'content': 'late',
+      });
+      await db.update('news_articles', {'time': '2031-02-03T10:30:00'});
+      await db.update('diary_entries', {'date': '2031.02.04'});
+      final past = await branch(1);
+      expect(
+        (await helper.readCommunityPosts(past)).single.comments.single.content,
+        'content',
+      );
+      expect(await helper.readNewsArticles(past), isEmpty);
+      expect(await helper.readDiaryEntries(past), isEmpty);
+      final after = await branch(2);
+      expect(
+        (await helper.readCommunityPosts(after)).single.comments,
+        hasLength(2),
+      );
+      expect(await helper.readNewsArticles(after), hasLength(1));
+      expect(await helper.readDiaryEntries(after), hasLength(1));
+    },
+  );
+
   test('errors copying the very last comment leave no partial room', () async {
     await db.execute(
       "CREATE TRIGGER reject_comment BEFORE INSERT ON community_comments BEGIN SELECT RAISE(ABORT, 'test'); END",
@@ -138,10 +240,15 @@ void main() {
     );
   });
   test('record the parent and fork, excluding unsent SNS drafts', () async {
-    await db.update('chat_rooms', {'community_draft': 'private text'});
+    await db.update('chat_rooms', {
+      'community_draft': 'private text',
+      'chat_draft': 'private message',
+    });
     await db.update('community_posts', {'community_draft': 'private reply'});
     final first = await branch(1);
     final child = (await helper.readChatRoom(first))!;
+    expect(await helper.readChatDraft(first), isEmpty);
+    expect(await helper.readChatDraft(chat.room), 'private message');
     expect(child.branchParentId, chat.room);
     expect(child.branchMessageId, messages[1].id);
     expect(child.branchPosition, 2);

@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../widgets/common/trash_actions.dart';
+import '../global_search_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:reorderable_grid_view/reorderable_grid_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -213,42 +215,13 @@ class _CharacterScreenState extends State<CharacterScreen> {
 
   Future<void> _deleteSelectedCharacters() async {
     if (_selectedCharacterIds.isEmpty) return;
-
-    final l10n = AppLocalizations.of(context);
-    final confirm = await CommonDialog.showConfirmation(
-      context: context,
-      title: l10n.characterDeleteSelectedTitle,
-      content:
-          l10n.characterDeleteSelectedContent(_selectedCharacterIds.length),
-      confirmText: l10n.commonDelete,
-      isDestructive: true,
-    );
-
-    if (confirm == true) {
-      try {
-        for (final id in _selectedCharacterIds) {
-          await _db.deleteCharacter(id);
-        }
-        setState(() {
-          _selectedCharacterIds.clear();
-          _isEditMode = false;
-        });
-        await _loadCharacters();
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: l10n.characterDeletedSelected,
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: l10n.characterDeleteFailed(e.toString()),
-          );
-        }
-      }
-    }
+    final moved = await moveToTrash(context, TrashKind.character, _selectedCharacterIds);
+    if (!mounted || !moved) return;
+    setState(() {
+      _selectedCharacterIds.clear();
+      _isEditMode = false;
+    });
+    await _loadCharacters();
   }
 
   Future<void> _duplicateCharacter(int characterId) async {
@@ -274,34 +247,9 @@ class _CharacterScreenState extends State<CharacterScreen> {
   }
 
   Future<void> _deleteCharacter(int id) async {
-    final l10n = AppLocalizations.of(context);
-    final confirm = await CommonDialog.showConfirmation(
-      context: context,
-      title: l10n.characterDeleteSelectedTitle,
-      content: l10n.characterDeleteOneContent,
-      confirmText: l10n.commonDelete,
-      isDestructive: true,
-    );
-
-    if (confirm == true) {
-      try {
-        await _db.deleteCharacter(id);
-        await _loadCharacters();
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: l10n.characterDeleted,
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: l10n.characterDeleteFailed(e.toString()),
-          );
-        }
-      }
-    }
+    final name = _characters.where((c) => c.id == id).firstOrNull?.name;
+    final moved = await moveToTrash(context, TrashKind.character, [id], name: name);
+    if (mounted && moved) await _loadCharacters();
   }
 
   // ─── Export: format selection dialog ───────────────────────────────────────
@@ -352,6 +300,17 @@ class _CharacterScreenState extends State<CharacterScreen> {
         showCloseButton: _isEditMode,
         onClosePressed: _toggleEditMode,
         actions: [
+          if (!_isEditMode)
+            CommonAppBarIconButton(
+              icon: Icons.search,
+              tooltip: l10n.globalSearch,
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => const GlobalSearchScreen(),
+                ));
+                if (mounted) await _loadCharacters();
+              },
+            ),
           if (!_isEditMode)
             _showAgentHighlight
                 ? _AgentHighlightButton(

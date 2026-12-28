@@ -19,6 +19,7 @@ import 'chat_prompt_screen.dart';
 import 'auxiliary_prompts_screen.dart';
 import 'tokenizer_screen.dart';
 import 'backup_screen.dart';
+import 'trash_screen.dart';
 import 'log_screen.dart';
 import 'legal_document_screen.dart';
 import 'statistics_screen.dart';
@@ -368,6 +369,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(),
           _buildSectionHeader(l10n.settingsSectionData),
+          _buildListTile(
+            icon: Icons.delete_outline,
+            title: l10n.trashTitle,
+            subtitle: l10n.trashHelp,
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const TrashScreen())),
+          ),
           _buildListTile(
             icon: Icons.backup,
             title: l10n.settingsBackup,

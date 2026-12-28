@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/trash_actions.dart';
+import '../../widgets/common/target_list.dart';
 import '../../mixins/generation_screen.dart';
 import '../../services/generation_tasks.dart';
 import '../auxiliary_generation_runner.dart';
@@ -16,11 +18,13 @@ import '../../utils/date_formatter.dart';
 import '../../widgets/common/edit_text_entry_sheet.dart';
 
 class NewsScreen extends StatefulWidget {
+  final int? initialArticleId;
   final int characterId;
   final int chatRoomId;
 
   const NewsScreen({
     super.key,
+    this.initialArticleId,
     required this.characterId,
     required this.chatRoomId,
   });
@@ -146,22 +150,8 @@ class _NewsScreenState extends State<NewsScreen> with GenerationScreen<NewsScree
 
   Future<void> _deleteArticle(NewsArticle article) async {
     if (article.id == null) return;
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.newsArticleDeleteTitle),
-        content: Text(l10n.newsArticleDeleteContent),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.commonDelete)),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await _db.deleteNewsArticle(article.id!);
-      await _load(showLoading: false);
-    }
+    final moved = await moveToTrash(context, TrashKind.article, [article.id!], name: article.title);
+    if (mounted && moved) await _load(showLoading: false);
   }
 
   @override
@@ -210,8 +200,9 @@ class _NewsScreenState extends State<NewsScreen> with GenerationScreen<NewsScree
                       onRefresh: _regenerate,
                       child: _articles.isEmpty
                           ? _buildEmptyState()
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
+                          : TargetList(
+                              initialIndex: widget.initialArticleId == null ? -1 :
+                                  _articles.indexWhere((item) => item.id == widget.initialArticleId),
                               itemCount: _articles.length,
                               itemBuilder: (context, i) => _buildArticleCard(_articles[i]),
                             ),
@@ -297,7 +288,7 @@ class _NewsScreenState extends State<NewsScreen> with GenerationScreen<NewsScree
 
   Widget _buildArticleCard(NewsArticle article) {
     final l10n = AppLocalizations.of(context);
-    final isNew = article.id != null && _newArticleIds.contains(article.id);
+    final isNew = article.id != null && (_newArticleIds.contains(article.id) || article.id == widget.initialArticleId);
     final topicColor = _topicColors[article.topic] ?? Colors.grey;
 
     return Padding(

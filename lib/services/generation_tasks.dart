@@ -105,10 +105,10 @@ class GenerationTask {
   }
 
   Future<void> sent(ChatMessage message) async {
-    unsentText = null;
     sentMessageId = message.id;
     sentMessage = message;
     await GenerationTasks.instance._emit(this, GenerationEvent.sent);
+    unsentText = null;
     sentMessage = null;
   }
 

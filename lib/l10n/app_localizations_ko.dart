@@ -3593,4 +3593,98 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get promptItemsTranslateEmpty => '번역할 프롬프트 내용이 없습니다';
+
+  @override
+  String get chatDraftLabel => '임시저장';
+
+  @override
+  String get chatDraftSaveFailed => '메시지를 임시저장하지 못했어요. 입력 내용을 확인해 주세요.';
+
+  @override
+  String get globalSearch => '통합 검색';
+
+  @override
+  String get searchPrompt => '방 이름, 대화, 게시글, 댓글, 뉴스, 일기, 설정집을 검색해 보세요.';
+
+  @override
+  String get searchFieldHint => '검색어 입력';
+
+  @override
+  String get searchClear => '검색어 지우기';
+
+  @override
+  String get searchNoMatch => '검색 결과가 없어요.';
+
+  @override
+  String get searchMissing => '원문을 찾을 수 없어요.';
+
+  @override
+  String get searchFailed => '검색하지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get searchMore => '결과 더 보기';
+
+  @override
+  String get searchPost => 'SNS 게시글';
+
+  @override
+  String get searchComment => 'SNS 댓글';
+
+  @override
+  String get searchRoom => '채팅방';
+
+  @override
+  String get searchKnowledge => '방 설정집';
+
+  @override
+  String get trashTitle => '휴지통';
+
+  @override
+  String get trashHelp => '삭제한 항목을 30일 동안 보관합니다.';
+
+  @override
+  String get trashMove => '휴지통으로 이동';
+
+  @override
+  String get trashMoveHelp => '관련 기록도 함께 이동하며, 설정의 휴지통에서 30일 동안 복원할 수 있어요.';
+
+  @override
+  String get trashMoved => '휴지통으로 이동했어요.';
+
+  @override
+  String get trashEmpty => '휴지통이 비어 있어요.';
+
+  @override
+  String get trashEmptyAction => '휴지통 비우기';
+
+  @override
+  String get trashEmptyConfirm => '휴지통의 모든 항목을 영구 삭제할까요? 이 작업은 되돌릴 수 없어요.';
+
+  @override
+  String get trashRemove => '영구 삭제';
+
+  @override
+  String get trashRemoveConfirm =>
+      '이 항목과 여기에 속한 휴지통 기록을 영구 삭제할까요? 이 작업은 되돌릴 수 없어요.';
+
+  @override
+  String get trashRestore => '복원';
+
+  @override
+  String get trashRestored => '원래 위치에 복원했어요.';
+
+  @override
+  String get trashParent => '상위 항목을 먼저 복원해 주세요.';
+
+  @override
+  String get trashBusy => '이 방의 AI 요청이 끝난 후 다시 시도해 주세요.';
+
+  @override
+  String get trashError => '휴지통 작업에 실패했어요. 다시 시도해 주세요.';
+
+  @override
+  String get trashExpires => '영구 삭제 예정';
+
+  @override
+  String get trashNameFallback => '제목 없음';
 }

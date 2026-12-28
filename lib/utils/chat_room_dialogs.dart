@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/common/trash_actions.dart';
 import '../database/database_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../models/chat/chat_room.dart';
@@ -67,35 +68,9 @@ class ChatRoomDialogs {
   static Future<void> showDelete({
     required BuildContext context,
     required ChatRoom chatRoom,
-    required DatabaseHelper db,
     required VoidCallback onSuccess,
   }) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await CommonDialog.showConfirmation(
-      context: context,
-      title: l10n.chatRoomDeleteTitle,
-      content: l10n.chatRoomDeleteOneContent(chatRoom.name),
-      confirmText: l10n.commonDelete,
-      isDestructive: true,
-    );
-
-    if (confirmed == true) {
-      try {
-        await db.deleteChatRoom(chatRoom.id!);
-        onSuccess();
-        if (!context.mounted) return;
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.chatRoomDeleted,
-        );
-      } catch (e) {
-        debugPrint('Error deleting chat room: $e');
-        if (!context.mounted) return;
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.chatRoomDeleteFailed,
-        );
-      }
-    }
+    final moved = await moveToTrash(context, TrashKind.room, [chatRoom.id!], name: chatRoom.name);
+    if (context.mounted && moved) onSuccess();
   }
 }

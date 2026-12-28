@@ -3583,4 +3583,97 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get promptItemsTranslateEmpty => '翻訳するプロンプト内容がありません';
+
+  @override
+  String get chatDraftLabel => '下書き';
+
+  @override
+  String get chatDraftSaveFailed => '下書きを保存できませんでした。移動する前に入力内容をご確認ください。';
+
+  @override
+  String get globalSearch => '横断検索';
+
+  @override
+  String get searchPrompt => 'ルーム名、会話、投稿、コメント、ニュース、日記、設定集を検索できます。';
+
+  @override
+  String get searchFieldHint => '検索ワードを入力';
+
+  @override
+  String get searchClear => '検索ワードを消去';
+
+  @override
+  String get searchNoMatch => '検索結果がありません。';
+
+  @override
+  String get searchMissing => '元の項目が見つかりません。';
+
+  @override
+  String get searchFailed => '検索できませんでした。もう一度お試しください。';
+
+  @override
+  String get searchMore => '検索結果をさらに表示';
+
+  @override
+  String get searchPost => 'SNSの投稿';
+
+  @override
+  String get searchComment => 'SNSのコメント';
+
+  @override
+  String get searchRoom => 'チャットルーム';
+
+  @override
+  String get searchKnowledge => 'ルーム設定集';
+
+  @override
+  String get trashTitle => 'ゴミ箱';
+
+  @override
+  String get trashHelp => '削除した項目を30日間保管します。';
+
+  @override
+  String get trashMove => 'ゴミ箱に移動';
+
+  @override
+  String get trashMoveHelp => '関連する記録も移動します。設定のゴミ箱から30日以内に復元できます。';
+
+  @override
+  String get trashMoved => 'ゴミ箱に移動しました。';
+
+  @override
+  String get trashEmpty => 'ゴミ箱は空です。';
+
+  @override
+  String get trashEmptyAction => 'ゴミ箱を空にする';
+
+  @override
+  String get trashEmptyConfirm => 'ゴミ箱のすべての項目を完全に削除しますか？この操作は取り消せません。';
+
+  @override
+  String get trashRemove => '完全に削除';
+
+  @override
+  String get trashRemoveConfirm => 'この項目とゴミ箱内の関連項目を完全に削除しますか？この操作は取り消せません。';
+
+  @override
+  String get trashRestore => '復元';
+
+  @override
+  String get trashRestored => '元の場所に復元しました。';
+
+  @override
+  String get trashParent => '先に親項目を復元してください。';
+
+  @override
+  String get trashBusy => 'このルームのAIリクエストが完了してから、もう一度お試しください。';
+
+  @override
+  String get trashError => 'ゴミ箱の操作に失敗しました。もう一度お試しください。';
+
+  @override
+  String get trashExpires => '完全削除予定';
+
+  @override
+  String get trashNameFallback => '無題';
 }

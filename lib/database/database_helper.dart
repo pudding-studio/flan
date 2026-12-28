@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
+import 'trash_schema.dart';
 import '../utils/character_image_storage.dart';
 import '../models/character/character.dart';
 import '../models/character/character_book_folder.dart';
@@ -37,7 +38,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 69;
+  static const schemaVersion = 70;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -457,6 +458,7 @@ class DatabaseHelper {
         branch_parent_id INTEGER,
         branch_message_id INTEGER,
         branch_position INTEGER,
+        chat_draft TEXT,
         community_draft TEXT,
         character_id $intType,
         name $textType,
@@ -666,6 +668,8 @@ class DatabaseHelper {
         created_at $textType,
         is_favorited $boolType,
         favorite_used $boolType,
+        favorite_used_at TEXT,
+        favorited_at TEXT,
         FOREIGN KEY (chat_room_id) REFERENCES chat_rooms (id) ON DELETE CASCADE
       )
     ''');
@@ -677,6 +681,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE community_comments (
         id $idType,
+        created_at TEXT,
         post_id $intType,
         author $textType,
         time $textType,
@@ -750,6 +755,7 @@ class DatabaseHelper {
         revisions TEXT NOT NULL DEFAULT '{}'
       )
     ''');
+    await TrashSchema.create(db);
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -1739,6 +1745,13 @@ class DatabaseHelper {
         await _ensureColumn(db, 'chat_rooms', column, 'INTEGER');
       }
     }
+    if (oldVersion < 70) {
+      await _ensureColumn(db, 'chat_rooms', 'chat_draft', 'TEXT');
+      await _ensureColumn(db, 'community_comments', 'created_at', 'TEXT');
+      await _ensureColumn(db, 'community_posts', 'favorite_used_at', 'TEXT');
+      await _ensureColumn(db, 'community_posts', 'favorited_at', 'TEXT');
+      await TrashSchema.create(db);
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2226,8 +2239,10 @@ class DatabaseHelper {
     if (kIsWeb || paths.isEmpty) return;
     try {
       final db = await database;
-      final rows = await db.query('cover_images',
-          columns: ['path'], where: 'path IS NOT NULL');
+      final rows = await db.rawQuery('''
+        SELECT path FROM cover_images WHERE path IS NOT NULL
+        UNION SELECT path FROM trash_cover_images WHERE path IS NOT NULL
+      ''');
       final used = rows.map((row) => normalize(row['path'] as String)).toSet();
       for (final path in paths.toSet()) {
         if (path.isEmpty || used.contains(normalize(path))) continue;
@@ -2740,6 +2755,22 @@ class DatabaseHelper {
         where: 'id = ?', whereArgs: [chatRoom.id]);
   }
 
+  /// A just-opened room can have a draft or published posts before its first turn.
+  Future<void> discardEmptyRoom(int id) async {
+    await (await database).transaction((tx) async {
+      final rooms = await tx.rawQuery('''
+        SELECT id FROM chat_rooms WHERE id=? AND chat_draft IS NULL
+          AND community_draft IS NULL AND memo='' AND summary=''
+          AND NOT EXISTS (SELECT 1 FROM trash_items WHERE room_id=chat_rooms.id)
+          AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE chat_room_id=chat_rooms.id)
+          AND NOT EXISTS (SELECT 1 FROM community_posts WHERE chat_room_id=chat_rooms.id)
+          AND NOT EXISTS (SELECT 1 FROM diary_entries WHERE chat_room_id=chat_rooms.id)
+          AND NOT EXISTS (SELECT 1 FROM news_articles WHERE chat_room_id=chat_rooms.id)
+      ''', [id]);
+      if (rooms.isNotEmpty) await _deleteRoom(tx, id);
+    });
+  }
+
   Future<int> deleteChatRoom(int id) async {
     if (id <= 0) return 0;
     final db = await database;
@@ -2772,6 +2803,49 @@ class DatabaseHelper {
   }
 
   // ==================== 채팅 메시지 CRUD ====================
+
+  Future<String> readChatDraft(int room) async {
+    final rows = await (await database).query('chat_rooms',
+        columns: ['chat_draft'], where: 'id=?', whereArgs: [room]);
+    return rows.firstOrNull?['chat_draft'] as String? ?? '';
+  }
+
+  Future<void> saveChatDraft(int room, String text) async {
+    await (await database).update('chat_rooms',
+        {'chat_draft': text.isEmpty ? null : text},
+        where: 'id=?', whereArgs: [room]);
+  }
+
+  /// Sending from a route that has already closed must still consume its
+  /// draft. A later draft, a retry, or a failed insert must leave it intact.
+  Future<int> saveOutgoingMessage(ChatMessage message, String draft,
+      Iterable<int> favorites) async {
+    final room = message.chatRoomId;
+    return (await database).transaction((tx) async {
+      final rows = await tx.query('chat_rooms',
+          columns: ['id'], where: 'id=?', whereArgs: [room]);
+      if (rows.isEmpty) throw StateError('Missing room');
+      final data = message.toMap()..remove('id');
+      var id = message.id;
+      if (id == null) {
+        id = await tx.insert('chat_messages', data);
+      } else if (await tx.update('chat_messages', data,
+          where: 'id=? AND chat_room_id=? AND role=?',
+          whereArgs: [id, room, 'user']) != 1) {
+        throw StateError('Missing user message');
+      }
+      await tx.update('chat_rooms', {'chat_draft': null},
+          where: 'id=? AND chat_draft=?', whereArgs: [room, draft]);
+      for (final post in favorites) {
+        await tx.update('community_posts', {
+          'favorite_used': 1,
+          'favorite_used_at': DateTime.now().toIso8601String(),
+        },
+            where: 'id=? AND chat_room_id=?', whereArgs: [post, room]);
+      }
+      return id;
+    });
+  }
 
   Future<int> createChatMessage(ChatMessage message) async {
     final db = await database;
@@ -2819,7 +2893,7 @@ class DatabaseHelper {
           await _countSincePin(tx, room) >= pinInterval;
       await tx.insert('chat_message_metadata',
           (pinned ? metadata.copyWith(isPinned: true) : metadata).toMap()..remove('id'));
-      await _refreshRoomTokens(tx, room, markUpdated: original == null);
+      await refreshRoomTokens(tx, room, markUpdated: original == null);
       return (id: id, pinned: pinned);
     });
   }
@@ -2913,7 +2987,7 @@ class DatabaseHelper {
     final chatRooms = maps.map((map) => ChatRoom.fromMap(map)).toList();
 
     final List<ChatRoomSummary> summaries = [];
-    for (final chatRoom in chatRooms) {
+    for (final (summariesIndex, chatRoom) in chatRooms.indexed) {
       final results = await Future.wait([
         readCharacter(chatRoom.characterId),
         readCoverImages(chatRoom.characterId),
@@ -2927,6 +3001,7 @@ class DatabaseHelper {
       final coverImages = results[1] as List<CoverImage>;
       summaries.add(ChatRoomSummary(
         chatRoom: chatRoom,
+        draft: maps[summariesIndex]['chat_draft'] as String?,
         character: character,
         coverImage: coverImages.isNotEmpty ? coverImages.first : null,
         lastMessage: results[2] as ChatMessage?,
@@ -3027,12 +3102,12 @@ class DatabaseHelper {
           whereArgs: [id, id]);
       final deleted = await txn.delete('chat_messages',
           where: 'id = ?', whereArgs: [id]);
-      await _refreshRoomTokens(txn, roomId);
+      await refreshRoomTokens(txn, roomId);
       return deleted;
     });
   }
 
-  Future<void> _refreshRoomTokens(DatabaseExecutor db, int roomId,
+  Future<void> refreshRoomTokens(DatabaseExecutor db, int roomId,
       {bool markUpdated = false}) async {
     await db.rawUpdate('''
       UPDATE chat_rooms
@@ -3045,7 +3120,7 @@ class DatabaseHelper {
 
   Future<void> updateChatRoomTotalTokenCount(int chatRoomId,
       {bool markUpdated = false}) async {
-    await _refreshRoomTokens(await database, chatRoomId, markUpdated: markUpdated);
+    await refreshRoomTokens(await database, chatRoomId, markUpdated: markUpdated);
   }
 
   // ==================== 채팅 로그 CRUD ====================
@@ -3721,7 +3796,10 @@ class DatabaseHelper {
     final db = await database;
     await db.update(
       'community_posts',
-      {'is_favorited': isFavorited ? 1 : 0},
+      {
+        'is_favorited': isFavorited ? 1 : 0,
+        'favorited_at': isFavorited ? DateTime.now().toIso8601String() : null,
+      },
       where: 'id = ?',
       whereArgs: [postId],
     );
@@ -3758,8 +3836,8 @@ class DatabaseHelper {
     final db = await database;
     final placeholders = List.filled(postIds.length, '?').join(', ');
     await db.rawUpdate(
-      'UPDATE community_posts SET favorite_used = 1 WHERE id IN ($placeholders)',
-      postIds,
+      'UPDATE community_posts SET favorite_used = 1, favorite_used_at = ? WHERE id IN ($placeholders)',
+      [DateTime.now().toIso8601String(), ...postIds],
     );
   }
 

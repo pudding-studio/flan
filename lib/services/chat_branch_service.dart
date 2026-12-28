@@ -1,6 +1,8 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/database_helper.dart';
+import '../utils/date_formatter.dart';
+import '../utils/metadata_parser.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_message_metadata.dart';
 import '../models/chat/chat_room.dart';
@@ -79,7 +81,7 @@ class ChatBranchService {
       if (rooms.isEmpty) throw StateError('Source room no longer exists');
       final ids = await txn.query(
         'chat_messages',
-        columns: ['id'],
+        columns: ['id', 'created_at'],
         where: 'chat_room_id = ?',
         whereArgs: [sourceId],
         orderBy: 'created_at ASC, id ASC',
@@ -104,6 +106,10 @@ class ChatBranchService {
         'branch_message_id': selected.last.id,
         'branch_position': selected.length,
         'community_draft': null,
+        'chat_draft': null,
+        // The room-wide summary has no source range. Only summaries whose
+        // endpoints survive the fork can safely be reused.
+        'summary': '',
         'total_token_count': selected.fold<int>(
           0,
           (sum, m) => sum + m.tokenCount,
@@ -125,6 +131,10 @@ class ChatBranchService {
         for (final row in await rows('chat_message_metadata'))
           row['chat_message_id'] as int: row,
       };
+      final cutoff = _BranchTime(
+        DateTime.parse(ids.last['created_at'] as String),
+        _BranchTime.storyEnd(selected, metadata, cachedMetadata),
+      );
       final messageIds = <int, int>{0: 0};
       for (final message in selected) {
         final oldId = message.id!;
@@ -147,34 +157,110 @@ class ChatBranchService {
           'end_pin_message_id': end,
         });
       }
-      for (final table in ['auto_summary_settings', 'diary_entries']) {
-        for (final row in await rows(table)) {
-          await clone(table, row);
-        }
+      for (final row in await rows('auto_summary_settings')) {
+        await clone('auto_summary_settings', row);
+      }
+      for (final row in await rows('diary_entries')) {
+        if (cutoff.includes(row)) await clone('diary_entries', row);
       }
       final agentIds = <int, int>{};
       for (final row in await rows('agent_entries')) {
+        if (!cutoff.includes(row) || cutoff.after(row['updated_at'])) continue;
         agentIds[row['id'] as int] = await clone('agent_entries', row);
       }
       for (final row in await rows('news_articles')) {
+        if (!cutoff.includes(row)) continue;
         await clone('news_articles', row, {
           'agent_entry_id': agentIds[row['agent_entry_id']],
         });
       }
+      final postIds = <int, int>{};
       for (final post in await rows('community_posts')) {
-        final postId = await clone('community_posts', post, {
+        if (!cutoff.includes(post)) continue;
+        postIds[post['id'] as int] = await clone('community_posts', post, {
           'community_draft': null,
+          if (cutoff.after(post['favorite_used_at'])) ...{
+            'favorite_used': 0,
+            'favorite_used_at': null,
+          },
+          if (cutoff.after(post['favorited_at'])) ...{
+            'is_favorited': 0,
+            'favorited_at': null,
+          },
         });
-        await txn.rawInsert(
+      }
+      if (postIds.isNotEmpty) {
+        final comments = await txn.rawQuery(
           '''
-          INSERT INTO community_comments (post_id, author, time, content)
-          SELECT ?, author, time, content FROM community_comments
-          WHERE post_id = ? ORDER BY id
+          SELECT c.* FROM community_comments c
+          JOIN community_posts p ON p.id=c.post_id
+          WHERE p.chat_room_id=? ORDER BY c.id
         ''',
-          [postId, post['id']],
+          [sourceId],
         );
+        for (final comment in comments) {
+          final postId = postIds[comment['post_id']];
+          if (postId == null || !cutoff.includes(comment)) continue;
+          await copy('community_comments', comment, {'post_id': postId});
+        }
       }
       return roomId;
     });
+  }
+}
+
+/// Wall time prevents later publications from leaking into an old branch,
+/// even for a backdated diary. Story time also bounds scheduled posts.
+class _BranchTime {
+  _BranchTime(this.created, this.storyUntil);
+  final DateTime created;
+  final DateTime? storyUntil;
+
+  static DateTime? storyEnd(
+    List<ChatMessage> messages,
+    Map<int, _Row> metadata,
+    Map<int, ChatMessageMetadata> cached,
+  ) {
+    for (final message in messages.reversed) {
+      final id = message.id;
+      final row = metadata[id];
+      final parsed = MetadataParser.parse(message.content);
+      final date = (row?['date'] as String?) ?? cached[id]?.date ?? parsed.date;
+      final time = (row?['time'] as String?) ?? cached[id]?.time ?? parsed.time;
+      final instant = DateFormatter.parseMetadataDateTime(
+        date?.replaceAll('-', '.'),
+        time,
+      );
+      if (instant == null) continue;
+      if (time == null || !RegExp(r'^\d{1,2}:\d{2}$').hasMatch(time)) {
+        return DateTime(instant.year, instant.month, instant.day + 1);
+      }
+      return instant.add(const Duration(minutes: 1));
+    }
+    return null;
+  }
+
+  bool after(Object? value) =>
+      value is String && (DateTime.tryParse(value)?.isAfter(created) ?? true);
+
+  bool includes(_Row row) {
+    if (after(row['created_at'])) return false;
+    final until = storyUntil;
+    final date = row['date'] as String?;
+    if (date != null && until != null) {
+      final day = DateFormatter.parseMetadataDateTime(
+        date.replaceAll('-', '.'),
+        null,
+      );
+      return day == null || day.isBefore(until);
+    }
+    final time = row['time'] as String?;
+    if (time == null) return true;
+    final stamp = DateTime.tryParse(time);
+    if (until != null) return stamp != null && stamp.isBefore(until);
+    // Pre-v70 comments have only a displayed date. When there is no scene
+    // clock, use that date as the sole available estimate.
+    return row['created_at'] != null ||
+        (stamp != null && !stamp.isAfter(created));
   }
 }

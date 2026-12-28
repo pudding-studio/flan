@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:sqflite/sqflite.dart';
 
 import '../../database/database_helper.dart';
+import '../../database/trash_schema.dart';
 import '../../database/prompt_persistence.dart';
 import '../../models/prompt/auxiliary_history.dart';
 import '../../utils/log_redaction.dart';
@@ -109,6 +110,8 @@ class WebBackupService {
     );
     final expected = await _tables(db);
     if (backupSchemaVersion < 58) expected.remove('auxiliary_prompts');
+    final legacyTrash = backupSchemaVersion < 70 && !tables.containsKey('trash_items');
+    if (legacyTrash) expected.removeAll(TrashSchema.names);
     if (tables.length != expected.length ||
         !expected.containsAll(tables.keys)) {
       throw const FormatException('Incomplete backup tables');
@@ -117,6 +120,11 @@ class WebBackupService {
     if (!await confirm(createdAt)) return null;
     await BackupPreferences.restore(prefs, (apply) async {
       await db.transaction((txn) async {
+        if (legacyTrash) {
+          for (final name in TrashSchema.names) {
+            await txn.delete(name);
+          }
+        }
         for (final name in expected) {
           final rows = tables[name];
           if (rows is! List) throw FormatException('Invalid table: $name');
@@ -167,6 +175,7 @@ class WebBackupService {
         if (backupSchemaVersion < 63) {
           await PromptPersistence.markLegacyEdits(txn);
         }
+        await TrashSchema.reserveIds(txn);
         await apply();
       });
     });

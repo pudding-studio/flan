@@ -52,7 +52,8 @@ class ChatGeneration {
   final _db = DatabaseHelper.instance;
   final _autoSummaryService = AutoSummaryService();
 
-  Future<ChatMessage> _saveUser(GenerationTask task, String text) async {
+  Future<ChatMessage> _saveUser(GenerationTask task, String draft) async {
+    final text = draft.trim();
     // Fetch and prepend unused favorite community posts
     final favoritePosts = await _db.readUnusedFavoritePosts(task.room);
     String favoritePrefix = '';
@@ -68,7 +69,7 @@ class ChatGeneration {
     }
 
     String combinedUserMessage;
-    late final ChatMessage sent;
+    late final ChatMessage outgoing;
 
     // Safety net: if the user added CharacterBook entries AFTER the chat
     // room was created (room creation already seeds, but later-added books
@@ -98,13 +99,11 @@ class ChatGeneration {
         combinedUserMessage,
         tokenizer: tokenizer,
       );
-      final updatedUserMessage = lastUserMessage.copyWith(
+      outgoing = lastUserMessage.copyWith(
         content: combinedUserMessage,
         tokenCount: tokenCount,
         editedAt: DateTime.now(),
       );
-      await _db.updateChatMessage(updatedUserMessage);
-      sent = updatedUserMessage;
     } else {
       combinedUserMessage =
           favoritePrefix.isNotEmpty ? '$favoritePrefix\n\n$text' : text;
@@ -112,23 +111,19 @@ class ChatGeneration {
         combinedUserMessage,
         tokenizer: tokenizer,
       );
-      final userMessage = ChatMessage(
+      outgoing = ChatMessage(
         chatRoomId: task.room,
         role: MessageRole.user,
         content: combinedUserMessage,
         tokenCount: tokenCount,
       );
-      sent = userMessage.copyWith(id: await _db.createChatMessage(userMessage));
     }
 
+    final id = await _db.saveOutgoingMessage(
+      outgoing, draft, favoritePosts.map((post) => post.id!),
+    );
+    final sent = outgoing.copyWith(id: id);
     await task.sent(sent);
-    // Mark favorite posts as used
-    if (favoritePosts.isNotEmpty) {
-      await _db.markFavoritePostsAsUsed(
-        favoritePosts.map((p) => p.id!).toList(),
-      );
-    }
-
     return sent;
   }
 
