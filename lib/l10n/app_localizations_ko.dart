@@ -618,6 +618,45 @@ class AppLocalizationsKo extends AppLocalizations {
   String get settingsAppInfo => '앱 정보';
 
   @override
+  String get playUpdateCheck => '업데이트 확인';
+
+  @override
+  String get playUpdateChecking => 'Google Play에서 업데이트를 확인하고 있어요.';
+
+  @override
+  String get playUpdateCurrent => '최신 버전을 사용 중이에요.';
+
+  @override
+  String get playUpdateAvailable => 'Flan 새 버전이 있어요.';
+
+  @override
+  String get playUpdateDownload => '업데이트';
+
+  @override
+  String get playUpdateDownloading => '새 버전을 다운로드하는 동안 계속 사용할 수 있어요.';
+
+  @override
+  String get playUpdateReady => '다시 시작하면 새 버전이 설치돼요.';
+
+  @override
+  String get playUpdateBusy => '생성이 끝나면 다시 시작할 수 있어요.';
+
+  @override
+  String get playUpdateRestart => '다시 시작';
+
+  @override
+  String get playUpdateInstalling => '업데이트를 설치하고 있어요.';
+
+  @override
+  String get playUpdateLater => '나중에';
+
+  @override
+  String get playUpdateFailed => '업데이트를 완료하지 못했어요.';
+
+  @override
+  String get playUpdateUnavailable => 'Google Play에서 업데이트를 확인할 수 없어요.';
+
+  @override
   String settingsAppInfoSubtitle(String version) {
     return '버전 $version';
   }

@@ -11,6 +11,7 @@ import '../../providers/message_send_key_provider.dart';
 import '../../providers/context_pdf_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/common/common_appbar.dart';
+import '../../widgets/play_update_notice.dart';
 import '../../widgets/settings/reply_notification_settings.dart';
 import '../tutorial/tutorial_screen.dart';
 import 'api_key_screen.dart';
@@ -45,7 +46,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final packageInfo = await PackageInfo.fromPlatform();
     if (!mounted) return;
     setState(() {
-      _version = packageInfo.version;
+      _version = packageInfo.buildNumber.isEmpty
+          ? packageInfo.version
+          : '${packageInfo.version}+${packageInfo.buildNumber}';
     });
   }
   @override
@@ -444,6 +447,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _showAboutDialog(l10n);
             },
           ),
+          const PlayUpdateNotice(inSettings: true),
           _buildListTile(
             icon: Icons.description,
             title: l10n.settingsTermsOfService,

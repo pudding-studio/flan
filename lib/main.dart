@@ -30,8 +30,10 @@ import 'providers/sound_notification_provider.dart';
 import 'database/database_helper.dart';
 import 'database/trash_store.dart';
 import 'services/default_seeder_service.dart';
+import 'services/play_updates.dart';
 import 'screens/tutorial/tutorial_screen.dart';
 import 'widgets/app_startup.dart';
+import 'widgets/play_update_notice.dart';
 
 // Firebase + Crashlytics are only wired up for mobile and web.
 // Desktop (Windows/Linux/macOS) has no firebase_options entry and
@@ -159,6 +161,8 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => MessageSendKeyProvider()),
         ChangeNotifierProvider(create: (_) => SoundNotificationProvider()),
         ChangeNotifierProvider(create: (_) => ContextPdfProvider()),
+        if (kReleaseMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+          ChangeNotifierProvider(create: (_) => PlayUpdates()),
       ],
       child: const _AppView(),
     );
@@ -251,7 +255,12 @@ class _MainScreenState extends State<MainScreen> {
     }
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      body: _screens[_currentIndex],
+      body: Column(
+        children: [
+          Expanded(child: _screens[_currentIndex]),
+          if (_currentIndex != 2) const PlayUpdateNotice(),
+        ],
+      ),
       bottomNavigationBar: Container(
         color: Theme.of(context).colorScheme.surfaceContainer,
         padding: const EdgeInsets.only(bottom: AppTheme.navBarBottomPadding),
