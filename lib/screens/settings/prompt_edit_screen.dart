@@ -9,6 +9,9 @@ import '../../models/prompt/prompt_item.dart';
 import '../../models/prompt/prompt_item_folder.dart';
 import '../../models/prompt/prompt_parameters.dart';
 import '../../services/prompt_translation_service.dart';
+import '../../services/prompt_output_format.dart';
+import '../../services/prompt_log_merge.dart';
+import '../../widgets/settings/prompt_log_import.dart';
 import '../../utils/common_dialog.dart';
 import '../../widgets/common/common_custom_text_field.dart';
 import '../../widgets/common/common_appbar.dart';
@@ -395,6 +398,108 @@ class _PromptEditScreenState extends State<PromptEditScreen>
       if (item.order > maxOrder) maxOrder = item.order;
     }
     return maxOrder + 1;
+  }
+
+  bool _importingPrompt = false;
+
+  Future<void> _importPrompt(
+    PromptItem? target,
+    PromptPaste? paste, {
+    bool fromMain = false,
+  }) async {
+    if (!mounted ||
+        _importingPrompt ||
+        _isLoading ||
+        _isReadOnly ||
+        _isTranslating) {
+      return;
+    }
+    _importingPrompt = true;
+    final l = AppLocalizations.of(context);
+    final english = _selectedPromptLang == PromptLanguageTab.english;
+    final language = Localizations.localeOf(context).languageCode;
+    try {
+      final choice = await PromptLogImport.open(
+        context,
+        english: english,
+        paste: paste,
+        fromMain: fromMain,
+      );
+      if (!mounted || choice == null || _isLoading) return;
+      if (choice.plain && paste != null) {
+        final controllers = english
+            ? _contentEnglishControllers
+            : _contentControllers;
+        controllers[target?.id]?.value = paste.edited;
+        return;
+      }
+      final format = await PromptOutputFormat.main(language);
+      if (!mounted || _isLoading) return;
+      PromptItem draft(PromptItem item) => item.copyWith(
+        content: _contentControllers[item.id]!.text,
+        contentEnglish: _contentEnglishControllers[item.id]!.text,
+      );
+      final merged = mergeMainPrompt(
+        format: format,
+        folders: [
+          for (final folder in _folders)
+            folder.copyWith(items: folder.items.map(draft).toList()),
+        ],
+        standalone: _standaloneItems.map(draft).toList(),
+        messages: choice.messages,
+        english: english,
+        overwrite: choice.overwrite,
+        nextId: _getNextTempId,
+        target: target?.id,
+        insertAfter: paste?.wholeField == false,
+      );
+      if (merged == null) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: l.promptLogDuplicate,
+        );
+        return;
+      }
+      final old = [
+        ..._contentControllers.values,
+        ..._contentEnglishControllers.values,
+      ];
+      setState(() {
+        _folders
+          ..clear()
+          ..addAll(merged.folders);
+        _standaloneItems
+          ..clear()
+          ..addAll(merged.standalone);
+        _contentControllers.clear();
+        _contentEnglishControllers.clear();
+        for (final item in [
+          ..._standaloneItems,
+          for (final f in _folders) ...f.items,
+        ]) {
+          _contentControllers[item.id!] = TextEditingController(
+            text: item.content,
+          );
+          _contentEnglishControllers[item.id!] = TextEditingController(
+            text: item.contentEnglish,
+          );
+        }
+        _lastTranslatedNative.removeWhere(
+          (id, _) => !_contentControllers.containsKey(id),
+        );
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final controller in old) {
+          controller.dispose();
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(context: context, message: l.promptLogFailed);
+      }
+    } finally {
+      _importingPrompt = false;
+    }
   }
 
   void _addItem(PromptItemFolder? folder) {
@@ -789,6 +894,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
               onDeleteFolder: _deleteFolder,
               onAddItem: _addItem,
               onAddFolder: _addFolder,
+              onImportPrompt: _importPrompt,
               onMoveItemToFolder: _moveItemToFolder,
               onMoveItemOutOfFolder: _moveItemOutOfFolder,
               onReorderItem: _reorderItem,

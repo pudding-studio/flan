@@ -52,6 +52,92 @@ class AppLocalizationsEn extends AppLocalizations {
   String get risuPause => 'Pause';
 
   @override
+  String get promptLogPaste => 'Paste log';
+
+  @override
+  String get promptCopyMain => 'Import from main';
+
+  @override
+  String get promptCopyPick => 'Choose a main prompt';
+
+  @override
+  String get promptCopyHelp =>
+      'Check an item and choose its options below. Only the selected roles and text in both languages are copied.';
+
+  @override
+  String get promptCopySummaryHelp =>
+      'Check an item and choose its options below. The main prompt’s active language is used.';
+
+  @override
+  String get promptCopyEmpty => 'No items to copy. Choose another prompt.';
+
+  @override
+  String get promptCopyNoBody => 'This choice has no text and will be skipped.';
+
+  @override
+  String get promptCopyIf => 'IF condition';
+
+  @override
+  String get promptCopyKeep => 'Keep original';
+
+  @override
+  String get promptCopyTrue => 'True';
+
+  @override
+  String get promptCopyFalse => 'False';
+
+  @override
+  String get promptLogHint =>
+      'Paste a request JSON or a log with System, User and Assistant labels.';
+
+  @override
+  String get promptLogInvalid =>
+      'No messages found. Check the roles and text in the log.';
+
+  @override
+  String get promptLogSkipped =>
+      'Empty messages and unsupported parts such as images and tool calls were skipped.';
+
+  @override
+  String get promptLogKeep =>
+      'The output format goes last. You can move or edit it after import.';
+
+  @override
+  String get promptLogFormat => 'Output format';
+
+  @override
+  String get promptLogOverwrite => 'Replace';
+
+  @override
+  String get promptLogConfirm =>
+      'Replace the native and English messages? The output format and chat history blocks stay. Changes take effect when you save.';
+
+  @override
+  String get promptLogSummaryConfirm =>
+      'Replace the summary instructions? The summary target and output format stay. Closing the summary settings saves your changes.';
+
+  @override
+  String get promptLogAppend => 'Append';
+
+  @override
+  String get promptLogInsert => 'Split here';
+
+  @override
+  String get promptLogPlain => 'Paste as plain text';
+
+  @override
+  String promptLogCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get promptLogFailed => 'Could not import. Your draft is unchanged.';
+
+  @override
+  String get promptLogDuplicate =>
+      'The selection contains only the output format already in the prompt.';
+
+  @override
   String get commonRetry => 'Retry';
 
   @override

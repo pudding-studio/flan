@@ -7,6 +7,8 @@ import '../../models/prompt/auxiliary_catalog.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
+import '../../services/prompt_output_format.dart';
+import 'prompt_log_import.dart';
 import '../../screens/settings/auxiliary_preview_screen.dart';
 import '../../screens/settings/auxiliary_history_screen.dart';
 import '../../services/prompt_translation_service.dart';
@@ -19,16 +21,19 @@ part 'auxiliary_preset_controls.dart';
 
 class _MessageDraft {
   AuxiliaryPromptRole role;
+  final bool isOutputFormat;
   final TextEditingController native;
   final TextEditingController english;
 
   _MessageDraft(AuxiliaryPromptMessage message)
     : role = message.role,
+      isOutputFormat = message.isOutputFormat,
       native = TextEditingController(text: message.contentNative),
       english = TextEditingController(text: message.contentEnglish);
 
   AuxiliaryPromptMessage toMessage() => AuxiliaryPromptMessage(
     role: role,
+    isOutputFormat: isOutputFormat,
     contentNative: native.text,
     contentEnglish: english.text,
   );
@@ -302,6 +307,7 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   AuxiliaryPrompt _snapshot() => AuxiliaryPrompt(
     key: widget.promptKey,
     role: _drafts.first.role,
+    isOutputFormat: _drafts.first.isOutputFormat,
     generation: _generation,
     contentNative: _drafts.first.native.text,
     contentEnglish: _drafts.first.english.text,
@@ -386,6 +392,61 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
       showRequestError(context, e, l10n.auxTranslateFailed(e.toString()));
     } finally {
       if (mounted) setState(() => _translating = null);
+    }
+  }
+
+  Future<void> _importPrompt({
+    _MessageDraft? target,
+    PromptPaste? paste,
+    bool fromMain = false,
+  }) async {
+    if (!mounted || _busy) return;
+    final l = AppLocalizations.of(context);
+    final english = _showEnglish;
+    setState(() => _managing = true);
+    try {
+      final choice = await PromptLogImport.open(
+        context,
+        english: english,
+        paste: paste,
+        fromMain: fromMain,
+      );
+      if (!mounted || choice == null) return;
+      if (choice.plain && target != null && paste != null) {
+        (english ? target.english : target.native).value = paste.edited;
+        _changed();
+        return;
+      }
+      final format = await PromptOutputFormat.auxiliary(widget.promptKey);
+      if (!mounted) return;
+      final current = _drafts.map((draft) => draft.toMessage()).toList();
+      final updated = format.mergeAuxiliary(
+        existing: current,
+        messages: choice.messages,
+        english: english,
+        overwrite: choice.overwrite,
+        at: target == null ? null : _drafts.indexOf(target),
+        insertAfter: paste?.wholeField == false,
+      );
+      if (identical(current, updated)) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: l.promptLogDuplicate,
+        );
+        return;
+      }
+      setState(() {
+        _clearDrafts();
+        _drafts.addAll(updated.map(_MessageDraft.new));
+      });
+      _changed();
+      if (choice.overwrite && _scroll.hasClients) _scroll.jumpTo(0);
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(context: context, message: l.promptLogFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _managing = false);
     }
   }
 
@@ -513,7 +574,11 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
                     setState(() => _showEnglish = selection.single);
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                PromptImportActions(
+                  onImport: _busy ? null : (fromMain) => _importPrompt(fromMain: fromMain),
+                ),
+                const SizedBox(height: 8),
                 Text(
                   l10n.auxMessageHelp,
                   style: Theme.of(context).textTheme.bodySmall,
@@ -579,6 +644,9 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
         children: [
           Row(
             children: [
+              if (draft.isOutputFormat)
+                Tooltip(message: l10n.promptLogFormat,
+                  child: const Icon(Icons.shield_outlined, size: 18)),
               Text('${index + 1}. '),
               Expanded(
                 child: Semantics(
@@ -649,6 +717,9 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
             key: ValueKey('aux-text-$index-$_showEnglish'),
             controller: _showEnglish ? draft.english : draft.native,
             readOnly: _busy,
+            inputFormatters: [
+              PromptPasteFormatter((paste) => _importPrompt(target: draft, paste: paste)),
+            ],
             onChanged: (_) => _changed(),
             minLines: 5,
             maxLines: 13,

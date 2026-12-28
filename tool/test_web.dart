@@ -21,6 +21,7 @@ const _suites = [
   'generation_tasks',
   'metadata_parser',
   'model_routing',
+  'prompt_log',
   'provider_retry',
   'reply_notification',
   'retired_models',

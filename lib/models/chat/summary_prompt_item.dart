@@ -26,6 +26,7 @@ class SummaryPromptItem {
   final String content;
   final String? name;
   final int order;
+  final bool isOutputFormat;
   bool isExpanded;
 
   SummaryPromptItem({
@@ -33,6 +34,7 @@ class SummaryPromptItem {
     this.content = '',
     this.name,
     this.order = 0,
+    this.isOutputFormat = false,
     this.isExpanded = false,
   });
 
@@ -44,6 +46,7 @@ class SummaryPromptItem {
       ),
       content: json['content'] as String? ?? '',
       name: json['name'] as String?,
+      isOutputFormat: json['isOutputFormat'] == true,
       order: json['order'] as int? ?? 0,
       isExpanded: json['isExpanded'] as bool? ?? false,
     );
@@ -54,6 +57,7 @@ class SummaryPromptItem {
       'role': role.name,
       'content': content,
       'name': name,
+      if (isOutputFormat) 'isOutputFormat': true,
       'order': order,
       'isExpanded': isExpanded,
     };
@@ -68,6 +72,7 @@ class SummaryPromptItem {
   }) {
     return SummaryPromptItem(
       role: role ?? this.role,
+      isOutputFormat: isOutputFormat,
       content: content ?? this.content,
       name: name ?? this.name,
       order: order ?? this.order,

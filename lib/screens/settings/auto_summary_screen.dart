@@ -14,6 +14,9 @@ import '../../models/chat/auto_summary_settings.dart';
 import '../../models/chat/summary_prompt_item.dart';
 import '../../models/prompt/prompt_parameters.dart';
 import '../../utils/common_dialog.dart';
+import '../../services/prompt_log_merge.dart';
+import '../../services/prompt_output_format.dart';
+import '../../widgets/settings/prompt_log_import.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../widgets/common/common_edit_text.dart';
 import '../../widgets/common/common_editable_expandable_item.dart';
@@ -192,9 +195,64 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
   void _syncContentFromControllers() {
     for (int i = 0; i < _promptItems.length; i++) {
       final controller = _itemContentControllers[i];
-      if (controller != null && _promptItems[i].role != SummaryPromptRole.summary) {
-        _promptItems[i] = _promptItems[i].copyWith(content: controller.text);
+      final item = _promptItems[i];
+      _promptItems[i] = item.copyWith(
+        order: i,
+        content: item.role == SummaryPromptRole.summary ? null : controller?.text,
+      );
+    }
+  }
+
+  bool _importingPrompt = false;
+
+  Future<void> _importPrompt({
+    int? index,
+    PromptPaste? paste,
+    bool fromMain = false,
+  }) async {
+    if (!mounted || _importingPrompt || _isLoading) return;
+    final l = AppLocalizations.of(context);
+    _importingPrompt = true;
+    try {
+      final choice = await PromptLogImport.open(
+        context,
+        english: null,
+        paste: paste,
+        fromMain: fromMain,
+      );
+      if (!mounted || choice == null) return;
+      if (choice.plain && index != null && paste != null) {
+        _itemContentControllers[index]?.value = paste.edited;
+        return;
       }
+      final format = await PromptOutputFormat.summary();
+      if (!mounted) return;
+      _syncContentFromControllers();
+      final merged = mergeSummaryPrompt(
+        format: format,
+        items: _promptItems,
+        messages: choice.messages,
+        overwrite: choice.overwrite,
+        target: index,
+        insertAfter: paste?.wholeField == false,
+      );
+      if (merged == null) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: l.promptLogDuplicate,
+        );
+        return;
+      }
+      setState(() {
+        _promptItems = merged;
+        _buildContentControllers();
+      });
+    } catch (_) {
+      if (mounted) {
+        CommonDialog.showSnackBar(context: context, message: l.promptLogFailed);
+      }
+    } finally {
+      _importingPrompt = false;
     }
   }
 
@@ -553,32 +611,32 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CommonInfoBox(
-            message: l10n.autoSummaryPromptHelp,
-          ),
-          const SizedBox(height: 8),
           Expanded(
-            child: _promptItems.isEmpty
-                ? Center(
-                    child: Text(
-                      l10n.autoSummaryNoItems,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.5),
-                          ),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: _promptItems.length + 1,
-                    itemBuilder: (context, index) {
-                      if (index < _promptItems.length) {
-                        return _buildDraggablePromptItem(index);
-                      }
-                      return _buildDropSlot(_promptItems.length);
-                    },
-                  ),
+            child: ListView.builder(
+              itemCount: _promptItems.length + 2,
+              itemBuilder: (context, slot) {
+                if (slot == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CommonInfoBox(message: l10n.autoSummaryPromptHelp),
+                      const SizedBox(height: 8),
+                      PromptImportActions(
+                        onImport: (fromMain) => _importPrompt(fromMain: fromMain),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  );
+                }
+                if (_promptItems.isEmpty) {
+                  return Center(child: Text(l10n.autoSummaryNoItems));
+                }
+                final index = slot - 1;
+                return index < _promptItems.length
+                    ? _buildDraggablePromptItem(index)
+                    : _buildDropSlot(index);
+              },
+            ),
           ),
           const SizedBox(height: 16),
           Row(
@@ -669,7 +727,7 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
               child: Row(
                 children: [
                   Icon(
-                    _getRoleIcon(item.role),
+                    item.isOutputFormat ? Icons.shield_outlined : _getRoleIcon(item.role),
                     size: UIConstants.iconSizeMedium,
                     color: Theme.of(context).colorScheme.secondary,
                   ),
@@ -699,7 +757,7 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
     return CommonEditableExpandableItem(
       key: ValueKey('prompt_item_$index'),
       icon: Icon(
-        _getRoleIcon(item.role),
+        item.isOutputFormat ? Icons.shield_outlined : _getRoleIcon(item.role),
         size: UIConstants.iconSizeMedium,
         color: Theme.of(context).colorScheme.secondary,
       ),
@@ -792,6 +850,9 @@ class _AutoSummaryScreenState extends State<AutoSummaryScreen>
             const SizedBox(height: 6),
             CommonEditText(
               controller: _itemContentControllers[index],
+              inputFormatters: [
+                PromptPasteFormatter((paste) => _importPrompt(index: index, paste: paste)),
+              ],
               hintText: AppLocalizations.of(context).autoSummaryItemPromptHint,
               size: CommonEditTextSize.small,
               maxLines: null,

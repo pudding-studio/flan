@@ -12,6 +12,7 @@ import '../../../widgets/common/common_edit_text.dart';
 import '../../../widgets/common/common_empty_state.dart';
 import '../../../widgets/common/common_segmented_button.dart';
 import '../../../widgets/common/common_title_medium.dart';
+import '../../../widgets/settings/prompt_log_import.dart';
 import 'prompt_conditions_section.dart';
 
 enum PromptLanguageTab { native, english }
@@ -32,6 +33,7 @@ class PromptItemsTab extends StatefulWidget {
   final void Function(PromptItemFolder) onDeleteFolder;
   final void Function(PromptItemFolder? folder) onAddItem;
   final VoidCallback onAddFolder;
+  final void Function(PromptItem?, PromptPaste?, {bool fromMain}) onImportPrompt;
   final void Function(PromptItem item, PromptItemFolder? fromFolder, PromptItemFolder toFolder) onMoveItemToFolder;
   final void Function(PromptItem item, PromptItemFolder fromFolder) onMoveItemOutOfFolder;
   final void Function(PromptItem item, int targetIndex, PromptItemFolder? folder) onReorderItem;
@@ -65,6 +67,7 @@ class PromptItemsTab extends StatefulWidget {
     required this.onDeleteFolder,
     required this.onAddItem,
     required this.onAddFolder,
+    required this.onImportPrompt,
     required this.onMoveItemToFolder,
     required this.onMoveItemOutOfFolder,
     required this.onReorderItem,
@@ -111,6 +114,11 @@ class _PromptItemsTabState extends State<PromptItemsTab> {
             ),
           ),
           const SizedBox(height: 8),
+          if (!widget.readOnly)
+            PromptImportActions(
+              onImport: widget.isTranslating ? null
+                  : (fromMain) => widget.onImportPrompt(null, null, fromMain: fromMain),
+            ),
           CommonDraggableFolderList<PromptItemFolder, PromptItem>(
             folders: widget.folders,
             standaloneItems: widget.standaloneItems,
@@ -168,7 +176,7 @@ class _PromptItemsTabState extends State<PromptItemsTab> {
       icon: Stack(
         children: [
           Icon(
-            _getRoleIcon(item.role),
+            item.isOutputFormat ? Icons.shield_outlined : _getRoleIcon(item.role),
             size: UIConstants.iconSizeMedium,
             color: isVisuallyEnabled
                 ? Theme.of(context).colorScheme.secondary
@@ -296,6 +304,10 @@ class _PromptItemsTabState extends State<PromptItemsTab> {
               controller: widget.selectedLanguage == PromptLanguageTab.english
                   ? widget.contentEnglishControllers[item.id]
                   : widget.contentControllers[item.id],
+              inputFormatters: [
+                if (!widget.readOnly && !widget.isTranslating)
+                  PromptPasteFormatter((paste) => widget.onImportPrompt(item, paste)),
+              ],
               hintText: l10n.promptItemsPromptHint,
               size: CommonEditTextSize.small,
               maxLines: null,

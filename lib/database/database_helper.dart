@@ -40,7 +40,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 72;
+  static const schemaVersion = 73;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -111,6 +111,7 @@ class DatabaseHelper {
     (table: 'character_books', column: 'one_line_description', def: 'TEXT'),
     (table: 'character_books', column: 'auto_summary_insert', def: 'INTEGER NOT NULL DEFAULT 1'),
     (table: 'prompt_items', column: 'name', def: 'TEXT'),
+    (table: 'prompt_items', column: 'is_output_format', def: 'INTEGER NOT NULL DEFAULT 0'),
     (table: 'prompt_items', column: 'folder_id', def: 'INTEGER'),
     (table: 'prompt_items', column: 'enabled', def: 'INTEGER NOT NULL DEFAULT 1'),
     (table: 'prompt_items', column: 'chat_setting_mode', def: "TEXT DEFAULT 'basic'"),
@@ -333,6 +334,7 @@ class DatabaseHelper {
         chat_prompt_id $intType,
         folder_id INTEGER,
         role $textType DEFAULT 'system',
+        is_output_format INTEGER NOT NULL DEFAULT 0,
         content $textTypeNullable,
         content_english $textTypeNullable,
         name $textTypeNullable,
@@ -758,6 +760,7 @@ class DatabaseHelper {
         updated_at $textType,
         role TEXT NOT NULL DEFAULT 'system',
         additional_messages TEXT NOT NULL DEFAULT '[]',
+        is_output_format INTEGER NOT NULL DEFAULT 0,
         catalog TEXT NOT NULL DEFAULT '{}',
         generation TEXT NOT NULL DEFAULT '{}',
         revisions TEXT NOT NULL DEFAULT '{}'
@@ -1767,6 +1770,12 @@ class DatabaseHelper {
       await _ensureColumn(db, 'chat_rooms', 'risu_vars', 'TEXT');
       await _ensureColumn(db, 'chat_messages', 'risu_vars', 'TEXT');
     }
+    if (oldVersion < 73) {
+      // auxiliary_prompts is created after the v53 column sweep.
+      for (final table in ['prompt_items', 'auxiliary_prompts']) {
+        await _ensureColumn(db, table, 'is_output_format', 'INTEGER NOT NULL DEFAULT 0');
+      }
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2355,11 +2364,12 @@ class DatabaseHelper {
     }).toList();
   }
 
-  Future<List<ChatPrompt>> readAllChatPrompts() async {
+  Future<List<ChatPrompt>> readAllChatPrompts({bool includeItems = true}) async {
     final db = await database;
     const orderBy = 'is_default DESC, `order` ASC, created_at DESC';
     final result = await db.query('chat_prompts', orderBy: orderBy);
     final prompts = result.map((map) => ChatPrompt.fromMap(map)).toList();
+    if (!includeItems) return prompts;
 
     for (var prompt in prompts) {
       final items = await readOrderedPromptItems(prompt.id!);
@@ -4044,7 +4054,7 @@ class DatabaseHelper {
     // Generation never needs to read previous prompts.
     final rows = await db.query('auxiliary_prompts',
         columns: const ['id', 'prompt_key', 'content_native','content_english',
-          'use_english','updated_at','role','additional_messages','generation','catalog'],
+          'use_english','updated_at','role','is_output_format','additional_messages','generation','catalog'],
         where: 'prompt_key = ?', whereArgs: [key.storageKey]);
     return rows.isEmpty ? null : AuxiliaryCatalog.fromRow(rows.single);
   }

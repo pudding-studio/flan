@@ -2,6 +2,7 @@ import 'package:flan/database/database_helper.dart';
 import 'package:flan/database/prompt_persistence.dart';
 import 'package:flan/l10n/app_localizations.dart';
 import 'package:flan/models/chat/chat_room.dart';
+import 'package:flan/models/chat/summary_prompt_item.dart';
 import 'package:flan/models/prompt/chat_prompt.dart';
 import 'package:flan/models/prompt/prompt_condition.dart';
 import 'package:flan/models/prompt/prompt_condition_option.dart';
@@ -10,9 +11,12 @@ import 'package:flan/models/prompt/prompt_condition_preset_value.dart';
 import 'package:flan/models/prompt/prompt_item.dart';
 import 'package:flan/models/prompt/prompt_item_folder.dart';
 import 'package:flan/models/prompt/prompt_regex_rule.dart';
+import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/providers/tokenizer_provider.dart';
+import 'package:flan/screens/settings/auto_summary_screen.dart';
 import 'package:flan/screens/settings/prompt_edit_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -51,6 +55,167 @@ void main() {
       await tester.tap(find.byIcon(Icons.check).first);
       await tester.pumpAndSettle();
       expect(find.text('프롬프트 이름을 입력해주세요'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'main editor imports copied Flan request with a final editable status',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          return {
+            'text':
+                'POST https://example.invalid\n\nContent-Type: application/json\n\n'
+                '{"systemInstruction":{"parts":[{"text":"rules"}]},"contents":['
+                '{"role":"user","parts":[{"text":"ask"}]},{"role":"model","parts":[{"text":"answer"}]}]}',
+          };
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      Future<void> waitFor(Finder finder) async {
+        for (int i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(finder, findsWidgets);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => TokenizerProvider(),
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('ko'),
+            home: const Scaffold(body: Text('home')),
+            initialRoute: '/edit',
+            routes: {'/edit': (_) => const PromptEditScreen()},
+          ),
+        ),
+      );
+      await waitFor(find.byIcon(Icons.check));
+      await tester.enterText(find.byType(TextField).first, 'From log');
+      await tester.tap(find.text('프롬프트').first);
+      await tester.pumpAndSettle();
+      final button = find.text('로그 붙여넣기');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('덮어쓰기'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('덮어쓰기'),
+            )
+            .last,
+      );
+      await waitFor(find.byIcon(Icons.shield_outlined));
+      await tester.tap(find.byIcon(Icons.check).first);
+      await waitFor(find.text('home'));
+      await tester.runAsync(() async {
+        final saved = (await helper.readAllChatPrompts()).singleWhere(
+          (p) => p.name == 'From log',
+        );
+        final items = await helper.readOrderedPromptItems(saved.id!);
+        expect(items.map((i) => i.role), [
+          PromptRole.system,
+          PromptRole.user,
+          PromptRole.assistant,
+          PromptRole.chat,
+          PromptRole.system,
+        ]);
+        expect(items.take(3).map((i) => i.content), ['rules', 'ask', 'answer']);
+        expect(items.last.isOutputFormat, isTrue);
+        expect(items.last.content, contains('【📍|'));
+        expect(items.last.contentEnglish, contains('Status Window'));
+      });
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'summary overwrite keeps the dynamic target and format on close',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          return {'text': 'System: rules\nUser: question\nAssistant: answer'};
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      Future<void> waitFor(Finder finder) async {
+        for (int i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+        expect(finder, findsWidgets);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => ChatModelSettingsProvider(),
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('ko'),
+            home: const Scaffold(body: Text('done')),
+            initialRoute: '/summary',
+            routes: {'/summary': (_) => const AutoSummaryScreen(chatRoomId: 0)},
+          ),
+        ),
+      );
+      await waitFor(find.text('프롬프트'));
+      await tester.tap(find.text('프롬프트').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('로그 붙여넣기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('로그 붙여넣기'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('덮어쓰기'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('덮어쓰기'),
+            )
+            .last,
+      );
+      await waitFor(find.text('메인에서 가져오기'));
+      await tester.tap(find.byIcon(Icons.close).first);
+      await waitFor(find.text('done'));
+      final stored =
+          (await tester.runAsync(() => helper.getAutoSummarySettings(0)))!;
+      final items = SummaryPromptItem.listFromJson(stored.summaryPromptItems);
+      expect(items.take(3).map((i) => i.content), [
+        'rules',
+        'question',
+        'answer',
+      ]);
+      expect(items[3].role, SummaryPromptRole.summary);
+      expect(items.last.isOutputFormat, isTrue);
+      expect(items.last.content, contains('## Summary Format'));
+      expect(tester.takeException(), isNull);
     },
   );
 

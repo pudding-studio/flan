@@ -52,6 +52,88 @@ class AppLocalizationsJa extends AppLocalizations {
   String get risuPause => '一時停止';
 
   @override
+  String get promptLogPaste => 'ログを貼り付け';
+
+  @override
+  String get promptCopyMain => 'メインから取り込む';
+
+  @override
+  String get promptCopyPick => 'メインプロンプトを選択';
+
+  @override
+  String get promptCopyHelp =>
+      '項目をチェックし、その下で条件を選んでください。選んだロールと両言語の本文だけをコピーします。';
+
+  @override
+  String get promptCopySummaryHelp =>
+      '項目をチェックし、その下で条件を選んでください。メインの使用言語でコピーします。';
+
+  @override
+  String get promptCopyEmpty => '取り込める項目がありません。別のプロンプトを選んでください。';
+
+  @override
+  String get promptCopyNoBody => 'この選択には本文がないため除外されます。';
+
+  @override
+  String get promptCopyIf => 'IF 条件';
+
+  @override
+  String get promptCopyKeep => '原文を保持';
+
+  @override
+  String get promptCopyTrue => '真';
+
+  @override
+  String get promptCopyFalse => '偽';
+
+  @override
+  String get promptLogHint =>
+      'リクエストの JSON または System、User、Assistant で区切ったログを貼り付けてください。';
+
+  @override
+  String get promptLogInvalid => 'メッセージが見つかりません。役割と本文を確認してください。';
+
+  @override
+  String get promptLogSkipped => '空のメッセージや画像、ツール呼び出しなどの非対応部分を除きました。';
+
+  @override
+  String get promptLogKeep => '出力形式は末尾に配置されます。後で移動や編集ができます。';
+
+  @override
+  String get promptLogFormat => '出力形式';
+
+  @override
+  String get promptLogOverwrite => '上書き';
+
+  @override
+  String get promptLogConfirm =>
+      'このタブの母語と英語の本文を置き換えますか？出力形式とチャット履歴項目は残ります。保存するまで反映されません。';
+
+  @override
+  String get promptLogSummaryConfirm =>
+      '要約の指示を置き換えますか？要約対象と出力形式は残り、要約設定画面を閉じると保存されます。';
+
+  @override
+  String get promptLogAppend => '追加';
+
+  @override
+  String get promptLogInsert => 'ここで分割';
+
+  @override
+  String get promptLogPlain => 'テキストのまま貼り付け';
+
+  @override
+  String promptLogCount(int count) {
+    return '$count 件選択中';
+  }
+
+  @override
+  String get promptLogFailed => '取り込めませんでした。元の内容は保持されています。';
+
+  @override
+  String get promptLogDuplicate => '選択されたのは保持済みの出力形式だけです。';
+
+  @override
   String get commonRetry => '再試行';
 
   @override

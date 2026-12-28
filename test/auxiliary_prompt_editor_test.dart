@@ -1,11 +1,20 @@
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/database/prompt_persistence.dart';
 import 'package:flan/l10n/app_localizations.dart';
-import 'package:flan/models/prompt/auxiliary_prompt.dart';
 import 'package:flan/models/character/character.dart';
+import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/models/prompt/chat_prompt.dart';
+import 'package:flan/models/prompt/prompt_condition.dart';
+import 'package:flan/models/prompt/prompt_condition_option.dart';
+import 'package:flan/models/prompt/prompt_condition_preset.dart';
+import 'package:flan/models/prompt/prompt_condition_preset_value.dart';
+import 'package:flan/models/prompt/prompt_item.dart';
+import 'package:flan/models/prompt/prompt_item_folder.dart';
 import 'package:flan/screens/settings/auxiliary_multi_prompt_edit_screen.dart';
 import 'package:flan/screens/settings/auxiliary_prompt_edit_screen.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_database.dart';
@@ -109,6 +118,251 @@ void main() {
     await _ready(tester);
     expect(find.byType(AlertDialog), findsOneWidget);
   }
+
+  testWidgets('copy only checked main options without changing the source', (
+    tester,
+  ) async {
+    final db = DatabaseHelper.instance;
+    final id =
+        (await tester.runAsync(
+          () async => PromptPersistence(await db.database).save(
+            prompt: ChatPrompt(name: 'Main source', useEnglishPrompt: true),
+            rules: [],
+            conditions: [
+              PromptCondition(
+                id: 1,
+                name: '시점',
+                type: ConditionType.singleSelect,
+                options: [
+                  PromptConditionOption(name: '1인칭'),
+                  PromptConditionOption(name: '3인칭'),
+                  PromptConditionOption(name: '없음'),
+                ],
+              ),
+              PromptCondition(
+                id: 2,
+                name: '시점자',
+                variableName: '시점자',
+                type: ConditionType.variable,
+                options: [
+                  PromptConditionOption(name: '{{user}}'),
+                  PromptConditionOption(name: '{{char}}'),
+                ],
+              ),
+            ],
+            presets: [
+              PromptConditionPreset(
+                isDefault: true,
+                name: 'default',
+                values: [
+                  PromptConditionPresetValue(conditionId: 1, value: '3인칭'),
+                  PromptConditionPresetValue(conditionId: 2, value: '{{user}}'),
+                ],
+              ),
+            ],
+            folders: [
+              PromptItemFolder(
+                name: '표현',
+                order: 0,
+                items: [
+                  PromptItem(
+                    name: 'First',
+                    role: PromptRole.user,
+                    content: '{{시점자}} {{#if night}}밤{{:else}}낮{{/if}}',
+                    contentEnglish:
+                        '{{시점자}} {{#if night}}night{{:else}}day{{/if}}',
+                    enableMode: EnableMode.conditional,
+                    conditionId: 1,
+                    conditionValue: '1인칭',
+                  ),
+                  PromptItem(
+                    name: 'Third',
+                    role: PromptRole.system,
+                    content: '3인칭 문장',
+                    contentEnglish: 'third',
+                    enableMode: EnableMode.conditional,
+                    conditionId: 1,
+                    conditionValue: '3인칭',
+                  ),
+                  PromptItem(
+                    name: 'Skip',
+                    role: PromptRole.assistant,
+                    content: 'Omit',
+                    contentEnglish: 'skip',
+                  ),
+                ],
+              ),
+            ],
+            standalone: [
+              PromptItem(
+                name: 'Chat',
+                role: PromptRole.chat,
+                content: 'live',
+                order: 1,
+              ),
+              PromptItem(
+                name: 'Edited format',
+                isOutputFormat: true,
+                role: PromptRole.system,
+                content: 'custom status',
+                order: 2,
+              ),
+            ],
+          ),
+        ))!;
+    await _open(tester, single: true, size: const Size(360, 640));
+    await _tap(tester, find.text('메인에서 가져오기'));
+    final picker = find.byKey(const ValueKey('prompt-main-source'));
+    for (var i = 0; i < 250 && picker.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await _tap(tester, picker);
+    await _tap(tester, find.text('Main source').last);
+    await _ready(tester);
+    expect(find.text('표현 › 시점'), findsOneWidget);
+    expect(find.text('3인칭 문장'), findsOneWidget);
+    expect(find.text('시점자'), findsNothing);
+    expect(find.text('0개 선택'), findsOneWidget);
+    final first = find.descendant(
+      of: find.byType(Card).first,
+      matching: find.byType(Checkbox),
+    );
+    await _tap(tester, first);
+    await _tap(tester, find.byType(DropdownButton<String>).first);
+    await _tap(tester, find.text('없음').last);
+    expect(find.textContaining('이 선택에는'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '추가'))
+          .onPressed,
+      isNull,
+    );
+    await _tap(tester, find.byType(DropdownButton<String>).first);
+    await _tap(tester, find.text('1인칭').last);
+    await _tap(tester, find.byType(DropdownButton<String>).last);
+    await _tap(tester, find.text('{{char}}').last);
+    await _tap(tester, find.text('거짓'));
+    expect(find.text('{{char}} 낮'), findsOneWidget);
+    await _tap(tester, find.text('덮어쓰기'));
+    await _tap(
+      tester,
+      find
+          .descendant(of: find.byType(AlertDialog), matching: find.text('덮어쓰기'))
+          .last,
+    );
+    expect(tester.widget<TextField>(_body(0)).controller!.text, '{{char}} 낮');
+    await _tap(tester, find.text('저장'));
+    final saved = (await tester.runAsync(() => _service.get(_generate)))!;
+    expect(saved.messages, hasLength(2));
+    expect(saved.messages.first.role, AuxiliaryPromptRole.user);
+    expect(saved.messages.first.contentEnglish, '{{char}} day');
+    expect(saved.messages.last.isOutputFormat, isTrue);
+    expect(saved.messages.last.contentNative, contains('[Post]'));
+    final source =
+        (await tester.runAsync(() => db.readOrderedPromptItems(id)))!;
+    expect(source, hasLength(5));
+    expect(source.first.content, contains('{{#if night}}'));
+    expect(source.first.conditionValue, '1인칭');
+    expect(source.last.content, 'custom status');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a split draft keeps a moved, edited format across save and overwrite',
+    (tester) async {
+      await _open(tester, single: true);
+      await tester.enterText(_body(0), '');
+      await tester.enterText(
+        _body(0),
+        'System: rules\nUser: ask\nModel: reply',
+      );
+      await _ready(tester);
+      await _tap(tester, find.text('여기에 나누기'));
+      await _ready(tester);
+      expect(tester.widget<TextField>(_body(1)).controller!.text, 'ask');
+      expect(
+        tester.widget<TextField>(_body(3)).controller!.text,
+        contains('[Post]'),
+      );
+      await tester.enterText(_body(3), 'custom format');
+      await _tap(tester, _actions(3));
+      await _tap(tester, find.text('위로 이동'));
+      await _tap(tester, find.text('저장'));
+      final saved = (await tester.runAsync(() => _service.get(_generate)))!;
+      expect(saved.messages[2].isOutputFormat, isTrue);
+      expect(saved.messages[2].contentNative, 'custom format');
+      expect(saved.messages.first.contentEnglish, 'Existing');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _open(tester, single: true);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          return {'text': '[User] new\n[Assistant] answer'};
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await _tap(tester, find.text('로그 붙여넣기'));
+      await _tap(tester, find.text('덮어쓰기'));
+      await _tap(tester, find.widgetWithText(TextButton, '취소'));
+      await _tap(tester, find.text('덮어쓰기'));
+      await _tap(
+        tester,
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('덮어쓰기'),
+            )
+            .last,
+      );
+      await _ready(tester);
+      expect(tester.widget<TextField>(_body(0)).controller!.text, 'new');
+      expect(tester.widget<TextField>(_body(1)).controller!.text, 'answer');
+      expect(
+        tester.widget<TextField>(_body(2)).controller!.text,
+        'custom format',
+      );
+      expect(_body(3), findsNothing);
+      final beforeSave =
+          (await tester.runAsync(() => _service.get(_generate)))!;
+      expect(beforeSave.messages, hasLength(4));
+      await _tap(tester, find.text('저장'));
+      final finalPrompt =
+          (await tester.runAsync(() => _service.get(_generate)))!;
+      expect(finalPrompt.messages.last.isOutputFormat, isTrue);
+      expect(finalPrompt.messages.last.contentEnglish, contains('[Post]'));
+      expect(finalPrompt.messages.map((m) => m.role), [
+        AuxiliaryPromptRole.user,
+        AuxiliaryPromptRole.assistant,
+        AuxiliaryPromptRole.system,
+      ]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cancel and paste as text leave the auxiliary message structure intact',
+    (tester) async {
+      await _open(tester, single: true);
+      const text = '[System] rules\n[User] literal';
+      await tester.enterText(_body(0), '');
+      await tester.enterText(_body(0), text);
+      await _ready(tester);
+      await _tap(tester, find.byType(CloseButton));
+      await _ready(tester);
+      expect(tester.widget<TextField>(_body(0)).controller!.text, isEmpty);
+      await tester.enterText(_body(0), text);
+      await _ready(tester);
+      await _tap(tester, find.byTooltip('일반 텍스트로 붙여넣기'));
+      expect(tester.widget<TextField>(_body(0)).controller!.text, text);
+      expect(_body(1), findsNothing);
+    },
+  );
 
   testWidgets(
     'generation controls reject invalid numbers and persist only after save',
