@@ -151,6 +151,11 @@ class GenerationTasks extends ChangeNotifier {
   static final instance = GenerationTasks._();
 
   final chatRevision = ValueNotifier<int>(0);
+  // Keep the first unseen reply even if the room was closed during generation.
+  final _unreadReplies = <int, int>{};
+  int? firstUnreadReply(int room) => _unreadReplies[room];
+  void markRepliesRead(int room) => _unreadReplies.remove(room);
+
   final _running = <GenerationKey, GenerationTask>{};
   final _failed = <GenerationKey, GenerationTask>{};
   final _observers = <GenerationKey, Set<GenerationListener>>{};
@@ -176,6 +181,9 @@ class GenerationTasks extends ChangeNotifier {
     Object? error,
   ]) async {
     if (event == GenerationEvent.saved && task.key.$2 == GenerationArea.chat) {
+      if (task.targetId == null && task.replyId != null) {
+        _unreadReplies.putIfAbsent(task.room, () => task.replyId!);
+      }
       chatRevision.value++;
     }
     notifyListeners();
@@ -222,6 +230,7 @@ class GenerationTasks extends ChangeNotifier {
   }
 
   void clear({int? room}) {
+    _unreadReplies.removeWhere((key, _) => room == null || key == room);
     _failed.removeWhere((key, _) => room == null || key.$1 == room);
     for (final task in active.toList()) {
       if (room == null || task.room == room) task.cancel();

@@ -3,7 +3,7 @@ import '../../../l10n/app_localizations.dart';
 
 /// Floating overlay shown above the message list:
 ///   - When [hasNewMessage] is true, a "new messages" chip pinned to the
-///     bottom that jumps to the latest message on tap.
+///     bottom that opens the first unread reply on tap.
 ///   - Otherwise, when [showScrollButtons] is true, two small FABs in the
 ///     bottom-right that scroll to the top/bottom of the conversation.
 ///
@@ -12,7 +12,7 @@ import '../../../l10n/app_localizations.dart';
 class ChatRoomScrollButtons extends StatelessWidget {
   final bool hasNewMessage;
   final bool showScrollButtons;
-  final VoidCallback onJumpToLatest;
+  final VoidCallback onReadNewMessages;
   final VoidCallback onScrollToTop;
   final VoidCallback onScrollToBottom;
 
@@ -20,7 +20,7 @@ class ChatRoomScrollButtons extends StatelessWidget {
     super.key,
     required this.hasNewMessage,
     required this.showScrollButtons,
-    required this.onJumpToLatest,
+    required this.onReadNewMessages,
     required this.onScrollToTop,
     required this.onScrollToBottom,
   });
@@ -36,7 +36,7 @@ class ChatRoomScrollButtons extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               borderRadius: BorderRadius.circular(20),
-              onTap: onJumpToLatest,
+              onTap: onReadNewMessages,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(

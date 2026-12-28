@@ -118,7 +118,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   Set<int> _summarizedMessageIds = {};
   bool _showMorePanel = false;
   bool _showScrollButtons = false;
-  bool _hasNewMessage = false;
   // Number of latest messages withheld from the rendered list while the user
   // is scrolled up. Keeps the visible itemCount stable so the viewport never
   // jumps when new assistant messages arrive. Revealed when the user scrolls
@@ -174,16 +173,37 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     final shouldReveal = wasShowingButtons &&
         !nowShowButtons &&
         _hiddenNewMessageCount > 0;
-    if (nowShowButtons != _showScrollButtons || shouldReveal) {
-      setState(() {
-        _showScrollButtons = nowShowButtons;
-        if (shouldReveal) {
-          _hasNewMessage = false;
-          _hiddenNewMessageCount = 0;
-        }
-      });
-      if (shouldReveal) _searchController.refresh();
+    if (nowShowButtons != _showScrollButtons) {
+      setState(() => _showScrollButtons = nowShowButtons);
+      if (shouldReveal) _revealReplies();
     }
+  }
+
+  void _revealReplies() {
+    final first = _visibleMessageCount;
+    if (first >= _messages.length) return;
+    setState(() => _hiddenNewMessageCount = 0);
+    _searchController.refresh();
+    _readFrom(first);
+  }
+
+  void _readFrom(int first) {
+    final id = _messages[first].id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_itemScrollController.isAttached ||
+          first >= _visibleMessageCount ||
+          _messages[first].id != id) {
+        return;
+      }
+      // The list runs upwards. The bottom of the previous bubble (or header)
+      // is the start of the first reply, regardless of its rendered height.
+      _itemScrollController.jumpTo(
+        index: _visibleMessageCount - first,
+        alignment: 1,
+      );
+      GenerationTasks.instance.markRepliesRead(widget.chatRoomId);
+    });
   }
 
   void _onMessageFocusChanged() {
@@ -335,11 +355,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
 
       if (!mounted || version != _loadVersion) return;
 
+      final tasks = GenerationTasks.instance;
+      final unread = tasks.firstUnreadReply(widget.chatRoomId);
+      final first = unread == null
+          ? -1
+          : messages.indexWhere((m) => m.id == unread);
+      final openResult = !_openedResult && widget.initialMessageId != null;
+      if (unread != null && (first < 0 || openResult)) {
+        // A deleted reply must not block the next one. A specific search
+        // target takes precedence over positioning at the newest replies.
+        tasks.markRepliesRead(widget.chatRoomId);
+      }
+      final buffer = first >= 0 && _showScrollButtons && !openResult;
       setState(() {
         _chatRoom = chatRoom;
         _character = character;
         _startScenario = startScenario;
         _messages = messages;
+        _hiddenNewMessageCount = buffer ? messages.length - first : 0;
         _coverImages = coverImages;
         _backgroundImages = backgroundImages;
         _imagePathMap = imagePathMap;
@@ -354,11 +387,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
         _isLoading = false;
       });
       _searchController.refresh();
-      if (!_openedResult && widget.initialMessageId != null) {
+      if (openResult) {
         _openedResult = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _searchController.openResult(widget.initialMessageId!, widget.initialQuery ?? '');
         });
+      } else if (first >= 0 && !buffer) {
+        _readFrom(first);
       }
       if (showLoading) showGenerationFailure();
 
@@ -394,10 +429,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   }
 
   @override
-  Future<void> generationSaved(GenerationTask task) => _finishSending();
+  Future<void> generationSaved(GenerationTask task) => _loadChatData(showLoading: false);
 
   @override
-  Future<void> generationFailed(GenerationTask task) => _finishSending();
+  Future<void> generationFailed(GenerationTask task) => _loadChatData(showLoading: false);
 
   @override
   Future<void> generationFinished(GenerationTask task) async {
@@ -458,7 +493,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
                 i == index ? message : _messages[i],
             ];
       _hiddenNewMessageCount = 0;
-      _hasNewMessage = false;
+      GenerationTasks.instance.markRepliesRead(widget.chatRoomId);
     });
     _searchController.refresh();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -648,44 +683,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     } else {
       FocusScope.of(context).unfocus();
       setState(() => _showMorePanel = true);
-    }
-  }
-
-  /// Shows the new messages. [nextPhase] keeps the input locked for work
-  /// that continues after the reply is visible (the automatic summary).
-  Future<void> _finishSending({SendingPhase nextPhase = SendingPhase.none}) async {
-    final wasScrolledUp = _showScrollButtons;
-    final prevMessageCount = _messages.length;
-
-    await _loadChatData(showLoading: false);
-    if (!mounted) return;
-
-    final delta = _messages.length - prevMessageCount;
-    setState(() {
-      _sendingPhase = nextPhase;
-      // Only buffer when the user is reading older messages. When they're at
-      // the bottom, reveal immediately — hiding there would strand them on
-      // the chip with no scroll transition available to trigger reveal.
-      if (wasScrolledUp && delta > 0) {
-        _hiddenNewMessageCount += delta;
-        _hasNewMessage = true;
-      }
-    });
-
-    // When the user was at the bottom, pin the viewport to the newest
-    // message. ScrollablePositionedList leaves the previous index-0 pinned
-    // to its physical position on insertion, so without this nudge the new
-    // message would land just below the viewport.
-    if (wasScrolledUp && delta > 0) _searchController.refresh();
-    if (!wasScrolledUp && delta > 0 && _messages.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_itemScrollController.isAttached) return;
-        _itemScrollController.scrollTo(
-          index: 0,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      });
     }
   }
 
@@ -1044,20 +1041,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
                   ),
                 ),
                 ChatRoomScrollButtons(
-                  hasNewMessage: _hasNewMessage,
+                  hasNewMessage: _hiddenNewMessageCount > 0,
                   showScrollButtons: _showScrollButtons,
-                  onJumpToLatest: () {
-                    setState(() {
-                      _hasNewMessage = false;
-                      _hiddenNewMessageCount = 0;
-                    });
-                    _searchController.refresh();
-                    _itemScrollController.scrollTo(
-                      index: 0,
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeOut,
-                    );
-                  },
+                  onReadNewMessages: _revealReplies,
                   onScrollToTop: () {
                     final visibleCount = _visibleMessageCount;
                     _itemScrollController.scrollTo(
@@ -1067,11 +1053,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
                     );
                   },
                   onScrollToBottom: () {
-                    setState(() {
-                      _hasNewMessage = false;
-                      _hiddenNewMessageCount = 0;
-                    });
-                    _searchController.refresh();
                     _itemScrollController.scrollTo(
                       index: 0,
                       duration: const Duration(milliseconds: 300),
