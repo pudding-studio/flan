@@ -49,6 +49,7 @@ class AuxiliaryPresetTransfer {
         contentNative: first.contentNative,
         contentEnglish: first.contentEnglish,
         role: first.role,
+        isOutputFormat: first.isOutputFormat,
         additionalMessages: messages.skip(1).toList(),
         generation: AuxiliaryGeneration.fromJson(data['generation']),
         useEnglish: data['useEnglish'],

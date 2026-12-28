@@ -22,6 +22,7 @@ import '../../services/chat_model_resolver.dart';
 import '../../services/emotion_service.dart';
 import '../../services/generation_tasks.dart';
 import '../../utils/regex_processor.dart';
+import '../../utils/risu_display.dart';
 import '../../utils/token_counter.dart';
 
 /// The send captures everything it needs before the route can be removed.
@@ -42,6 +43,8 @@ class ChatGeneration {
 
   final ChatRoom room;
   final Character character;
+  late final _cardScript = character.risuDisplay == null
+      ? null : RisuDisplay.parse(character.risuDisplay).script;
   final List<ChatMessage> _messages;
   final Map<int, ChatMessageMetadata> _metadata;
   final ChatModelSettingsProvider _models;
@@ -121,6 +124,7 @@ class ChatGeneration {
 
     final id = await _db.saveOutgoingMessage(
       outgoing, draft, favoritePosts.map((post) => post.id!),
+      cardScript: _cardScript,
     );
     final sent = outgoing.copyWith(id: id);
     await task.sent(sent);
@@ -208,6 +212,7 @@ class ChatGeneration {
     final result = await _db.saveGeneratedReply(
       message,
       userId: user.id!,
+      cardScript: _cardScript,
       pinInterval: room.autoPinByMessageCount,
       original: original,
     );

@@ -40,6 +40,100 @@ class AppLocalizationsKo extends AppLocalizations {
   String get commonSave => '저장';
 
   @override
+  String get risuActionFailed => '이 카드 동작은 지원하지 않아요.';
+
+  @override
+  String get risuMediaFailed => '미디어를 재생할 수 없어요.';
+
+  @override
+  String get risuPlay => '재생';
+
+  @override
+  String get risuPause => '일시정지';
+
+  @override
+  String get promptLogPaste => '로그 붙여넣기';
+
+  @override
+  String get promptCopyMain => '메인에서 가져오기';
+
+  @override
+  String get promptCopyPick => '메인 프롬프트 선택';
+
+  @override
+  String get promptCopyHelp =>
+      '항목을 체크하고 바로 아래에서 조건을 고르세요. 선택한 역할과 두 언어의 본문만 복사해요.';
+
+  @override
+  String get promptCopySummaryHelp =>
+      '항목을 체크하고 바로 아래에서 조건을 고르세요. 원본의 사용 언어로 복사해요.';
+
+  @override
+  String get promptCopyEmpty => '가져올 항목이 없어요. 다른 프롬프트를 선택해 주세요.';
+
+  @override
+  String get promptCopyNoBody => '이 선택에는 가져올 본문이 없어서 제외돼요.';
+
+  @override
+  String get promptCopyIf => 'IF 조건';
+
+  @override
+  String get promptCopyKeep => '원문 유지';
+
+  @override
+  String get promptCopyTrue => '참';
+
+  @override
+  String get promptCopyFalse => '거짓';
+
+  @override
+  String get promptLogHint =>
+      '요청 JSON이나 System, User, Assistant로 구분된 로그를 여기에 붙여넣으세요.';
+
+  @override
+  String get promptLogInvalid => '역할과 본문을 찾지 못했어요. 로그 형식을 확인해 주세요.';
+
+  @override
+  String get promptLogSkipped => '빈 메시지와 이미지, 도구 호출 등 지원하지 않는 부분은 제외했어요.';
+
+  @override
+  String get promptLogKeep => '출력 형식은 맨 뒤에 유지돼요. 가져온 뒤 이동하거나 수정할 수 있어요.';
+
+  @override
+  String get promptLogFormat => '출력 형식';
+
+  @override
+  String get promptLogOverwrite => '덮어쓰기';
+
+  @override
+  String get promptLogConfirm =>
+      '현재 탭의 자국어·영어 본문을 모두 교체할까요? 출력 형식과 채팅 기록 항목은 유지돼요. 저장 전까지는 원본에 반영되지 않아요.';
+
+  @override
+  String get promptLogSummaryConfirm =>
+      '기존 요약 지시문을 교체할까요? 요약대상과 출력 형식은 유지되고, 요약 설정 화면을 닫을 때 저장돼요.';
+
+  @override
+  String get promptLogAppend => '추가';
+
+  @override
+  String get promptLogInsert => '여기에 나누기';
+
+  @override
+  String get promptLogPlain => '일반 텍스트로 붙여넣기';
+
+  @override
+  String promptLogCount(int count) {
+    return '$count개 선택';
+  }
+
+  @override
+  String get promptLogFailed => '가져오지 못했어요. 기존 내용은 유지돼요.';
+
+  @override
+  String get promptLogDuplicate => '이미 유지하고 있는 출력 형식만 들어 있어요.';
+
+  @override
   String get commonRetry => '재시도';
 
   @override

@@ -74,11 +74,13 @@ enum AuxiliaryPromptRole {
 
 class AuxiliaryPromptMessage {
   final AuxiliaryPromptRole role;
+  final bool isOutputFormat;
   final String contentNative;
   final String contentEnglish;
 
   const AuxiliaryPromptMessage({
     this.role = AuxiliaryPromptRole.system,
+    this.isOutputFormat = false,
     this.contentNative = '',
     this.contentEnglish = '',
   });
@@ -88,8 +90,9 @@ class AuxiliaryPromptMessage {
           ? contentEnglish
           : contentNative;
 
-  Map<String, String> toMap() => {
+  Map<String, Object> toMap() => {
     'role': role.name,
+    'is_output_format': isOutputFormat ? 1 : 0,
     'content_native': contentNative,
     'content_english': contentEnglish,
   };
@@ -102,6 +105,7 @@ class AuxiliaryPromptMessage {
     }
     return AuxiliaryPromptMessage(
       role: AuxiliaryPromptRole.parse(map['role']),
+      isOutputFormat: map['is_output_format'] == 1,
       contentNative: native,
       contentEnglish: english,
     );
@@ -164,12 +168,14 @@ class AuxiliaryPrompt {
     required String contentNative,
     required String contentEnglish,
     AuxiliaryPromptRole role = AuxiliaryPromptRole.system,
+    bool isOutputFormat = false,
     List<AuxiliaryPromptMessage> additionalMessages = const [],
     required this.useEnglish,
     required this.updatedAt,
   }) : messages = List.unmodifiable([
          AuxiliaryPromptMessage(
            role: role,
+           isOutputFormat: isOutputFormat,
            contentNative: contentNative,
            contentEnglish: contentEnglish,
          ),
@@ -198,6 +204,7 @@ class AuxiliaryPrompt {
       contentNative: contentNative ?? this.contentNative,
       contentEnglish: contentEnglish ?? this.contentEnglish,
       role: role ?? this.role,
+      isOutputFormat: messages.first.isOutputFormat,
       additionalMessages: additionalMessages ?? messages.skip(1).toList(),
       useEnglish: useEnglish ?? this.useEnglish,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -237,6 +244,7 @@ class AuxiliaryPrompt {
       contentNative: map['content_native'] as String? ?? '',
       contentEnglish: map['content_english'] as String? ?? '',
       role: AuxiliaryPromptRole.parse(map['role']),
+      isOutputFormat: map['is_output_format'] == 1,
       additionalMessages: [
         for (final message in extra)
           AuxiliaryPromptMessage.fromMap(message as Map<String, dynamic>),

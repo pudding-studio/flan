@@ -71,6 +71,7 @@ class PromptItem {
   final int? chatPromptId;
   final int? folderId;
   final PromptRole role;
+  final bool isOutputFormat;
   final String content;
   final String? contentEnglish;
   final String? name;
@@ -96,6 +97,7 @@ class PromptItem {
     this.chatPromptId,
     this.folderId,
     required this.role,
+    this.isOutputFormat = false,
     required this.content,
     this.contentEnglish,
     this.name,
@@ -122,6 +124,7 @@ class PromptItem {
         (r) => r.name == (map['role'] as String? ?? 'system'),
         orElse: () => PromptRole.system,
       ),
+      isOutputFormat: map['is_output_format'] == 1,
       content: map['content'] as String? ?? '',
       contentEnglish: map['content_english'] as String?,
       name: map['name'] as String?,
@@ -156,6 +159,7 @@ class PromptItem {
       'chat_prompt_id': chatPromptId,
       'folder_id': folderId,
       'role': role.name,
+      'is_output_format': isOutputFormat ? 1 : 0,
       'content': content,
       'content_english': contentEnglish,
       'name': name,
@@ -177,6 +181,7 @@ class PromptItem {
     return {
       'id': id,
       'chatPromptId': chatPromptId,
+      if (isOutputFormat) 'isOutputFormat': true,
       'folderId': folderId,
       'role': role.name,
       'content': content,
@@ -206,6 +211,7 @@ class PromptItem {
         (r) => r.name == (json['role'] as String? ?? 'system'),
         orElse: () => PromptRole.system,
       ),
+      isOutputFormat: json['isOutputFormat'] == true,
       content: json['content'] as String? ?? '',
       contentEnglish: json['contentEnglish'] as String?,
       name: json['name'] as String?,
@@ -240,6 +246,7 @@ class PromptItem {
     int? chatPromptId,
     int? folderId,
     PromptRole? role,
+    bool? isOutputFormat,
     String? content,
     String? contentEnglish,
     String? name,
@@ -261,6 +268,7 @@ class PromptItem {
       chatPromptId: chatPromptId ?? this.chatPromptId,
       folderId: folderId ?? this.folderId,
       role: role ?? this.role,
+      isOutputFormat: isOutputFormat ?? this.isOutputFormat,
       content: content ?? this.content,
       contentEnglish: contentEnglish ?? this.contentEnglish,
       name: name ?? this.name,
@@ -289,6 +297,7 @@ class PromptItem {
       chatPromptId: chatPromptId,
       folderId: folderId,
       role: role,
+      isOutputFormat: isOutputFormat,
       content: content,
       contentEnglish: contentEnglish,
       name: name,
@@ -312,6 +321,7 @@ class PromptItem {
     int? chatPromptId,
     required int? folderId,
     PromptRole? role,
+    bool? isOutputFormat,
     String? content,
     String? contentEnglish,
     String? name,
@@ -333,6 +343,7 @@ class PromptItem {
       chatPromptId: chatPromptId ?? this.chatPromptId,
       folderId: folderId,
       role: role ?? this.role,
+      isOutputFormat: isOutputFormat ?? this.isOutputFormat,
       content: content ?? this.content,
       contentEnglish: contentEnglish ?? this.contentEnglish,
       name: name ?? this.name,

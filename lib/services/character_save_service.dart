@@ -18,6 +18,7 @@ class CharacterSaveService {
     required List<CoverImage> additional,
     required List<CoverImage> backgrounds,
     required List<CoverImage> emotions,
+    List<CoverImage>? media,
   }) async {
     if (character.name.trim().isEmpty) {
       throw ArgumentError('Missing character name');
@@ -59,7 +60,10 @@ class CharacterSaveService {
         final rows = await txn.query(
           table,
           columns: ['id', if (table == 'cover_images') 'path'],
-          where: 'character_id = ?',
+          // The image editor doesn't edit attached audio and video.
+          where: table == 'cover_images' && media == null
+              ? "character_id = ? AND image_type NOT IN ('audio','video')"
+              : 'character_id = ?',
           whereArgs: [characterId],
         );
         remaining[table] = {for (final row in rows) row['id'] as int};
@@ -147,6 +151,9 @@ class CharacterSaveService {
       }
       for (final image in emotions) {
         await saveImage(image, 'emotion');
+      }
+      for (final item in media ?? const <CoverImage>[]) {
+        if (item.isMedia) await saveImage(item, item.imageType);
       }
       if (character.id == null) selectedId ??= firstCoverId;
       if (selectedId != null) {

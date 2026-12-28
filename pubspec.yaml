@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.4+77
+version: 1.0.4+78
 
 environment:
   sdk: ^3.7.2
@@ -49,6 +49,8 @@ dependencies:
   path: ^1.8.3
   reorderable_grid_view: ^2.2.8
   http: ^1.6.0
+  html: ^0.15.6
+  flutter_widget_from_html_core: '>=0.16.0 <0.18.0'
   file_picker: ^8.1.6
   image: ^4.0.17
   flutter_image_compress: ^2.3.0
@@ -64,6 +66,7 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   cryptography: ^2.7.0
   audioplayers: ^6.6.0
+  video_player: ^2.10.0
   vibration: ^3.1.8
   # Pinned below 3.12: 3.12 needs vector_math 2.2, which Flutter 3.29 (the
   # web CI) cannot take, and 3.13 needs Dart 3.12.

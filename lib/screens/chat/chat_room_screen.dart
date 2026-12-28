@@ -22,8 +22,14 @@ import '../../models/character/persona.dart';
 import '../../models/character/start_scenario.dart';
 import '../../models/prompt/chat_prompt.dart';
 import '../../models/prompt/prompt_regex_rule.dart';
+import '../../utils/cbs/cbs_app_bridge.dart';
+import '../../utils/cbs/cbs_context.dart';
 import '../../utils/chat_content_formatter.dart';
+import '../../utils/risu_display.dart';
+import '../../utils/risu_markup.dart';
+import '../../utils/risu_media.dart';
 import '../../database/database_helper.dart';
+import '../../database/risu_state.dart';
 import '../../providers/tokenizer_provider.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/token_counter.dart';
@@ -94,14 +100,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   List<ChatMessage> _messages = [];
   List<CoverImage> _coverImages = [];
   List<CoverImage> _backgroundImages = [];
-  Map<String, String> _imagePathMap = {}; // image name → file path
-  // Subset of _imagePathMap restricted to additional images. Used by the
+  RisuAssets _assets = RisuAssets(const {});
+  RisuDisplay? _display;
+  Map<String, String> _cardVars = {};
+  CbsContext? _displayContext;
+  // Subset of assets restricted to additional images. Used by the
   // conversation-view renderer to look up per-speaker avatars of the form
   // `${speakerName}_default` without falling back to cover images when no
   // such additional image exists.
   Map<String, String> _additionalImagePathMap = {};
-  // Emotion image name (lowercase, as RisuAI matches) → image source.
-  Map<String, String> _emotionImageMap = {};
   bool _isLoading = true;
   SendingPhase _sendingPhase = SendingPhase.none;
   SendingPhase get _currentPhase => switch (generation?.phase) {
@@ -135,7 +142,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     messagesProvider: () => _hiddenNewMessageCount == 0
         ? _messages
         : _messages.sublist(0, _visibleMessageCount),
-    displayContentBuilder: _buildDisplayContent,
+    displayContentBuilder: (content, index) => _buildDisplayContent(content, index: index),
     itemScrollController: _itemScrollController,
     itemPositionsListener: _itemPositionsListener,
   );
@@ -238,33 +245,35 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       final character = await _db.readCharacter(chatRoom.characterId);
       final messages = await _db.readChatMessagesByChatRoom(widget.chatRoomId);
       final coverImages = await _db.readCoverImages(chatRoom.characterId);
-      final additionalImages = await _db.readAdditionalImages(chatRoom.characterId);
+      final additionalImages = await _db.readAdditionalImages(
+        chatRoom.characterId, includeBytes: false,
+      );
       final backgroundImages = await _db.readBackgroundImages(chatRoom.characterId);
       // Build name→path map for <img="name"> tag resolution.
-      // Register both the original name and the extension-stripped name so
-      // the tag matches regardless of whether either side carries ".png" etc.
+      // Additional images without a local path are fetched only on display.
       final imagePathMap = <String, String>{};
       final additionalImagePathMap = <String, String>{};
       final imageExtPattern = RegExp(
         r'\.(png|jpe?g|gif|webp|bmp|heic|avif)$',
         caseSensitive: false,
       );
+      final deferred = <String, Future<Uint8List?> Function()>{};
       for (final img in [...coverImages, ...additionalImages]) {
-        final source = _imageSource(img);
-        if (source == null || img.name.isEmpty) continue;
-        imagePathMap.putIfAbsent(img.name, () => source);
-        final stripped = img.name.replaceFirst(imageExtPattern, '');
-        if (stripped != img.name) {
-          imagePathMap.putIfAbsent(stripped, () => source);
+        if (img.name.isEmpty) continue;
+        final isAsset = img.imageType == 'additional';
+        var source = _imageSource(img);
+        if (source == null && isAsset && img.id != null) {
+          final key = '${RisuAssets.databasePrefix}${img.id}';
+          deferred[key] = () => _db.readAssetBytes(chatRoom.characterId, img.id!);
+          source = key;
         }
-      }
-      for (final img in additionalImages) {
-        final source = _imageSource(img);
-        if (source == null || img.name.isEmpty) continue;
-        additionalImagePathMap.putIfAbsent(img.name, () => source);
-        final stripped = img.name.replaceFirst(imageExtPattern, '');
-        if (stripped != img.name) {
-          additionalImagePathMap.putIfAbsent(stripped, () => source);
+        if (source == null) continue;
+        final path = source;
+        imagePathMap.putIfAbsent(img.name, () => path);
+        if (isAsset) {
+          final stripped = img.name.replaceFirst(imageExtPattern, '');
+          additionalImagePathMap.putIfAbsent(img.name, () => path);
+          additionalImagePathMap.putIfAbsent(stripped, () => path);
         }
       }
 
@@ -334,6 +343,28 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
           ? await _db.readPersonas(character.id!)
           : <Persona>[];
 
+      final display = character?.risuDisplay == null
+          ? null
+          : RisuDisplay.parse(character!.risuDisplay);
+      final cardVars = display == null ? <String, String>{}
+          : await RisuState.read(await _db.database, widget.chatRoomId, display.script);
+      final media = await _db.readCardMedia(chatRoom.characterId, includeBytes: false);
+      final assets = RisuAssets(
+        imagePathMap,
+        emotions: emotionImageMap,
+        onAction: display == null ? null : _onCardAction,
+        media: [
+          for (final item in media)
+            RisuMedia(
+              item.name,
+              video: item.imageType == 'video',
+              path: item.path,
+              read: () => _db.readAssetBytes(chatRoom.characterId, item.id!),
+            ),
+        ],
+        deferred: deferred,
+        localOnly: display != null || additionalImages.isNotEmpty || media.isNotEmpty,
+      );
       final regexRules = chatRoom.selectedChatPromptId != null
           ? await _db.readPromptRegexRules(chatRoom.selectedChatPromptId!)
           : <PromptRegexRule>[];
@@ -375,14 +406,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
         _hiddenNewMessageCount = buffer ? messages.length - first : 0;
         _coverImages = coverImages;
         _backgroundImages = backgroundImages;
-        _imagePathMap = imagePathMap;
+        _assets = assets;
+        _display = display;
+        _cardVars = cardVars;
         _additionalImagePathMap = additionalImagePathMap;
-        _emotionImageMap = emotionImageMap;
         _metadataMap = metadataMap;
         _summaryThresholdIndex = summaryThresholdIndex;
         _summarizedMessageIds = summarizedIds;
         _chatPrompts = chatPrompts;
         _personas = personas;
+        _refreshDisplayContext();
         _regexRules = regexRules;
         _isLoading = false;
       });
@@ -492,6 +525,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
               for (var i = 0; i < _messages.length; i++)
                 i == index ? message : _messages[i],
             ];
+      _refreshDisplayContext();
       _hiddenNewMessageCount = 0;
       GenerationTasks.instance.markRepliesRead(widget.chatRoomId);
     });
@@ -511,13 +545,59 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     if (mounted && moved) await _loadChatData(showLoading: false);
   }
 
-  String _buildDisplayContent(String content, {String? emotion}) {
+  Future<void> _onCardAction(String action, bool inline) async {
+    final display = _display;
+    if (display == null) return;
+    try {
+      final db = await _db.database;
+      final updated = await db.transaction(
+        (tx) => RisuState.apply(
+          tx, widget.chatRoomId, display.script, action, inline: inline,
+        ),
+      );
+      if (!mounted || _display != display) return;
+      if (updated != null) {
+        setState(() {
+          _cardVars = updated;
+          _refreshDisplayContext();
+        });
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+    }
+    CommonDialog.showSnackBar(
+      context: context,
+      message: AppLocalizations.of(context).risuActionFailed,
+    );
+  }
+
+  void _refreshDisplayContext() {
+    final display = _display;
+    _displayContext = display == null ? null : CbsContext(
+      charName: _character?.name ?? '',
+      userName: _personas.where((p) => p.id == _chatRoom?.selectedPersonaId)
+          .firstOrNull?.name ?? '',
+      messages: _messages.map(cbsMessageOf).toList(),
+      defaultChatVars: display.variables,
+      chatVars: _cardVars,
+    );
+    if (display != null) {
+      _assets.updatePanel(_cardVars, display.stylesFor(
+        _displayContext!, MediaQuery.sizeOf(context).width,
+      ));
+    }
+  }
+
+  String _buildDisplayContent(String content, {String? emotion, int index = -1}) {
     return ChatContentFormatter.buildDisplayContent(
       content: content,
       chatRoom: _chatRoom,
       regexRules: _regexRules,
-      imagePathMap: _imagePathMap,
-      emotionImageMap: _emotionImageMap,
+      assets: _assets,
+      display: _display,
+      context: _displayContext,
+      index: index,
       emotion: emotion,
     );
   }
@@ -764,7 +844,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     );
     await _saveRoomSettings(updated);
     final personas = await _db.readPersonas(updated.characterId);
-    if (mounted) setState(() => _personas = personas);
+    if (!mounted) return;
+    setState(() {
+      _personas = personas;
+      _refreshDisplayContext();
+    });
   }
 
   Future<void> _onAutoPinMessageCountChanged(int? count) async {
@@ -856,8 +940,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       message: message,
       index: index,
       isLastMessage: isLastMessage,
+      assets: _assets,
       displayContent: _buildDisplayContent(
         message.content,
+        index: index,
         emotion: _character?.emotionMode == EmotionMode.classifier
             ? message.emotion
             : null,
@@ -1029,6 +1115,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
                                       p.id == _chatRoom?.selectedPersonaId)
                                   .firstOrNull,
                               startScenario: _startScenario,
+                              assets: _assets,
                               displayContentBuilder: _buildDisplayContent,
                             );
                           }

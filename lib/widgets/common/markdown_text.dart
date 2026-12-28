@@ -1,14 +1,20 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:universal_io/io.dart';
 
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
+import '../../utils/character_card_parser.dart';
+import '../../utils/risu_markup.dart';
 import 'fullscreen_image_viewer.dart';
-
-// Regex to match markdown image syntax: ![alt](url)
-final _imagePattern = RegExp(r'!\[([^\]]*)\]\(([^)]+)\)');
+import 'risu_html_factory.dart';
+import 'risu_media_player.dart';
 
 class MarkdownText extends StatelessWidget {
   final String text;
+  final RisuAssets? assets;
   final TextStyle? baseStyle;
   final TextAlign textAlign;
   final double paragraphSpacing;
@@ -21,6 +27,7 @@ class MarkdownText extends StatelessWidget {
   const MarkdownText({
     super.key,
     required this.text,
+    this.assets,
     this.baseStyle,
     this.textAlign = TextAlign.left,
     this.paragraphSpacing = 0,
@@ -36,6 +43,61 @@ class MarkdownText extends StatelessWidget {
     final style = baseStyle ?? Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
     final primaryColor = Theme.of(context).colorScheme.primary;
     final tertiaryColor = Theme.of(context).colorScheme.tertiary;
+
+    final card = assets;
+    if (card != null && RisuAssets.hasHtml(text)) {
+      if (highlightQuery?.isNotEmpty == true) {
+        return _buildTextContent(
+          RisuAssets.plainText(text), style, primaryColor, tertiaryColor,
+        );
+      }
+      return HtmlWidget(
+        text,
+        // Keep bounded card panels mounted through local button changes.
+        buildAsync: text.length > 65536,
+        textStyle: style,
+        factoryBuilder: RisuHtmlFactory.new,
+        rebuildTriggers: [card],
+        onTapUrl: (_) => true,
+        customWidgetBuilder: (element) {
+          if (element.localName == 'audio' || element.localName == 'video') {
+            final item = card.media(element.attributes['src'] ?? '');
+            if (item == null) return const SizedBox.shrink();
+            return KeyedSubtree(
+              child: RisuMediaPlayer(key: ObjectKey(item), item: item),
+            );
+          }
+          if (element.localName == 'button') {
+            final click = element.attributes['data-click'];
+            final action = element.attributes['data-action'] ?? click;
+            if (action == null || card.onAction == null) {
+              return const SizedBox.shrink();
+            }
+            void activate() => card.onAction!(action, click != null);
+            if (element.text.isEmpty && action.toLowerCase().startsWith('close')) {
+              return IconButton(
+                onPressed: activate,
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                icon: const Icon(Icons.close),
+              );
+            }
+            final fallback = click == null
+                ? action
+                : MaterialLocalizations.of(context).okButtonLabel;
+            return FilledButton.tonal(
+              onPressed: activate,
+              child: Text(element.text.isEmpty ? fallback : element.text),
+            );
+          }
+          if (element.localName != 'img') return null;
+          final src = card.lookup(element.attributes['src'] ?? '');
+          if (src == null || !RisuAssets.isLocal(src)) {
+            return const SizedBox.shrink();
+          }
+          return _buildImage(src);
+        },
+      );
+    }
 
     // Split text into segments: plain text and image references
     final segments = _splitByImages(text);
@@ -55,15 +117,33 @@ class MarkdownText extends StatelessWidget {
           if (segments[i].type == _SegmentType.text)
             _buildTextContent(segments[i].value, style, primaryColor, tertiaryColor)
           else
-            _ImageBlock(
-              url: segments[i].value,
-              alt: segments[i].alt,
-            ),
+            _buildImage(segments[i].value, alt: segments[i].alt),
           if (i < segments.length - 1 && paragraphSpacing > 0)
             SizedBox(height: paragraphSpacing),
         ],
       ],
     );
+  }
+
+  Widget _buildImage(String url, {String? alt}) {
+    if (url.startsWith(RisuAssets.databasePrefix)) {
+      final bytes = assets?.loadBytes(url);
+      if (bytes == null) return const SizedBox.shrink();
+      return FutureBuilder<Uint8List?>(
+        future: bytes,
+        builder: (context, snapshot) {
+          final data = snapshot.data;
+          if (snapshot.connectionState != ConnectionState.done || data == null) {
+            return const SizedBox.shrink();
+          }
+          return _ImageBlock(url: url, alt: alt, bytes: data);
+        },
+      );
+    }
+    if (assets?.localOnly == true && !RisuAssets.isLocal(url)) {
+      return const SizedBox.shrink();
+    }
+    return _ImageBlock(url: url, alt: alt);
   }
 
   /// Returns (highlighted spans, number of occurrences consumed).
@@ -167,7 +247,7 @@ class MarkdownText extends StatelessWidget {
     final segments = <_Segment>[];
     int lastEnd = 0;
 
-    for (final match in _imagePattern.allMatches(text)) {
+    for (final match in RisuAssets.markdownImage.allMatches(text)) {
       if (match.start > lastEnd) {
         final before = text.substring(lastEnd, match.start).trim();
         if (before.isNotEmpty) {
@@ -452,7 +532,16 @@ class _ImageBlock extends StatelessWidget {
   final String url;
   final String? alt;
 
-  const _ImageBlock({required this.url, this.alt});
+  final Uint8List? bytes;
+
+  const _ImageBlock({required this.url, this.alt, this.bytes});
+
+  String get _fullImage {
+    final data = bytes;
+    if (data == null) return url;
+    final mime = CharacterCardParser.detectMimeType(data);
+    return 'data:$mime;base64,${base64Encode(data)}';
+  }
 
   static final _windowsPathPattern = RegExp(r'^[a-zA-Z]:[/\\]');
 
@@ -476,14 +565,14 @@ class _ImageBlock extends StatelessWidget {
         child: SizedBox(
           width: screenWidth * 0.7,
           child: GestureDetector(
-            onTap: () => FullscreenImageViewer.show(context, url),
+            onTap: () => FullscreenImageViewer.show(context, _fullImage),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 300),
-                child: url.startsWith('data:')
+                child: bytes != null || url.startsWith('data:')
                     ? Image.memory(
-                        UriData.parse(url).contentAsBytes(),
+                        bytes ?? UriData.parse(url).contentAsBytes(),
                         fit: BoxFit.contain,
                         errorBuilder: (_, __, ___) => _errorWidget(context),
                       )

@@ -55,6 +55,7 @@ class CbsContext {
 
   /// The character's emotion image names (`{{emotionlist}}`).
   final List<String> emotions;
+  final List<String> assets;
 
   final String modelId;
   final int? maxContext;
@@ -92,6 +93,7 @@ class CbsContext {
     this.lorebook = const [],
     this.messages = const [],
     this.emotions = const [],
+    this.assets = const [],
     this.modelId = '',
     this.maxContext,
     this.appVersion = '',
@@ -133,6 +135,7 @@ class CbsContext {
         lorebook: lorebook,
         messages: messages,
         emotions: emotions,
+        assets: assets,
         modelId: modelId,
         maxContext: maxContext,
         appVersion: appVersion,

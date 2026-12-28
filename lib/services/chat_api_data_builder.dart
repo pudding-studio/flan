@@ -19,6 +19,8 @@ import '../providers/tokenizer_provider.dart';
 import '../screens/chat/chat_send_errors.dart';
 import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/cbs/cbs_context.dart';
+import '../utils/risu_display.dart';
+import '../database/risu_state.dart';
 import '../utils/character_book_lore.dart';
 import '../utils/context_pdf.dart';
 import '../utils/emotion_picker.dart';
@@ -209,7 +211,9 @@ class ChatApiDataBuilder {
         .where((name) => name.isNotEmpty)
         .toList();
 
+    final card = character.risuDisplay == null ? null : RisuDisplay.parse(character.risuDisplay);
     final cbsContext = CbsContext(
+      chatVars: card == null ? null : await RisuState.read(await db.database, chatRoomId, card.script),
       parsedKeywords: cbsParsedAppKeywords,
       charName: character.name,
       userName: persona?.name ?? '',
@@ -221,11 +225,14 @@ class ChatApiDataBuilder {
       lorebook: cbsLorebookOf(activeCharacterBooks),
       messages: messages.map(cbsMessageOf).toList(),
       emotions: emotions,
+      assets: await db.readAssetNames(character.id!),
       modelId: modelId ?? '',
       maxContext: chatPrompt?.parameters?.maxInputTokens,
       language: outputLanguage,
-      defaultChatVars:
-          cbsParseKeyValue(chatPrompt?.parameters?.defaultVariables),
+      defaultChatVars: {
+        ...?card?.variables,
+        ...cbsParseKeyValue(chatPrompt?.parameters?.defaultVariables),
+      },
       globalVars: cbsToggleVars(conditions ?? [], conditionStates ?? {}),
       pickSeed: '${character.id}$chatRoomId',
     );
