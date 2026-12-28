@@ -57,6 +57,28 @@ class ChatSearchController extends ChangeNotifier {
     }
   }
 
+  // An external search can target the second or later matching message.
+  // Do not focus the keyboard when entering from the result list.
+  void openResult(int messageId, String query) {
+    if (_disposed) return;
+    _isSearching = true;
+    _query = query;
+    inputController.text = query;
+    _currentMessageId = messageId;
+    _find(keepPosition: true);
+    if (_currentMessageId == messageId) {
+      _scrollToResult();
+      return;
+    }
+    // Formatting rules can hide part of the searchable source text.
+    final messages = messagesProvider();
+    final index = messages.indexWhere((m) => m.id == messageId);
+    toggle();
+    if (index != -1 && itemScrollController.isAttached) {
+      itemScrollController.jumpTo(index: messages.length - 1 - index, alignment: 0.4);
+    }
+  }
+
   void search(String query) {
     if (_disposed) return;
     _query = query;

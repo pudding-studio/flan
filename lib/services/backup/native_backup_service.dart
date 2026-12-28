@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:universal_io/io.dart';
 
 import '../../database/database_helper.dart';
+import '../../database/trash_schema.dart';
 import '../../models/prompt/auxiliary_history.dart';
 import '../../utils/streaming_zip_writer.dart';
 import 'backup_preferences.dart';
@@ -217,6 +218,7 @@ class NativeBackupService {
                 'SELECT ${entry.value} FROM backup_source."$table"',
               );
             }
+            await TrashSchema.reserveIds(txn);
             if (zipped) {
               if (await images.exists()) await images.rename(oldImages.path);
               await prepared.rename(images.path);
@@ -246,8 +248,15 @@ class NativeBackupService {
     String? oldRoot,
   ) async {
     await Directory(p.join(scratch.path, 'characters')).create();
+    for (final table in ['cover_images', 'trash_cover_images']) {
+      await _prepareTableImages(staged, scratch, oldRoot, table);
+    }
+  }
+
+  Future<void> _prepareTableImages(
+      Database staged, Directory scratch, String? oldRoot, String table) async {
     final rows = await staged.query(
-      'cover_images',
+      table,
       columns: ['id', 'path'],
       where: "path IS NOT NULL AND path != '' AND image_data IS NULL",
     );
@@ -264,7 +273,7 @@ class NativeBackupService {
         throw const FormatException('Backup image missing');
       }
       batch.update(
-        'cover_images',
+        table,
         {'path': p.join(imageRoot.path, relative)},
         where: 'id = ?',
         whereArgs: [row['id']],

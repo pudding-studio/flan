@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/trash_actions.dart';
+import '../global_search_screen.dart';
 import '../../l10n/app_localizations.dart';
 import '../../mixins/chat_room_pagination_mixin.dart';
 import '../../utils/chat_room_importer.dart';
-import '../../utils/common_dialog.dart';
 import '../../widgets/chat/chat_room_list_entry.dart';
 import '../../widgets/common/common_appbar.dart';
 import 'chat_room_screen.dart';
@@ -88,41 +89,13 @@ class _ChatScreenState extends State<ChatScreen> with ChatRoomPaginationMixin {
 
   Future<void> _deleteSelectedChatRooms() async {
     if (_selectedChatRoomIds.isEmpty) return;
-
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await CommonDialog.showConfirmation(
-      context: context,
-      title: l10n.chatRoomDeleteTitle,
-      content:
-          l10n.chatRoomDeleteSelectedContent(_selectedChatRoomIds.length),
-      confirmText: l10n.commonDelete,
-      isDestructive: true,
-    );
-
-    if (confirmed == true) {
-      try {
-        for (final id in _selectedChatRoomIds) {
-          await paginationDb.deleteChatRoom(id);
-        }
-        setState(() {
-          _selectedChatRoomIds.clear();
-          _isEditMode = false;
-        });
-        loadChatRooms();
-        if (!mounted) return;
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.chatRoomDeletedSelected,
-        );
-      } catch (e) {
-        debugPrint('Error deleting chat rooms: $e');
-        if (!mounted) return;
-        CommonDialog.showSnackBar(
-          context: context,
-          message: l10n.chatRoomDeleteFailed,
-        );
-      }
-    }
+    final moved = await moveToTrash(context, TrashKind.room, _selectedChatRoomIds);
+    if (!mounted || !moved) return;
+    setState(() {
+      _selectedChatRoomIds.clear();
+      _isEditMode = false;
+    });
+    await loadChatRooms();
   }
 
 
@@ -141,6 +114,17 @@ class _ChatScreenState extends State<ChatScreen> with ChatRoomPaginationMixin {
         showCloseButton: _isEditMode,
         onClosePressed: _toggleEditMode,
         actions: [
+          if (!_isEditMode)
+            CommonAppBarIconButton(
+              icon: Icons.search,
+              tooltip: l10n.globalSearch,
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => const GlobalSearchScreen(),
+                ));
+                if (mounted) await loadChatRooms();
+              },
+            ),
           if (!_isEditMode)
             CommonAppBarIconButton(
               icon: Icons.account_tree_outlined,

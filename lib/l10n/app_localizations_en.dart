@@ -3668,4 +3668,104 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get promptItemsTranslateEmpty =>
       'There is no prompt content to translate';
+
+  @override
+  String get chatDraftLabel => 'Draft';
+
+  @override
+  String get chatDraftSaveFailed =>
+      'Couldn’t save the draft. Check the message before leaving.';
+
+  @override
+  String get globalSearch => 'Search all';
+
+  @override
+  String get searchPrompt =>
+      'Search rooms, messages, posts, comments, news, diaries and lorebooks.';
+
+  @override
+  String get searchFieldHint => 'Enter a search term';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String get searchNoMatch => 'No results found.';
+
+  @override
+  String get searchMissing => 'The original entry is no longer available.';
+
+  @override
+  String get searchFailed => 'Search failed. Please try again.';
+
+  @override
+  String get searchMore => 'Show more results';
+
+  @override
+  String get searchPost => 'SNS post';
+
+  @override
+  String get searchComment => 'SNS comment';
+
+  @override
+  String get searchRoom => 'Chat room';
+
+  @override
+  String get searchKnowledge => 'Room lorebook';
+
+  @override
+  String get trashTitle => 'Trash';
+
+  @override
+  String get trashHelp => 'Deleted items are kept for 30 days.';
+
+  @override
+  String get trashMove => 'Move to trash';
+
+  @override
+  String get trashMoveHelp =>
+      'Related records will also move to Trash. Restore them in Settings within 30 days.';
+
+  @override
+  String get trashMoved => 'Moved to trash.';
+
+  @override
+  String get trashEmpty => 'Trash is empty.';
+
+  @override
+  String get trashEmptyAction => 'Empty trash';
+
+  @override
+  String get trashEmptyConfirm =>
+      'Permanently delete everything in Trash? This cannot be undone.';
+
+  @override
+  String get trashRemove => 'Delete permanently';
+
+  @override
+  String get trashRemoveConfirm =>
+      'Permanently delete this item and its related items in Trash? This cannot be undone.';
+
+  @override
+  String get trashRestore => 'Restore';
+
+  @override
+  String get trashRestored => 'Restored to the original location.';
+
+  @override
+  String get trashParent => 'Restore the parent item first.';
+
+  @override
+  String get trashBusy =>
+      'Wait for this room’s AI request to finish, then try again.';
+
+  @override
+  String get trashError =>
+      'Couldn’t complete the trash operation. Please try again.';
+
+  @override
+  String get trashExpires => 'Scheduled deletion';
+
+  @override
+  String get trashNameFallback => 'Untitled';
 }

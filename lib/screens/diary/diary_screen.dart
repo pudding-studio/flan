@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/common/trash_actions.dart';
 import '../../mixins/generation_screen.dart';
 import '../../services/generation_tasks.dart';
 import '../auxiliary_generation_runner.dart';
@@ -261,20 +262,8 @@ class _DiaryScreenState extends State<DiaryScreen> with GenerationScreen<DiarySc
   }
 
   Future<void> _deleteDiaryEntry(DiaryEntry entry) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.diaryDeleteTitle),
-        content: Text(l10n.diaryDeleteContent),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.commonDelete)),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await _db.deleteDiaryEntry(entry.id!);
+    final moved = await moveToTrash(context, TrashKind.diary, [entry.id!], name: entry.title);
+    if (!mounted || !moved) return;
     final updated = await _db.readDiaryEntriesByDate(widget.chatRoomId, entry.date);
     if (!mounted) return;
     setState(() {

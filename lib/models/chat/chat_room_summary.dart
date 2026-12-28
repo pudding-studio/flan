@@ -5,6 +5,7 @@ import 'chat_room.dart';
 
 class ChatRoomSummary {
   final ChatRoom chatRoom;
+  final String? draft;
   final Character? character;
   final CoverImage? coverImage;
   final ChatMessage? lastMessage;
@@ -13,6 +14,7 @@ class ChatRoomSummary {
 
   ChatRoomSummary({
     required this.chatRoom,
+    this.draft,
     this.character,
     this.coverImage,
     this.lastMessage,

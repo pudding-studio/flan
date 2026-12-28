@@ -6753,6 +6753,192 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'번역할 프롬프트 내용이 없습니다'**
   String get promptItemsTranslateEmpty;
+
+  /// No description provided for @chatDraftLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'임시저장'**
+  String get chatDraftLabel;
+
+  /// No description provided for @chatDraftSaveFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지를 임시저장하지 못했어요. 입력 내용을 확인해 주세요.'**
+  String get chatDraftSaveFailed;
+
+  /// No description provided for @globalSearch.
+  ///
+  /// In ko, this message translates to:
+  /// **'통합 검색'**
+  String get globalSearch;
+
+  /// No description provided for @searchPrompt.
+  ///
+  /// In ko, this message translates to:
+  /// **'방 이름, 대화, 게시글, 댓글, 뉴스, 일기, 설정집을 검색해 보세요.'**
+  String get searchPrompt;
+
+  /// No description provided for @searchFieldHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색어 입력'**
+  String get searchFieldHint;
+
+  /// No description provided for @searchClear.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색어 지우기'**
+  String get searchClear;
+
+  /// No description provided for @searchNoMatch.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색 결과가 없어요.'**
+  String get searchNoMatch;
+
+  /// No description provided for @searchMissing.
+  ///
+  /// In ko, this message translates to:
+  /// **'원문을 찾을 수 없어요.'**
+  String get searchMissing;
+
+  /// No description provided for @searchFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색하지 못했어요. 다시 시도해 주세요.'**
+  String get searchFailed;
+
+  /// No description provided for @searchMore.
+  ///
+  /// In ko, this message translates to:
+  /// **'결과 더 보기'**
+  String get searchMore;
+
+  /// No description provided for @searchPost.
+  ///
+  /// In ko, this message translates to:
+  /// **'SNS 게시글'**
+  String get searchPost;
+
+  /// No description provided for @searchComment.
+  ///
+  /// In ko, this message translates to:
+  /// **'SNS 댓글'**
+  String get searchComment;
+
+  /// No description provided for @searchRoom.
+  ///
+  /// In ko, this message translates to:
+  /// **'채팅방'**
+  String get searchRoom;
+
+  /// No description provided for @searchKnowledge.
+  ///
+  /// In ko, this message translates to:
+  /// **'방 설정집'**
+  String get searchKnowledge;
+
+  /// No description provided for @trashTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통'**
+  String get trashTitle;
+
+  /// No description provided for @trashHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제한 항목을 30일 동안 보관합니다.'**
+  String get trashHelp;
+
+  /// No description provided for @trashMove.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통으로 이동'**
+  String get trashMove;
+
+  /// No description provided for @trashMoveHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'관련 기록도 함께 이동하며, 설정의 휴지통에서 30일 동안 복원할 수 있어요.'**
+  String get trashMoveHelp;
+
+  /// No description provided for @trashMoved.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통으로 이동했어요.'**
+  String get trashMoved;
+
+  /// No description provided for @trashEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통이 비어 있어요.'**
+  String get trashEmpty;
+
+  /// No description provided for @trashEmptyAction.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통 비우기'**
+  String get trashEmptyAction;
+
+  /// No description provided for @trashEmptyConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통의 모든 항목을 영구 삭제할까요? 이 작업은 되돌릴 수 없어요.'**
+  String get trashEmptyConfirm;
+
+  /// No description provided for @trashRemove.
+  ///
+  /// In ko, this message translates to:
+  /// **'영구 삭제'**
+  String get trashRemove;
+
+  /// No description provided for @trashRemoveConfirm.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 항목과 여기에 속한 휴지통 기록을 영구 삭제할까요? 이 작업은 되돌릴 수 없어요.'**
+  String get trashRemoveConfirm;
+
+  /// No description provided for @trashRestore.
+  ///
+  /// In ko, this message translates to:
+  /// **'복원'**
+  String get trashRestore;
+
+  /// No description provided for @trashRestored.
+  ///
+  /// In ko, this message translates to:
+  /// **'원래 위치에 복원했어요.'**
+  String get trashRestored;
+
+  /// No description provided for @trashParent.
+  ///
+  /// In ko, this message translates to:
+  /// **'상위 항목을 먼저 복원해 주세요.'**
+  String get trashParent;
+
+  /// No description provided for @trashBusy.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 방의 AI 요청이 끝난 후 다시 시도해 주세요.'**
+  String get trashBusy;
+
+  /// No description provided for @trashError.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴지통 작업에 실패했어요. 다시 시도해 주세요.'**
+  String get trashError;
+
+  /// No description provided for @trashExpires.
+  ///
+  /// In ko, this message translates to:
+  /// **'영구 삭제 예정'**
+  String get trashExpires;
+
+  /// No description provided for @trashNameFallback.
+  ///
+  /// In ko, this message translates to:
+  /// **'제목 없음'**
+  String get trashNameFallback;
 }
 
 class _AppLocalizationsDelegate

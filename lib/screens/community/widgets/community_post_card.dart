@@ -6,6 +6,8 @@ import '../../../utils/date_formatter.dart';
 
 class CommunityPostCard extends StatelessWidget {
   final CommunityPost post;
+  final int? focusedCommentId;
+  final Key? focusedCommentKey;
   final bool isNew;
   final Set<int> newCommentIds;
   final VoidCallback onToggleFavorite;
@@ -18,6 +20,8 @@ class CommunityPostCard extends StatelessWidget {
   const CommunityPostCard({
     super.key,
     required this.post,
+    this.focusedCommentId,
+    this.focusedCommentKey,
     required this.isNew,
     required this.newCommentIds,
     required this.onToggleFavorite,
@@ -173,6 +177,7 @@ class CommunityPostCard extends StatelessWidget {
     final isNewComment = comment.id != null && newCommentIds.contains(comment.id);
 
     return Container(
+      key: comment.id == focusedCommentId ? focusedCommentKey : null,
       margin: const EdgeInsets.only(bottom: 6),
       padding: isNewComment ? const EdgeInsets.all(6) : EdgeInsets.zero,
       decoration: isNewComment

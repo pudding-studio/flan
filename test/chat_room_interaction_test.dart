@@ -10,6 +10,12 @@ import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/screens/character/character_screen.dart';
 import 'package:flan/screens/chat/chat_room_screen.dart';
 import 'package:flan/screens/chat/chat_screen.dart';
+import 'package:flan/screens/chat/widgets/chat_message_bubble.dart';
+import 'package:flan/screens/global_search_screen.dart';
+import 'package:flan/screens/settings/trash_screen.dart';
+import 'package:flan/database/trash_store.dart';
+import 'package:flan/screens/community/widgets/community_post_card.dart';
+import 'package:flan/screens/diary/diary_detail_screen.dart';
 import 'package:flan/widgets/chat/chat_room_list_entry.dart';
 import 'package:flan/screens/chat/chat_sending_phase.dart';
 import 'package:flan/screens/chat/widgets/chat_room_input_bar.dart';
@@ -141,6 +147,7 @@ void main() {
             await openChat();
             final pending = tester.widget<ChatRoomInputBar>(input);
             expect(pending.sendingPhase, SendingPhase.waiting);
+            expect(pending.controller.text, isEmpty);
             pending.onSend();
           }
           final checkList = !reopenEarly && !retry;
@@ -209,6 +216,11 @@ void main() {
         () => helper.readChatMessageMetadataByMessage(saved.last.id!),
       );
       expect(metadata, isNotNull);
+      expect(tester.widget<ChatRoomInputBar>(input).controller.text, isEmpty);
+      expect(
+        await tester.runAsync(() => helper.readChatDraft(fix.room)),
+        isEmpty,
+      );
       expect(
         find.textContaining('mockchatreply', findRichText: true),
         findsOneWidget,
@@ -222,6 +234,189 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  testWidgets('room drafts survive a quick pop, app pause and a restart', (
+    tester,
+  ) async {
+    late ChatFixture a;
+    late ChatFixture b;
+    await tester.runAsync(() async {
+      final db = await helper.database;
+      a = await seedChat(db, '봄방');
+      b = await seedChat(db, '여름방');
+    });
+    await tester.pumpWidget(const MyApp());
+    await waitFor(tester, () => find.text('봄방').evaluate().isNotEmpty);
+    final nav = Navigator.of(tester.element(find.byType(CharacterScreen)));
+    final input = find.byType(ChatRoomInputBar);
+    Future<TextEditingController> visit(int id) async {
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => ChatRoomScreen(chatRoomId: id)),
+      );
+      await waitFor(tester, () => input.evaluate().isNotEmpty);
+      return tester.widget<ChatRoomInputBar>(input).controller;
+    }
+
+    Future<void> leave() async {
+      nav.pop();
+      await tester.pumpAndSettle();
+    }
+
+    const raw = '  🌸 메모\n다음 줄 ';
+    (await visit(a.room)).text = raw;
+    await leave();
+    final other = await visit(b.room);
+    expect(other.text, isEmpty);
+    other.text = '변경';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(await tester.runAsync(() => helper.readChatDraft(b.room)), '변경');
+    await leave();
+    await tester.runAsync(helper.closeDatabase);
+    final restored = await visit(a.room);
+    expect(restored.text, raw);
+    expect(restored.selection.baseOffset, raw.length);
+    restored.clear();
+    await leave();
+    expect((await visit(a.room)).text, isEmpty);
+    await leave();
+    expect((await visit(b.room)).text, '변경');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'global results target exact messages, comments, news, diary and lore',
+    (tester) async {
+      late ChatFixture data;
+      await tester.runAsync(() async {
+        final db = await helper.database;
+        data = await seedChat(db, '검색방');
+        await db.update('chat_messages', {'content': '같은 대화'});
+        await db.update('community_comments', {'content': '댓글 원문'});
+        await db.update('news_articles', {'content': '기사 원문'});
+        await db.update('diary_entries', {'content': '일기 원문'});
+        await db.update('agent_entries', {'data': '{"overview":"설정 원문"}'});
+      });
+      await tester.pumpWidget(const MyApp());
+      await waitFor(tester, () => find.text('검색방').evaluate().isNotEmpty);
+      await tester.tap(find.byTooltip('통합 검색'));
+      await tester.pumpAndSettle();
+      final nav = Navigator.of(tester.element(find.byType(GlobalSearchScreen)));
+      Future<void> visit(String term, String key, Finder target) async {
+        await tester.enterText(find.byType(TextField), term);
+        await tester.pump(const Duration(milliseconds: 350));
+        final result = find.byKey(ValueKey('result-$key'));
+        await waitFor(tester, () => result.evaluate().isNotEmpty);
+        await tester.tap(result);
+        await waitFor(
+          tester,
+          () =>
+              find.byType(GlobalSearchScreen).evaluate().isEmpty &&
+              target.evaluate().isNotEmpty,
+        );
+      }
+
+      Future<void> back() async {
+        nav.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        await waitFor(
+          tester,
+          () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        );
+      }
+
+      await visit(
+        '같은 대화',
+        'message-${data.messages[1]}',
+        find.byType(ChatMessageBubble),
+      );
+      final selected = tester
+          .widgetList<ChatMessageBubble>(find.byType(ChatMessageBubble))
+          .where((b) => b.isCurrentSearchMatch);
+      expect(selected.single.message.id, data.messages[1]);
+      await back();
+      await visit('댓글 원문', 'comment-1', find.byType(CommunityPostCard));
+      expect(
+        tester
+            .widget<CommunityPostCard>(find.byType(CommunityPostCard))
+            .focusedCommentId,
+        1,
+      );
+      expect(find.text('댓글 원문'), findsOneWidget);
+      await back();
+      await visit('기사 원문', 'article-1', find.text('기사 원문'));
+      await back();
+      await visit('일기 원문', 'diary-1', find.byType(DiaryDetailScreen));
+      expect(
+        tester
+            .widget<DiaryDetailScreen>(find.byType(DiaryDetailScreen))
+            .entry
+            .content,
+        '일기 원문',
+      );
+      await back();
+      await visit(
+        '설정 원문',
+        'entry-${data.agent}',
+        find.text('agent', findRichText: true),
+      );
+      expect(find.text('설정 원문', findRichText: true), findsOneWidget);
+      await back();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'a deleted message can be restored from settings, purge requires confirmation',
+    (tester) async {
+      late ChatFixture data;
+      await tester.runAsync(() async {
+        data = await seedChat(await helper.database, '복원방');
+      });
+      await tester.pumpWidget(const MyApp());
+      await waitFor(tester, () => find.text('복원방').evaluate().isNotEmpty);
+      final nav = Navigator.of(tester.element(find.byType(CharacterScreen)));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatRoomScreen(chatRoomId: data.room),
+        ),
+      );
+      final bubble = find.byWidgetPredicate(
+        (w) => w is ChatMessageBubble && w.message.id == data.messages[1],
+      );
+      await waitFor(tester, () => bubble.evaluate().isNotEmpty);
+      tester.widget<ChatMessageBubble>(bubble).onDelete();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('휴지통으로 이동').last);
+      await waitFor(tester, () => bubble.evaluate().isEmpty);
+      nav.pop();
+      await tester.pumpAndSettle();
+      nav.push(MaterialPageRoute<void>(builder: (_) => const TrashScreen()));
+      await waitFor(tester, () => find.text('복원').evaluate().isNotEmpty);
+      expect(find.text('복원방 1'), findsOneWidget);
+      await tester.tap(find.text('영구 삭제'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('복원방 1'), findsOneWidget);
+      await tester.tap(find.text('복원'));
+      await waitFor(
+        tester,
+        () => find.text('휴지통이 비어 있어요.').evaluate().isNotEmpty,
+      );
+      expect(await tester.runAsync(TrashStore.list), isEmpty);
+      expect(
+        await tester.runAsync(() => helper.readChatMessage(data.messages[1])),
+        isNotNull,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
 
   ChatRoomDrawer drawer(WidgetTester tester) =>
       tester.widget<ChatRoomDrawer>(find.byType(ChatRoomDrawer));

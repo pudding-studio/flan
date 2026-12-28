@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/common/trash_actions.dart';
+import '../../widgets/common/target_list.dart';
 import '../../mixins/generation_screen.dart';
 import '../../services/generation_tasks.dart';
 import '../auxiliary_generation_runner.dart';
@@ -32,11 +34,15 @@ import 'widgets/write_comment_sheet.dart';
 import 'widgets/write_post_sheet.dart';
 
 class CommunityScreen extends StatefulWidget {
+  final int? initialPostId;
+  final int? initialCommentId;
   final int characterId;
   final int chatRoomId;
 
   const CommunityScreen({
     super.key,
+    this.initialPostId,
+    this.initialCommentId,
     required this.characterId,
     required this.chatRoomId,
   });
@@ -49,6 +55,7 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
   final DatabaseHelper _db = DatabaseHelper.instance;
   @override
   GenerationKey get generationKey => (widget.chatRoomId, GenerationArea.community);
+  final _commentKey = GlobalKey();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   Character? _character;
@@ -141,6 +148,12 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
       _latestMetadata = results[7] as ChatMessageMetadata?;
       _isLoading = false;
     });
+    if (showLoading && widget.initialCommentId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _commentKey.currentContext;
+        if (mounted && target != null) Scrollable.ensureVisible(target, alignment: 0.4);
+      });
+    }
     if (showLoading) showGenerationFailure();
   }
 
@@ -338,39 +351,13 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
   }
 
   Future<void> _deleteComment(CommunityComment comment) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.communityCommentDeleteTitle),
-        content: Text(l10n.communityCommentDeleteContent),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.commonDelete)),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await _db.deleteCommunityComment(comment.id!);
-    await _load(showLoading: false);
+    final moved = await moveToTrash(context, TrashKind.comment, [comment.id!], name: comment.author);
+    if (mounted && moved) await _load(showLoading: false);
   }
 
   Future<void> _deletePost(CommunityPost post) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.communityPostDeleteTitle),
-        content: Text(l10n.communityPostDeleteContent),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.commonDelete)),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await _db.deleteCommunityPost(post.id!);
-    await _load(showLoading: false);
+    final moved = await moveToTrash(context, TrashKind.post, [post.id!], name: post.title);
+    if (mounted && moved) await _load(showLoading: false);
   }
 
   Future<void> _toggleFavorite(CommunityPost post) async {
@@ -460,15 +447,20 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
                       onRefresh: _regenerate,
                       child: _posts.isEmpty
                           ? _buildEmptyState()
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
+                          : TargetList(
+                              initialIndex: widget.initialPostId == null ? -1 :
+                                  _posts.indexWhere((item) => item.id == widget.initialPostId),
                               itemCount: _posts.length,
                               itemBuilder: (context, i) {
                                 final post = _posts[i];
                                 return CommunityPostCard(
                                   post: post,
-                                  isNew: post.id != null && _newPostIds.contains(post.id),
-                                  newCommentIds: _newCommentIds,
+                                  focusedCommentId: widget.initialCommentId,
+                                  focusedCommentKey: _commentKey,
+                                  isNew: post.id != null && (_newPostIds.contains(post.id) || post.id == widget.initialPostId),
+                                  newCommentIds: widget.initialCommentId == null
+                                      ? _newCommentIds
+                                      : {..._newCommentIds, widget.initialCommentId!},
                                   onToggleFavorite: () => _toggleFavorite(post),
                                   onEdit: () => _editPost(post),
                                   onDelete: () => _deletePost(post),

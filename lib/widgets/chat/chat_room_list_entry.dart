@@ -49,7 +49,6 @@ class ChatRoomListEntry extends StatelessWidget {
         onDelete: () => ChatRoomDialogs.showDelete(
           context: context,
           chatRoom: data.chatRoom,
-          db: db,
           onSuccess: onChanged,
         ),
       ),
@@ -64,7 +63,9 @@ class ChatRoomListEntry extends StatelessWidget {
       onLongPress: isEditMode ? null : () => _showContextMenu(context),
       child: ChatRoomCard(
         title: data.chatRoom.name,
-        lastMessage: data.lastMessage != null
+        lastMessage: data.draft?.trim().isNotEmpty == true
+            ? '[${l10n.chatDraftLabel}] ${data.draft!.trim().replaceAll('\n', ' ')}'
+            : data.lastMessage != null
             ? MetadataParser.removeMetadataTags(data.lastMessage!.content)
             : l10n.chatNoMessages,
         date: DateFormatter.formatRelativeDate(data.chatRoom.updatedAt, l10n),

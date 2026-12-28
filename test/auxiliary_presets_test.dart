@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flan/services/auxiliary_preset_transfer.dart';
 import 'package:flan/services/backup/web_backup_service.dart';
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/database/trash_store.dart';
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,27 @@ void main() {
   final db = DatabaseHelper.instance;
   final service = AuxiliaryPromptService.instance;
   const key = AuxiliaryPromptKey.snsGenerate;
+  test(
+    'restore character assignments without reverting unrelated preset changes',
+    () async {
+      final a = await seedChat(await db.database, 'A');
+      final b = await seedChat(await db.database, 'B');
+      final base = await service.get(key);
+      final catalog = await service.edit(key, (c) {
+        final id = c.add('A', base);
+        c.assign(id, characterId: a.character);
+      });
+      final preset = catalog.assignments[a.character];
+      await TrashStore.move(TrashKind.character, [a.character]);
+      expect((await service.catalog(key)).assignments, isEmpty);
+      await service.edit(key, (c) => c.assign(0, characterId: b.character));
+      await TrashStore.restore((await TrashStore.list()).single.id);
+      expect((await service.catalog(key)).assignments, {
+        a.character: preset,
+        b.character: 0,
+      });
+    },
+  );
   test(
     'assignments distinguish inherit, explicit base and named prompts',
     () async {

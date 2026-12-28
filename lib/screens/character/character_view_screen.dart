@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/generation_tasks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../l10n/app_localizations.dart';
 import '../../mixins/chat_room_pagination_mixin.dart';
@@ -154,9 +155,8 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
         ),
       );
 
-      final lastMessage = await paginationDb.readLastChatMessage(chatRoomId);
-      if (lastMessage == null) {
-        await paginationDb.deleteChatRoom(chatRoomId);
+      if (!GenerationTasks.instance.active.any((task) => task.room == chatRoomId)) {
+        await paginationDb.discardEmptyRoom(chatRoomId);
       }
 
       loadChatRooms();

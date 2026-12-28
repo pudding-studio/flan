@@ -28,6 +28,7 @@ import 'providers/message_send_key_provider.dart';
 import 'providers/context_pdf_provider.dart';
 import 'providers/sound_notification_provider.dart';
 import 'database/database_helper.dart';
+import 'database/trash_store.dart';
 import 'services/default_seeder_service.dart';
 import 'screens/tutorial/tutorial_screen.dart';
 import 'widgets/app_startup.dart';
@@ -50,6 +51,7 @@ Future<void> _initializeStorage() async {
   }
   await DefaultSeederService().seedAllDefaults();
   await DatabaseHelper.instance.deleteOldChatLogs();
+  await TrashStore.purgeExpired();
 }
 
 void main() {

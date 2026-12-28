@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/database/trash_store.dart';
 import 'package:flan/models/character/character.dart';
 import 'package:flan/models/character/cover_image.dart';
 import 'package:flan/services/backup/backup_preferences.dart';
@@ -59,6 +60,20 @@ void main() {
     zipped: true,
     confirm: (_) async => accept,
   );
+
+  test('native restore relocates files for trashed characters', () async {
+    await TrashStore.move(TrashKind.character, [id]);
+    final item = (await TrashStore.list()).single;
+    await makeArchive();
+    final destination = await root.createTemp('복원');
+    service = NativeBackupService(destination);
+    expect(await restore(), isTrue);
+    expect(await helper.readCharacter(id), isNull);
+    await TrashStore.restore(item.id);
+    final path = (await db.query('cover_images')).single['path'] as String;
+    expect(p.isWithin(destination.path, path), isTrue);
+    expect(await File(path).readAsBytes(), [1, 2, 3]);
+  });
 
   test(
     'restore into a new image directory preserves UTF-8 names, WAL and settings',

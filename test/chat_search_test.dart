@@ -41,6 +41,29 @@ void main() {
   });
 
   testWidgets(
+    'external search selects the requested occurrence without keyboard focus',
+    (tester) async {
+      controller.openResult(3, 'apple');
+      expect(controller.isCurrentMessage(2), isTrue);
+      expect(controller.currentIndex, 2);
+      expect(controller.inputController.text, 'apple');
+      expect(controller.focusNode.hasFocus, isFalse);
+      expect(scroll.jumps, [0]);
+      await tester.pumpAndSettle();
+      controller.dispose();
+    },
+  );
+
+  testWidgets('hidden source text falls back to the requested bubble', (
+    tester,
+  ) async {
+    controller.openResult(1, 'apple.png');
+    expect(controller.isSearching, isFalse);
+    expect(scroll.jumps, [2]);
+    controller.dispose();
+  });
+
+  testWidgets(
     'occurrences wrap in both directions and image links do not match',
     (tester) async {
       controller.toggle();
