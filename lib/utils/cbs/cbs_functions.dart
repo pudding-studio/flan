@@ -340,7 +340,7 @@ Map<String, CbsFunction> _buildCbsFunctions() {
         .map((m) => '${a.contains('role') ? '${m.role}: ' : ''}${m.data}'));
   });
   reg(['emotionlist'], (c, a, r) => cbsMakeArray(c.ctx.emotions));
-  reg(['assetlist'], (c, a, r) => cbsMakeArray(const []));
+  reg(['assetlist'], (c, a, r) => cbsMakeArray(c.ctx.assets));
   reg(['chardisplayasset'], (c, a, r) => cbsMakeArray(const []));
   reg(['prefillsupported', 'prefill_supported', 'prefill'],
       (c, a, r) => _bool(c.ctx.modelId.startsWith('claude')));

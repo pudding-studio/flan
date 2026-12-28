@@ -38,7 +38,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 70;
+  static const schemaVersion = 71;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -149,6 +149,7 @@ class DatabaseHelper {
     (table: 'community_posts', column: 'favorite_used', def: 'INTEGER NOT NULL DEFAULT 0'),
     (table: 'characters', column: 'emotion_mode', def: "TEXT NOT NULL DEFAULT 'none'"),
     (table: 'characters', column: 'emotion_instructions', def: 'TEXT'),
+    (table: 'characters', column: 'risu_display', def: 'TEXT'),
     (table: 'chat_messages', column: 'emotion', def: 'TEXT'),
     (table: 'chat_messages', column: 'versions', def: 'TEXT'),
     (table: 'chat_messages', column: 'version_index', def: 'INTEGER NOT NULL DEFAULT 0'),
@@ -180,7 +181,8 @@ class DatabaseHelper {
         community_language $textTypeNullable,
         world_start_date $textTypeNullable,
         emotion_mode TEXT NOT NULL DEFAULT 'none',
-        emotion_instructions $textTypeNullable
+        emotion_instructions $textTypeNullable,
+        risu_display $textTypeNullable
       )
     ''');
 
@@ -1752,6 +1754,9 @@ class DatabaseHelper {
       await _ensureColumn(db, 'community_posts', 'favorited_at', 'TEXT');
       await TrashSchema.create(db);
     }
+    if (oldVersion < 71) {
+      await _ensureColumn(db, 'characters', 'risu_display', 'TEXT');
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2163,15 +2168,45 @@ class DatabaseHelper {
     return result.map((map) => CoverImage.fromMap(map)).toList();
   }
 
-  Future<List<CoverImage>> readAdditionalImages(int characterId) async {
+  Future<List<CoverImage>> readAdditionalImages(
+    int characterId, {bool includeBytes = true}
+  ) async {
     final db = await database;
     final result = await db.query(
       'cover_images',
+      columns: includeBytes ? null : [
+        'id', 'character_id', 'name', '`order`', 'path', 'image_type',
+      ],
       where: "character_id = ? AND image_type = 'additional'",
       whereArgs: [characterId],
       orderBy: '`order` ASC',
     );
     return result.map((map) => CoverImage.fromMap(map)).toList();
+  }
+
+  Future<Uint8List?> readAssetBytes(int characterId, int imageId) async {
+    final db = await database;
+    final rows = await db.query(
+      'cover_images',
+      columns: ['image_data'],
+      where: "character_id = ? AND id = ? AND image_type = 'additional'",
+      whereArgs: [characterId, imageId],
+      limit: 1,
+    );
+    return rows.firstOrNull?['image_data'] as Uint8List?;
+  }
+
+  /// Asset macros need names only. A web card can include thousands of BLOBs.
+  Future<List<String>> readAssetNames(int characterId) async {
+    final db = await database;
+    final rows = await db.query(
+      'cover_images',
+      columns: ['name'],
+      where: "character_id = ? AND image_type = 'additional' AND name <> ''",
+      whereArgs: [characterId],
+      orderBy: '`order` ASC',
+    );
+    return [for (final row in rows) row['name'] as String];
   }
 
   Future<List<CoverImage>> readEmotionImages(int characterId) async {

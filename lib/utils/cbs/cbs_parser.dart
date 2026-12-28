@@ -283,6 +283,13 @@ class CbsParser {
     return s.length;
   }
 
+  // Only read-only condition helpers are needed for card display.
+  static const _displayFunctions = {
+    'char', 'bot', 'user', 'chatindex', 'lastmessageid', 'lastmessageindex',
+    'getvar', 'getglobalvar', 'equal', 'notequal', 'greater', 'less',
+    'greaterequal', 'lessequal', 'and', 'or', 'not',
+  };
+
   /// RisuAI `matcher`: `? expr`, then `name::args` (or `name:args`).
   static String? _match(String p1, CbsCall call) {
     try {
@@ -297,6 +304,7 @@ class CbsParser {
       // presets, so it renders empty here.
       if (p1.startsWith('//')) return '';
       if (p1.startsWith('? ')) {
+        if (call.run.displaying && p1.length > 256) return null;
         final value = CbsCalculator.calc(
           p1.substring(2),
           chatVar: ctx.chatVar,
@@ -309,6 +317,7 @@ class CbsParser {
           ? p1.split('::')
           : p1.split(':');
       final name = normalizeCbsName(parts[0]);
+      if (call.run.displaying && !_displayFunctions.contains(name)) return null;
       final fn = cbsFunctions[name];
       if (fn == null) return null;
       return fn(call, parts.sublist(1), p1);
@@ -347,6 +356,9 @@ class CbsParser {
       return const _BlockMatch(_Block.newIfFalsy);
     }
 
+    // Imported display templates only need conditions. Don't expand loops
+    // or register user functions while painting a chat bubble.
+    if (run.displaying) return const _BlockMatch(_Block.nothing);
     if (p1 == '#pure') return const _BlockMatch(_Block.pure);
     if (p1 == '#pure_display' || p1 == '#puredisplay') {
       return const _BlockMatch(_Block.pureDisplay);

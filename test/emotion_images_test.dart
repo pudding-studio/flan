@@ -249,7 +249,7 @@ void main() {
             (a['type'], a['name'], a['uri']),
         ],
         [
-          ('background', 'happy', 'embeded://assets/happy.png'),
+          ('x-risu-asset', 'happy', 'embeded://assets/happy.png'),
           ('emotion', 'happy', 'embeded://assets/emotion/happy.png'),
         ],
       );

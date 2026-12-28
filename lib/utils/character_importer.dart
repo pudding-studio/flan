@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -13,6 +14,7 @@ import 'character_card_parser.dart';
 import 'character_image_storage.dart';
 import 'common_dialog.dart';
 import 'file_transfer.dart';
+import 'risu_display.dart';
 
 class CharacterImporter {
   static Future<bool> import(BuildContext context) async {
@@ -97,8 +99,9 @@ class CharacterImporter {
   ) async {
     final extension = p.posix.extension(name).toLowerCase();
     final Map<String, dynamic> data;
-    Map<String, Uint8List>? archiveFiles;
+    Uint8List? Function(String)? readArchiveFile;
     Map<String, Uint8List>? pngAssets;
+    List? moduleRules;
     switch (extension) {
       case '.flan':
         return FlanCharacterFile.decode(bytes);
@@ -123,15 +126,24 @@ class CharacterImporter {
         if (manifest == null) throw const FormatException('Missing card.json');
         data =
             jsonDecode(utf8.decode(manifest.content)) as Map<String, dynamic>;
-        archiveFiles = {
-          for (final entry in archive)
-            if (entry.isFile) entry.name: entry.content,
+        final module = archive.findFile('module.risum');
+        if (module != null && module.size <= 4 * 1024 * 1024) {
+          moduleRules = await RisuDisplay.moduleRules(module.content);
+        }
+        // Decode only the referenced entry and release its uncompressed
+        // buffer as soon as the image has been saved.
+        readArchiveFile = (path) {
+          final entry = archive.findFile(path);
+          if (entry == null || !entry.isFile) return null;
+          final output = OutputMemoryStream();
+          entry.writeContent(output);
+          return output.getBytes();
         };
       default:
         throw const FormatException('Unsupported file format');
     }
 
-    final character = CharacterCardParser.parseCharacterCard(data);
+    final character = CharacterCardParser.parseCharacterCard(data, moduleRules: moduleRules);
     final scenarios = CharacterCardParser.parseStartScenarios(data, 0);
     final books = CharacterCardParser.parseCharacterBooks(data, 0);
     final images = [
@@ -139,7 +151,7 @@ class CharacterImporter {
         data,
         0,
         character.name,
-        archiveFiles: archiveFiles,
+        readArchiveFile: readArchiveFile,
         pngAssets: pngAssets,
       ),
     ];

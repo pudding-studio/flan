@@ -5,6 +5,7 @@ import '../../../models/character/persona.dart';
 import '../../../models/character/start_scenario.dart';
 import '../../../widgets/common/common_settings.dart';
 import '../../../widgets/common/markdown_text.dart';
+import '../../../utils/risu_markup.dart';
 
 /// Top-of-list header rendered above the first message in the chat room.
 ///
@@ -20,6 +21,7 @@ class ChatRoomHeader extends StatelessWidget {
   final Persona? selectedPersona;
   final StartScenario? startScenario;
   final String Function(String)? displayContentBuilder;
+  final RisuAssets? assets;
 
   const ChatRoomHeader({
     super.key,
@@ -27,6 +29,7 @@ class ChatRoomHeader extends StatelessWidget {
     required this.selectedPersona,
     required this.startScenario,
     this.displayContentBuilder,
+    this.assets,
   });
 
   String _replaceKeywords(String text) {
@@ -78,6 +81,7 @@ class ChatRoomHeader extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: MarkdownText(
+                assets: assets,
                 text: () {
                   final raw = _replaceKeywords(startScenario!.startMessage!);
                   return displayContentBuilder?.call(raw) ?? raw;

@@ -14,6 +14,20 @@ class ImageProcessor {
   static const int webpQuality = 85;
   static const int jpegQuality = 85;
 
+  /// Risu cards often label compressed WebP as PNG. For modest, already
+  /// compressed assets keep the original, avoiding thousands of decodes
+  /// and a much larger PNG on platforms without a WebP encoder.
+  static bool canKeepWebpAsset(Uint8List bytes) {
+    if (bytes.length < 12 || bytes.length > 1024 * 1024) return false;
+    try {
+      final header = img.WebPDecoder().startDecode(bytes);
+      return header != null && header.width > 0 && header.height > 0 &&
+          header.width <= 2048 && header.height <= 2048;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Processes an image for storage: caps the longer side at [maxDimension]
   /// and, on Android/iOS, re-encodes as WebP. On other platforms (desktop/web)
   /// the image is only resized — the original format is preserved.

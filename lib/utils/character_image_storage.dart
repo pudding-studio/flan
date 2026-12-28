@@ -30,6 +30,14 @@ class CharacterImageStorage {
       bytes,
       originalExt: ext,
     );
+    return _writeImage(characterName, imageName, processed);
+  }
+
+  static Future<String> _writeImage(
+    String characterName,
+    String imageName,
+    ProcessedImage processed,
+  ) async {
     final dir = await _characterDir(characterName);
     final filePath = await _resolvePath(dir, imageName, processed.ext);
     final file = File(filePath);
@@ -53,8 +61,16 @@ class CharacterImageStorage {
     String characterName,
     String imageName,
     String ext,
-    Uint8List bytes,
-  ) async {
+    Uint8List bytes, {
+    bool cardAsset = false,
+  }) async {
+    if (cardAsset && ImageProcessor.canKeepWebpAsset(bytes)) {
+      if (kIsWeb) return StoredImage(bytes: bytes);
+      final path = await _writeImage(
+        characterName, imageName, ProcessedImage(bytes, 'webp'),
+      );
+      return StoredImage(path: path);
+    }
     if (kIsWeb) {
       final processed = await ImageProcessor.processForStorage(
         bytes,

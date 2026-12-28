@@ -32,12 +32,25 @@ void main() {
     ];
     controller = ChatSearchController(
       messagesProvider: () => visible,
-      displayContentBuilder: (content) => content,
+      displayContentBuilder: (content, index) => content,
       itemScrollController: scroll,
       itemPositionsListener: ItemPositionsListener.create(),
     );
     // The chat host schedules a rebuild on every controller notification.
     controller.addListener(WidgetsBinding.instance.scheduleFrame);
+  });
+
+  testWidgets('only visible panel text contributes to search', (tester) async {
+    visible = [message(1, '<div style="color:red">Level 7<img src="badge"></div>')];
+    controller.toggle();
+    controller.search('badge');
+    expect(controller.matches, isEmpty);
+    controller.search('color');
+    expect(controller.matches, isEmpty);
+    controller.search('level');
+    expect(controller.matches, [(0, 0)]);
+    await tester.pumpAndSettle();
+    controller.dispose();
   });
 
   testWidgets(

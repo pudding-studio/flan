@@ -2,12 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../models/chat/chat_message.dart';
-import '../../../utils/chat_content_formatter.dart';
+import '../../../utils/risu_markup.dart';
 
 /// Searches the rendered portion of the conversation, in message order.
 class ChatSearchController extends ChangeNotifier {
   final List<ChatMessage> Function() messagesProvider;
-  final String Function(String content) displayContentBuilder;
+  final String Function(String content, int index) displayContentBuilder;
   final ItemScrollController itemScrollController;
   final ItemPositionsListener itemPositionsListener;
 
@@ -103,10 +103,9 @@ class ChatSearchController extends ChangeNotifier {
     final query = _query.toLowerCase();
     int? retained;
     for (int i = 0; query.isNotEmpty && i < messages.length; i++) {
-      final content =
-          displayContentBuilder(messages[i].content)
-              .replaceAll(ChatContentFormatter.imageMarkdownPattern, '')
-              .toLowerCase();
+      final content = RisuAssets.plainText(
+        displayContentBuilder(messages[i].content, i),
+      ).toLowerCase();
       int start = 0;
       int occurrence = 0;
       while (true) {

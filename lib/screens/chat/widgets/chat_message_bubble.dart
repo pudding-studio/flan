@@ -9,6 +9,7 @@ import '../../../models/chat/chat_message_metadata.dart';
 import '../../../providers/viewer_settings_provider.dart';
 import '../../../utils/character_image_storage.dart';
 import '../../../utils/metadata_parser.dart';
+import '../../../utils/risu_markup.dart';
 import '../../../widgets/common/common_character_card.dart';
 import '../../../widgets/common/common_edit_text.dart';
 import '../../../widgets/common/markdown_text.dart';
@@ -31,6 +32,7 @@ class ChatMessageBubble extends StatelessWidget {
   /// [message.content] itself, so the host can apply chat-room-specific
   /// rules consistently with search.
   final String displayContent;
+  final RisuAssets? assets;
 
   final ChatMessageMetadata? metadata;
 
@@ -40,8 +42,8 @@ class ChatMessageBubble extends StatelessWidget {
   final Character? character;
   final List<CoverImage> coverImages;
 
-  /// Map of additional-image name (and extension-stripped name) to absolute
-  /// file path. Used by the conversation-mode renderer to find per-speaker
+  /// Map of additional-image names to local files or database references.
+  /// Used by the conversation-mode renderer to find per-speaker
   /// avatars of the form `${speakerName}_default`.
   final Map<String, String> additionalImagePathMap;
 
@@ -78,6 +80,7 @@ class ChatMessageBubble extends StatelessWidget {
     required this.index,
     required this.isLastMessage,
     required this.displayContent,
+    this.assets,
     required this.metadata,
     required this.character,
     required this.coverImages,
@@ -137,11 +140,13 @@ class ChatMessageBubble extends StatelessWidget {
                   size: CommonEditTextSize.small,
                   maxLines: null,
                 )
-              else if (viewer.viewMode == ChatViewMode.conversation ||
-                  viewer.viewMode == ChatViewMode.combination)
+              else if ((viewer.viewMode == ChatViewMode.conversation ||
+                      viewer.viewMode == ChatViewMode.combination) &&
+                  !RisuAssets.hasHtml(displayContent))
                 _ConversationContent(
                   isUser: isUser,
                   mode: viewer.viewMode,
+                  assets: assets,
                   displayContent: displayContent,
                   character: character,
                   coverImages: coverImages,
@@ -156,8 +161,10 @@ class ChatMessageBubble extends StatelessWidget {
                 )
               else ...[
                 MarkdownText(
-                  text: _ConversationContent.stripSpeakerPrefixes(
-                      displayContent),
+                  assets: assets,
+                  text: RisuAssets.hasHtml(displayContent)
+                      ? displayContent
+                      : _ConversationContent.stripSpeakerPrefixes(displayContent),
                   baseStyle: theme.textTheme.bodyMedium?.copyWith(
                     fontSize: viewer.fontSize,
                     height: viewer.lineHeight,
@@ -465,6 +472,7 @@ class _ConversationContent extends StatelessWidget {
   final bool isUser;
   final ChatViewMode mode;
   final String displayContent;
+  final RisuAssets? assets;
   final Character? character;
   final List<CoverImage> coverImages;
   final Map<String, String> additionalImagePathMap;
@@ -480,6 +488,7 @@ class _ConversationContent extends StatelessWidget {
     required this.isUser,
     required this.mode,
     required this.displayContent,
+    required this.assets,
     required this.character,
     required this.coverImages,
     required this.additionalImagePathMap,
@@ -696,6 +705,7 @@ class _ConversationContent extends StatelessWidget {
     return Row(
       children: [
         _SpeakerAvatar(
+          assets: assets,
           speakerName: name,
           speakerImagePath: speakerImagePath,
           fallbackCoverImages: coverImages,
@@ -717,6 +727,7 @@ class _ConversationContent extends StatelessWidget {
   Widget _buildMarkdown(BuildContext context, String text, TextStyle? style) {
     final theme = Theme.of(context);
     return MarkdownText(
+      assets: assets,
       text: text,
       baseStyle: style,
       textAlign: viewer.textAlign,
@@ -745,11 +756,13 @@ class _ConversationContent extends StatelessWidget {
 /// 3. A neutral person icon when no cover image is available.
 class _SpeakerAvatar extends StatelessWidget {
   final String? speakerName;
+  final RisuAssets? assets;
   final String? speakerImagePath;
   final List<CoverImage> fallbackCoverImages;
 
   const _SpeakerAvatar({
     required this.speakerName,
+    required this.assets,
     required this.speakerImagePath,
     required this.fallbackCoverImages,
   });
@@ -758,7 +771,8 @@ class _SpeakerAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (speakerImagePath != null) {
       return FutureBuilder<Uint8List?>(
-        future: CharacterImageStorage.loadImage(speakerImagePath!),
+        future: assets?.loadBytes(speakerImagePath!) ??
+            CharacterImageStorage.loadImage(speakerImagePath!),
         builder: (context, snapshot) {
           final bytes = snapshot.data;
           if (bytes == null) return _buildFallback(context);

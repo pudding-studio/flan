@@ -9,6 +9,7 @@ import '../models/character/character_book_folder.dart';
 import '../models/character/cover_image.dart';
 import '../models/character/emotion_mode.dart';
 import '../utils/character_image_storage.dart';
+import 'risu_display.dart';
 
 class CharacterCardParser {
   /// PNG 파일에서 Character Card V2/V3 메타데이터를 추출합니다
@@ -122,7 +123,7 @@ class CharacterCardParser {
   }
 
   /// Character Card V2/V3 JSON을 Character 객체로 변환합니다
-  static Character parseCharacterCard(Map<String, dynamic> cardData) {
+  static Character parseCharacterCard(Map<String, dynamic> cardData, {List? moduleRules}) {
     final spec = cardData['spec'] as String?;
 
     if (spec == 'chara_card_v2' || spec == 'chara_card_v3') {
@@ -152,6 +153,7 @@ class CharacterCardParser {
         isDraft: false,
         emotionMode: emotionMode,
         emotionInstructions: emotionInstructions,
+        risuDisplay: RisuDisplay.encode(_risuExtension(data), moduleRules: moduleRules),
       );
     }
 
@@ -328,149 +330,106 @@ class CharacterCardParser {
     return [];
   }
 
-  /// V3 assets의 모든 이미지를 CoverImage로 변환합니다 (모든 asset type 지원)
-  /// [archiveFiles]는 CHARX에서 embeded:// URI 해석 시 사용
-  /// [pngAssets]는 RisuAI PNG 카드의 `__asset:<n>` URI 해석 시 사용
-  /// `emotion` 에셋과 V2 카드의 RisuAI 감정 목록은 감정 이미지가 된다.
+  /// Resolve embedded V3 assets and the equivalent RisuAI V2 tuples.
   static Future<List<CoverImage>> parseAssets(
     Map<String, dynamic> cardData,
     int characterId,
     String characterName, {
     Map<String, Uint8List>? archiveFiles,
+    Uint8List? Function(String)? readArchiveFile,
     Map<String, Uint8List>? pngAssets,
   }) async {
-    try {
-      final data = cardData['data'] as Map<String, dynamic>;
-      final assets = [
-        ...?(data['assets'] as List?),
-        if (cardData['spec'] == 'chara_card_v2') ..._risuV2Emotions(data),
-      ];
-      if (assets.isEmpty) return [];
-
-      final coverImages = <CoverImage>[];
-
-      int coverOrder = 0;
-      int additionalOrder = 0;
-      int emotionOrder = 0;
-
-      for (final asset in assets) {
-        if (asset is! Map<String, dynamic>) continue;
-
-        final uri = asset['uri'] as String?;
-        if (uri == null || uri.isEmpty || uri == 'ccdefault:') continue;
-
-        final type = asset['type'] as String?;
-        final isIcon = type == 'icon';
-        final isEmotion = type == 'emotion';
-
-        Uint8List? imageBytes;
-        String imageName;
-        String ext;
-
+    final data = cardData['data'];
+    if (data is! Map<String, dynamic>) return [];
+    final assets = [
+      if (data['assets'] is List) ...(data['assets'] as List),
+      if (cardData['spec'] == 'chara_card_v2') ...[
+        ..._risuV2Images(data, 'emotions', 'emotion'),
+        ..._risuV2Images(data, 'additionalAssets', 'x-risu-asset'),
+      ],
+    ];
+    final images = <CoverImage>[];
+    final orders = <String, int>{};
+    for (final asset in assets.whereType<Map>()) {
+      final uri = asset['uri'];
+      if (uri is! String || uri.isEmpty || uri == 'ccdefault:') continue;
+      final type = switch (asset['type']) {
+        'icon' => 'cover',
+        'emotion' => 'emotion',
+        _ => 'additional',
+      };
+      try {
+        Uint8List? bytes;
+        var name = (asset['name'] as String?)?.trim() ?? '';
+        var ext = (asset['ext'] as String?)?.toLowerCase() ?? '';
         if (uri.startsWith('data:')) {
-          // Base64 data URL — extract mime type for extension
-          final mimeMatch = RegExp(r'data:([^;]+);').firstMatch(uri);
-          ext = mimeToExt(mimeMatch?.group(1));
-          final assetName = asset['name'] as String?;
-          imageName = (assetName != null && assetName.isNotEmpty)
-              ? assetName
-              : 'asset_${coverOrder + additionalOrder + 1}';
-          final commaIndex = uri.indexOf(',');
-          if (commaIndex != -1) {
-            imageBytes = base64.decode(uri.substring(commaIndex + 1));
-          }
-        } else if (uri.startsWith('embeded://') && archiveFiles != null) {
-          // CHARX embedded asset — use filename from path
-          final embeddedPath = uri.substring('embeded://'.length);
-          imageBytes = archiveFiles[embeddedPath];
-          final fileName = embeddedPath.contains('/')
-              ? embeddedPath.split('/').last
-              : embeddedPath;
-          final dotIndex = fileName.lastIndexOf('.');
-          if (dotIndex != -1 && dotIndex < fileName.length - 1) {
-            imageName = fileName.substring(0, dotIndex);
-            ext = fileName.substring(dotIndex + 1).toLowerCase();
-          } else {
-            imageName = fileName.isNotEmpty ? fileName : 'asset_${coverOrder + additionalOrder + 1}';
-            ext = 'bin';
-          }
-        } else if (uri.startsWith('__asset:') && pngAssets != null) {
-          imageBytes = pngAssets[uri.substring('__asset:'.length)];
-          ext = (asset['ext'] as String?)?.toLowerCase() ?? 'png';
-          final assetName = asset['name'] as String?;
-          imageName = (assetName != null && assetName.isNotEmpty)
-              ? assetName
-              : 'asset_${coverOrder + additionalOrder + emotionOrder + 1}';
-        } else {
+          final dataUri = UriData.parse(uri);
+          if (!dataUri.isBase64) continue;
+          bytes = dataUri.contentAsBytes();
+          ext = mimeToExt(dataUri.mimeType);
+        } else if (uri.startsWith('embeded://') || uri.startsWith('embedded://')) {
+          final path = uri.substring(uri.indexOf('://') + 3);
+          final file = path.split('/').last;
+          final dot = file.lastIndexOf('.');
+          if (name.isEmpty) name = dot > 0 ? file.substring(0, dot) : file;
+          if (dot >= 0) ext = file.substring(dot + 1).toLowerCase();
+          bytes = archiveFiles?[path] ?? readArchiveFile?.call(path);
+        } else if (uri.startsWith('__asset:')) {
+          bytes = pngAssets?[uri.substring('__asset:'.length)];
+        }
+        if (bytes == null || bytes.isEmpty) continue;
+        final mime = detectMimeType(bytes);
+        if (mime.startsWith('image/')) ext = mimeToExt(mime);
+        if (!const {'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic'}.contains(ext)) {
           continue;
         }
-
-        if (imageBytes != null) {
-          try {
-            final stored = await CharacterImageStorage.saveImageBytes(
-              characterName,
-              isEmotion ? 'emotion_$imageName' : imageName,
-              ext,
-              imageBytes,
-            );
-            final assetDisplayName = asset['name'] as String?;
-            final imageType = isIcon
-                ? 'cover'
-                : (isEmotion ? 'emotion' : 'additional');
-            final order = isIcon
-                ? coverOrder++
-                : (isEmotion ? emotionOrder++ : additionalOrder++);
-            coverImages.add(CoverImage(
-              characterId: characterId,
-              name: (assetDisplayName != null && assetDisplayName.isNotEmpty)
-                  ? assetDisplayName
-                  : (isIcon ? '표지 ${order + 1}' : '이미지 ${order + 1}'),
-              order: order,
-              path: stored.path,
-              imageData: stored.bytes,
-              imageType: imageType,
-            ));
-          } catch (_) {
-            // Skip failed image saves
-          }
-        }
+        if (name.isEmpty) name = 'asset_${images.length + 1}';
+        final stored = await CharacterImageStorage.saveImageBytes(
+          characterName,
+          type == 'emotion' ? 'emotion_$name' : name,
+          ext,
+          bytes,
+          cardAsset: type == 'additional',
+        );
+        final order = orders[type] ?? 0;
+        orders[type] = order + 1;
+        images.add(CoverImage(
+          characterId: characterId,
+          name: name,
+          order: order,
+          path: stored.path,
+          imageData: stored.bytes,
+          imageType: type,
+        ));
+      } catch (_) {
+        // A malformed optional asset must not discard its valid siblings.
       }
-
-      return coverImages;
-    } catch (e) {
-      return [];
     }
+    return images;
   }
 
-  /// V2 cards keep RisuAI emotions as `[name, base64 | __asset:<n>]`
-  /// pairs; they are returned as V3-style emotion assets.
-  static List<Map<String, dynamic>> _risuV2Emotions(Map<String, dynamic> data) {
-    final emotions = _risuExtension(data)?['emotions'];
-    if (emotions is! List) return const [];
-    return [
-      for (final entry in emotions)
-        if (entry is List && entry.length >= 2 && entry[1] is String)
-          {
-            'type': 'emotion',
-            'name': entry[0].toString(),
-            'uri': (entry[1] as String).startsWith('__asset:')
-                ? entry[1]
-                : 'data:${detectMimeType(_tryBase64(entry[1] as String))};base64,${entry[1]}',
-          },
-    ];
-  }
-
-  static Uint8List _tryBase64(String value) {
-    try {
-      return base64.decode(value);
-    } catch (_) {
-      return Uint8List(0);
+  static Iterable<Map<String, dynamic>> _risuV2Images(
+    Map<String, dynamic> data, String key, String type,
+  ) sync* {
+    final entries = _risuExtension(data)?[key];
+    if (entries is! List) return;
+    for (final entry in entries.whereType<List>()) {
+      if (entry.length < 2 || entry[1] is! String) continue;
+      final value = entry[1] as String;
+      yield {
+        'type': type,
+        'name': entry[0]?.toString(),
+        'uri': value.startsWith('__asset:') || value.startsWith('data:')
+            ? value : 'data:application/octet-stream;base64,$value',
+        if (entry.length > 2 && entry[2] is String) 'ext': entry[2],
+      };
     }
   }
 
   static String _cardAssetType(String imageType) => switch (imageType) {
         'cover' => 'icon',
         'emotion' => 'emotion',
+        'additional' => 'x-risu-asset',
         _ => 'background',
       };
 
@@ -576,8 +535,11 @@ class CharacterCardParser {
         'creator': '',
         'character_version': '',
         'extensions': {
-          if (character.emotionMode != EmotionMode.none)
-            'risuai': _risuEmotionExtension(character),
+          if (character.emotionMode != EmotionMode.none || character.risuDisplay != null)
+            'risuai': {
+              ...RisuDisplay.extension(character.risuDisplay),
+              if (character.emotionMode != EmotionMode.none) ..._risuEmotionExtension(character),
+            },
         },
       },
     };
@@ -726,8 +688,9 @@ class CharacterCardParser {
   static String detectMimeType(Uint8List bytes) {
     if (_isPng(bytes)) return 'image/png';
     if (_isJpeg(bytes)) return 'image/jpeg';
-    if (bytes.length >= 4 && bytes[0] == 0x52 && bytes[1] == 0x49 &&
-        bytes[2] == 0x46 && bytes[3] == 0x46) {
+    if (bytes.length >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 &&
+        bytes[2] == 0x46 && bytes[3] == 0x46 &&
+        String.fromCharCodes(bytes, 8, 12) == 'WEBP') {
       return 'image/webp';
     }
     if (bytes.length >= 4 && bytes[0] == 0x47 && bytes[1] == 0x49 &&
