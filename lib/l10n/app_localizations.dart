@@ -1288,6 +1288,84 @@ abstract class AppLocalizations {
   /// **'앱 정보'**
   String get settingsAppInfo;
 
+  /// No description provided for @playUpdateCheck.
+  ///
+  /// In ko, this message translates to:
+  /// **'업데이트 확인'**
+  String get playUpdateCheck;
+
+  /// No description provided for @playUpdateChecking.
+  ///
+  /// In ko, this message translates to:
+  /// **'Google Play에서 업데이트를 확인하고 있어요.'**
+  String get playUpdateChecking;
+
+  /// No description provided for @playUpdateCurrent.
+  ///
+  /// In ko, this message translates to:
+  /// **'최신 버전을 사용 중이에요.'**
+  String get playUpdateCurrent;
+
+  /// No description provided for @playUpdateAvailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'Flan 새 버전이 있어요.'**
+  String get playUpdateAvailable;
+
+  /// No description provided for @playUpdateDownload.
+  ///
+  /// In ko, this message translates to:
+  /// **'업데이트'**
+  String get playUpdateDownload;
+
+  /// No description provided for @playUpdateDownloading.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 버전을 다운로드하는 동안 계속 사용할 수 있어요.'**
+  String get playUpdateDownloading;
+
+  /// No description provided for @playUpdateReady.
+  ///
+  /// In ko, this message translates to:
+  /// **'다시 시작하면 새 버전이 설치돼요.'**
+  String get playUpdateReady;
+
+  /// No description provided for @playUpdateBusy.
+  ///
+  /// In ko, this message translates to:
+  /// **'생성이 끝나면 다시 시작할 수 있어요.'**
+  String get playUpdateBusy;
+
+  /// No description provided for @playUpdateRestart.
+  ///
+  /// In ko, this message translates to:
+  /// **'다시 시작'**
+  String get playUpdateRestart;
+
+  /// No description provided for @playUpdateInstalling.
+  ///
+  /// In ko, this message translates to:
+  /// **'업데이트를 설치하고 있어요.'**
+  String get playUpdateInstalling;
+
+  /// No description provided for @playUpdateLater.
+  ///
+  /// In ko, this message translates to:
+  /// **'나중에'**
+  String get playUpdateLater;
+
+  /// No description provided for @playUpdateFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'업데이트를 완료하지 못했어요.'**
+  String get playUpdateFailed;
+
+  /// No description provided for @playUpdateUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'Google Play에서 업데이트를 확인할 수 없어요.'**
+  String get playUpdateUnavailable;
+
   /// No description provided for @settingsAppInfoSubtitle.
   ///
   /// In ko, this message translates to:

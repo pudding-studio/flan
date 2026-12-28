@@ -615,6 +615,45 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsAppInfo => 'アプリ情報';
 
   @override
+  String get playUpdateCheck => 'アップデートを確認';
+
+  @override
+  String get playUpdateChecking => 'Google Play でアップデートを確認しています。';
+
+  @override
+  String get playUpdateCurrent => '最新バージョンを使用しています。';
+
+  @override
+  String get playUpdateAvailable => 'Flan の新しいバージョンがあります。';
+
+  @override
+  String get playUpdateDownload => '更新';
+
+  @override
+  String get playUpdateDownloading => 'ダウンロード中も Flan を使えます。';
+
+  @override
+  String get playUpdateReady => '再起動すると新しいバージョンがインストールされます。';
+
+  @override
+  String get playUpdateBusy => '生成が終わると再起動できます。';
+
+  @override
+  String get playUpdateRestart => '再起動';
+
+  @override
+  String get playUpdateInstalling => 'アップデートをインストールしています。';
+
+  @override
+  String get playUpdateLater => 'あとで';
+
+  @override
+  String get playUpdateFailed => 'アップデートを完了できませんでした。';
+
+  @override
+  String get playUpdateUnavailable => 'Google Play でアップデートを確認できませんでした。';
+
+  @override
   String settingsAppInfoSubtitle(String version) {
     return 'バージョン $version';
   }

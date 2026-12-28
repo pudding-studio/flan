@@ -636,6 +636,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAppInfo => 'App Info';
 
   @override
+  String get playUpdateCheck => 'Check for updates';
+
+  @override
+  String get playUpdateChecking => 'Checking Google Play for updates…';
+
+  @override
+  String get playUpdateCurrent => 'Flan is up to date.';
+
+  @override
+  String get playUpdateAvailable => 'A new version of Flan is available.';
+
+  @override
+  String get playUpdateDownload => 'Update';
+
+  @override
+  String get playUpdateDownloading =>
+      'You can keep using Flan while the update downloads.';
+
+  @override
+  String get playUpdateReady => 'Restart Flan to install the update.';
+
+  @override
+  String get playUpdateBusy => 'You can restart when generation finishes.';
+
+  @override
+  String get playUpdateRestart => 'Restart';
+
+  @override
+  String get playUpdateInstalling => 'Installing the update…';
+
+  @override
+  String get playUpdateLater => 'Later';
+
+  @override
+  String get playUpdateFailed => 'The update couldn’t be completed.';
+
+  @override
+  String get playUpdateUnavailable => 'Couldn’t check Google Play for updates.';
+
+  @override
   String settingsAppInfoSubtitle(String version) {
     return 'Version $version';
   }
