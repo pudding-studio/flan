@@ -62,7 +62,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get promptCopyHelp =>
-      '項目をチェックし、その下で条件を選んでください。選んだロールと両言語の本文だけをコピーします。';
+      '項目にチェックを入れると元の選択肢が表示されます。同じ項目内で連動する文面が一緒に変わり、両言語の本文がコピーされます。';
 
   @override
   String get promptCopySummaryHelp =>
@@ -76,6 +76,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get promptCopyIf => 'IF 条件';
+
+  @override
+  String get promptCopyFragment => '取り込む文面';
+
+  @override
+  String get promptCopyOmit => '文面を除外';
+
+  @override
+  String get promptCopyExpand => '未選択の条件は原文のままです。タップして原文を表示';
 
   @override
   String get promptCopyKeep => '原文を保持';

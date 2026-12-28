@@ -205,7 +205,7 @@ abstract class AppLocalizations {
   /// No description provided for @promptCopyHelp.
   ///
   /// In ko, this message translates to:
-  /// **'항목을 체크하고 바로 아래에서 조건을 고르세요. 선택한 역할과 두 언어의 본문만 복사해요.'**
+  /// **'항목을 체크하면 원본의 선택지가 보여요. 한 항목에서 같은 선택지를 쓰는 문구는 함께 바뀌어요. 자국어와 영어 본문을 함께 복사해요.'**
   String get promptCopyHelp;
 
   /// No description provided for @promptCopySummaryHelp.
@@ -231,6 +231,24 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'IF 조건'**
   String get promptCopyIf;
+
+  /// No description provided for @promptCopyFragment.
+  ///
+  /// In ko, this message translates to:
+  /// **'가져올 문구'**
+  String get promptCopyFragment;
+
+  /// No description provided for @promptCopyOmit.
+  ///
+  /// In ko, this message translates to:
+  /// **'문구 제외'**
+  String get promptCopyOmit;
+
+  /// No description provided for @promptCopyExpand.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택하지 않은 조건은 원문을 유지해요. 눌러서 원문 보기'**
+  String get promptCopyExpand;
 
   /// No description provided for @promptCopyKeep.
   ///

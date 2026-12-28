@@ -62,7 +62,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get promptCopyHelp =>
-      '항목을 체크하고 바로 아래에서 조건을 고르세요. 선택한 역할과 두 언어의 본문만 복사해요.';
+      '항목을 체크하면 원본의 선택지가 보여요. 한 항목에서 같은 선택지를 쓰는 문구는 함께 바뀌어요. 자국어와 영어 본문을 함께 복사해요.';
 
   @override
   String get promptCopySummaryHelp =>
@@ -76,6 +76,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get promptCopyIf => 'IF 조건';
+
+  @override
+  String get promptCopyFragment => '가져올 문구';
+
+  @override
+  String get promptCopyOmit => '문구 제외';
+
+  @override
+  String get promptCopyExpand => '선택하지 않은 조건은 원문을 유지해요. 눌러서 원문 보기';
 
   @override
   String get promptCopyKeep => '원문 유지';

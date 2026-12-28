@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:flan/l10n/app_localizations.dart';
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/services/prompt_import_source.dart';
 import 'package:flan/utils/log_redaction.dart';
 import 'package:flan/utils/prompt_inline_conditions.dart';
 import 'package:flan/utils/prompt_log_parser.dart';
+import 'package:flan/widgets/settings/prompt_import_conditions.dart';
 import 'package:flan/widgets/settings/prompt_log_import.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -169,6 +171,39 @@ void main() {
       broken,
     );
   });
+
+  testWidgets(
+    'unlinked conditions show the selectable text and keep the raw key in details',
+    (tester) async {
+      final row =
+          PromptImportRow.log(
+            PromptLog.parse(
+              'System: {{#when::toggle::weather}}비 오는 날{{:else}}맑은 날{{/when}}',
+            ).messages,
+            false,
+          ).single;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ko'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 275,
+              child: PromptImportConditions(row: row, onChanged: () {}),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('비 오는 날'), findsOneWidget);
+      expect(find.text('맑은 날'), findsOneWidget);
+      expect(find.textContaining('toggle::weather'), findsNothing);
+      await tester.tap(find.text('맑은 날'));
+      await tester.pumpAndSettle();
+      expect(row.resolve()!.content, '맑은 날');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'manual paste, selection and role correction work on a narrow screen',

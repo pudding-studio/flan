@@ -62,7 +62,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promptCopyHelp =>
-      'Check an item and choose its options below. Only the selected roles and text in both languages are copied.';
+      'Check an item to see its original options. Each choice updates all matching text in that item. Both languages are copied.';
 
   @override
   String get promptCopySummaryHelp =>
@@ -76,6 +76,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promptCopyIf => 'IF condition';
+
+  @override
+  String get promptCopyFragment => 'Text to copy';
+
+  @override
+  String get promptCopyOmit => 'Omit text';
+
+  @override
+  String get promptCopyExpand =>
+      'Unselected options keep the original text. Tap to view it.';
 
   @override
   String get promptCopyKeep => 'Keep original';

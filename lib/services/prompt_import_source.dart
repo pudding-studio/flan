@@ -4,8 +4,10 @@ import '../models/prompt/chat_prompt.dart';
 import '../models/prompt/prompt_condition.dart';
 import '../models/prompt/prompt_condition_preset_value.dart';
 import '../models/prompt/prompt_item.dart';
+import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/prompt_inline_conditions.dart';
 import '../utils/prompt_log_parser.dart';
+import 'prompt_option_binding.dart';
 import 'prompt_output_format.dart';
 
 /// One independent checkbox. Only adjacent alternatives of the same condition
@@ -16,6 +18,9 @@ class PromptImportRow {
   final PromptCondition? condition;
   final List<PromptItem> variants;
   final List<PromptCondition> _variables;
+  final PromptOptionIndex? _index;
+  final Map<int, PromptConditionPresetValue> _defaults;
+  final _selected = <int, String?>{};
   final Map<int, String> values = {};
   final Map<int, String> custom = {};
   final branches = <String, BranchChoice>{};
@@ -33,9 +38,12 @@ class PromptImportRow {
     this.variants, {
     this.condition,
     this.folder,
+    PromptOptionIndex? index,
     List<PromptCondition> variables = const [],
     Map<int, PromptConditionPresetValue> defaults = const {},
-  }) : _variables = variables {
+  }) : _index = index,
+       _defaults = defaults,
+       _variables = variables {
     option = variants.first.conditionValue;
     for (final c in variables) {
       final value = defaults[c.id];
@@ -52,20 +60,98 @@ class PromptImportRow {
           ? variants.first
           : variants.where((v) => v.conditionValue == option).firstOrNull;
 
-  Iterable<String> get expressions {
-    final pair = _templates[active];
-    if (pair == null) return const [];
-    return {...pair.$1.expressions, ...pair.$2.expressions};
+  late final _bindings = {
+    for (final entry in _templates.entries)
+      entry.key: {
+        for (final key in {
+          ...entry.value.$1.expressions,
+          ...entry.value.$2.expressions,
+        })
+          key: _index?.bind(
+            key,
+            entry.value.$1.usesWhenOperators(key) ||
+                entry.value.$2.usesWhenOperators(key),
+          ),
+      },
+  };
+
+  Map<String, PromptOptionBinding?> get _current =>
+      _bindings[active] ?? const {};
+
+  Iterable<String> get manualExpressions =>
+      _current.keys.where((key) => _current[key] == null);
+
+  (String, String) samples(String key, {required bool english}) {
+    final pair = _templates[active]!;
+    final sample = (english ? pair.$2 : pair.$1).samples(key);
+    if (sample != ('', '')) return sample;
+    return (english ? pair.$1 : pair.$2).samples(key);
   }
+
+  // Use the existing item selector when it also controls a block in its body.
+  Set<PromptCondition> get _bound => {
+    for (final b in _current.values)
+      if (b != null) ...b.conditions,
+  };
+
+  Iterable<PromptCondition> get inlineOptions => _bound.where(
+    (c) => c.id != condition?.id && c.type != ConditionType.variable,
+  );
+
+  String? selectedOption(PromptCondition c) {
+    if (c.id == condition?.id) return option;
+    if (_selected.containsKey(c.id)) return _selected[c.id];
+    final initial = _defaults[c.id]?.value;
+    if (c.type == ConditionType.toggle) {
+      return initial == 'true' || initial == 'false' ? initial : null;
+    }
+    return c.options.any((o) => o.name == initial) ? initial : null;
+  }
+
+  void selectOption(PromptCondition c, String? value) =>
+      _selected[c.id!] = value;
 
   List<PromptCondition> get variables {
     final item = active;
     if (item == null) return const [];
+    final refs = _bound;
     return _variables.where((c) {
+      if (refs.contains(c)) return true;
+      if (c.variableName == null || c.variableName!.isEmpty) return false;
       final tag = '{{${c.variableName}}}';
       return item.content.contains(tag) ||
           (item.contentEnglish?.contains(tag) ?? false);
     }).toList();
+  }
+
+  Map<String, BranchChoice> _decisions() {
+    final bound = _bound;
+    if (bound.isEmpty) return branches;
+    final states = <int, String>{};
+    for (final c in bound) {
+      if (c.type == ConditionType.variable) {
+        final value = values[c.id];
+        if (value != null) {
+          states[c.id!] =
+              value == PromptConditionPresetValue.customOptionKey
+                  ? custom[c.id] ?? ''
+                  : value;
+        }
+      } else if (selectedOption(c) case final value?) {
+        states[c.id!] = value;
+      }
+    }
+    final globals = cbsToggleVars(bound.toList(), states);
+    return {
+      ...branches,
+      for (final entry in _current.entries)
+        if (entry.value case final binding?)
+          entry.key: switch (binding.evaluate(states, globals)) {
+            true => BranchChoice.yes,
+            false => BranchChoice.no,
+            null => BranchChoice.keep,
+          },
+    };
   }
 
   /// Materialize a snapshot, never a foreign condition ID or live link.
@@ -75,13 +161,15 @@ class PromptImportRow {
     final pair = _templates[item]!;
     final replacements = {
       for (final c in variables)
-        c.variableName!:
-            values[c.id] == PromptConditionPresetValue.customOptionKey
-                ? custom[c.id] ?? ''
-                : values[c.id]!,
+        if (c.variableName?.isNotEmpty ?? false)
+          c.variableName!:
+              values[c.id] == PromptConditionPresetValue.customOptionKey
+                  ? custom[c.id] ?? ''
+                  : values[c.id]!,
     };
+    final choices = _decisions();
     String render(PromptInlineConditions template) {
-      final raw = template.resolve(branches);
+      final raw = template.resolve(choices);
       if (replacements.isEmpty) return raw;
       return raw.replaceAllMapped(
         RegExp(r'{{([^{}]+)}}'),
@@ -138,12 +226,9 @@ class PromptImportRow {
     };
     final variables =
         conditions.values
-            .where(
-              (c) =>
-                  c.type == ConditionType.variable &&
-                  (c.variableName?.isNotEmpty ?? false),
-            )
+            .where((c) => c.type == ConditionType.variable)
             .toList();
+    final index = PromptOptionIndex(conditions.values);
     final rows = <PromptImportRow>[];
     PromptImportRow? previous;
     // Read the stored language pair, before chat rendering swaps in English.
@@ -191,6 +276,7 @@ class PromptImportRow {
           [copy],
           condition: condition,
           folder: folders[item.folderId],
+          index: index,
           variables: variables,
           defaults: defaults,
         );
