@@ -10,12 +10,14 @@ class PromptParametersEditor extends StatelessWidget {
   final PromptParameters parameters;
   final ValueChanged<PromptParameters> onChanged;
   final TextEditingController? maxOutputTokensController;
+  final bool showTemperature;
 
   const PromptParametersEditor({
     super.key,
     required this.parameters,
     required this.onChanged,
     this.maxOutputTokensController,
+    this.showTemperature = true,
   });
 
   @override
@@ -35,7 +37,7 @@ class PromptParametersEditor extends StatelessWidget {
           ),
           const SizedBox(height: UIConstants.spacing20),
         ],
-        CommonParameterSlider(
+        if (showTemperature) CommonParameterSlider(
           label: l10n.autoSummaryTemperature,
           value: parameters.temperature,
           defaultValue: 1.0,
@@ -47,7 +49,7 @@ class PromptParametersEditor extends StatelessWidget {
             onChanged(parameters.copyWith(temperature: value));
           },
         ),
-        const SizedBox(height: UIConstants.spacing20),
+        if (showTemperature) const SizedBox(height: UIConstants.spacing20),
         CommonParameterSlider(
           label: 'Top P',
           value: parameters.topP,

@@ -9,10 +9,12 @@ import '../../utils/prompt_inline_conditions.dart';
 class PromptImportConditions extends StatelessWidget {
   final PromptImportRow row;
   final VoidCallback onChanged;
+  final bool english;
   const PromptImportConditions({
     super.key,
     required this.row,
     required this.onChanged,
+    this.english = false,
   });
 
   @override
@@ -42,23 +44,128 @@ class PromptImportConditions extends StatelessWidget {
               onChanged();
             },
           ),
+        for (final option in row.inlineOptions) _options(context, option),
         for (final variable in row.variables) _variable(l, variable),
-        for (final key in row.expressions) ...[
-          const SizedBox(height: 8),
-          Text(
-            '${l.promptCopyIf} · $key',
-            style: Theme.of(context).textTheme.titleSmall,
+        for (final key in row.manualExpressions) _manual(context, key),
+      ],
+    );
+  }
+
+  static String _name(AppLocalizations l, PromptCondition c) =>
+      c.name.isNotEmpty
+          ? c.name
+          : c.variableName ?? l.promptItemsConditionNoName;
+
+  static Map<String, String> _labels(AppLocalizations l, PromptCondition c) => {
+    if (c.type == ConditionType.toggle) ...{
+      'true': l.promptItemsConditionEnabled,
+      'false': l.promptItemsConditionDisabled,
+    } else
+      for (final o in c.options) o.name: o.name,
+  };
+
+  static String? pendingSummary(
+    AppLocalizations l,
+    PromptImportRow row, {
+    required bool included,
+  }) {
+    final pending = row.inlineOptions.where(
+      (c) => row.selectedOption(c) == null,
+    );
+    if (pending.isEmpty) return null;
+    if (included) return l.promptCopyExpand;
+    return pending
+        .map((c) {
+          final options = _labels(l, c).values.join(' / ');
+          return '${_name(l, c)} · $options';
+        })
+        .join('\n');
+  }
+
+  Widget _options(BuildContext context, PromptCondition condition) {
+    final l = AppLocalizations.of(context);
+    final name = _name(l, condition);
+    final options = <String?, String>{
+      ..._labels(l, condition),
+      null: l.promptCopyKeep,
+    };
+    final value = row.selectedOption(condition);
+    void select(String? v) {
+      row.selectOption(condition, v);
+      onChanged();
+    }
+
+    if (options.length > 7) {
+      // With no preset, open the menu at the beginning of the option list.
+      final keys = [null, ...options.keys.whereType<String>()];
+      return _dropdown<int>(
+        title: name,
+        value: keys.indexOf(value),
+        options: {for (final (i, k) in keys.indexed) i: options[k]!},
+        onChanged: (i) => select(keys[i]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name, style: Theme.of(context).textTheme.titleSmall),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final e in options.entries)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: e.key == value,
+                  onSelected: (_) => select(e.key),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _manual(BuildContext context, String key) {
+    final l = AppLocalizations.of(context);
+    final (yes, no) = row.samples(key, english: english);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.promptCopyFragment,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              Tooltip(
+                message: '${l.promptCopyIf} · $key',
+                triggerMode: TooltipTriggerMode.tap,
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Icon(Icons.info_outline, size: 18),
+                ),
+              ),
+            ],
           ),
           Wrap(
             spacing: 8,
             children: [
               for (final choice in BranchChoice.values)
                 ChoiceChip(
-                  label: Text(switch (choice) {
-                    BranchChoice.keep => l.promptCopyKeep,
-                    BranchChoice.yes => l.promptCopyTrue,
-                    BranchChoice.no => l.promptCopyFalse,
-                  }),
+                  label:
+                      choice == BranchChoice.keep
+                          ? Text(l.promptCopyKeep)
+                          : _sample(
+                            l,
+                            choice == BranchChoice.yes ? yes : no,
+                            choice,
+                          ),
                   selected: (row.branches[key] ?? BranchChoice.keep) == choice,
                   onSelected: (_) {
                     row.branches[key] = choice;
@@ -68,14 +175,27 @@ class PromptImportConditions extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _sample(AppLocalizations l, String text, BranchChoice choice) {
+    if (text.isEmpty) return Text(l.promptCopyOmit);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(choice == BranchChoice.yes ? l.promptCopyTrue : l.promptCopyFalse),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
       ],
     );
   }
 
   Widget _variable(AppLocalizations l, PromptCondition condition) {
     final id = condition.id!;
-    final label =
-        condition.name.isEmpty ? condition.variableName! : condition.name;
+    final label = _name(l, condition);
     final value = row.values[id];
     const custom = PromptConditionPresetValue.customOptionKey;
     return Column(

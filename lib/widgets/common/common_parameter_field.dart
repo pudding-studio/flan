@@ -228,11 +228,13 @@ class CommonParameterSlider extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              CommonTitleMedium(
-                text: label,
-                helpMessage: helpText,
+              Expanded(
+                child: CommonTitleMedium(
+                  text: label,
+                  helpMessage: helpText,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 6),
               Text(
                 displayValue.toStringAsFixed(decimalPlaces),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(

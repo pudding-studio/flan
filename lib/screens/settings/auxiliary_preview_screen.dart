@@ -227,6 +227,16 @@ class _PreviewState extends State<AuxiliaryPreviewScreen> {
                               : delivery.model.provider.displayName,
                           if (delivery.parameters?.temperature case final t?)
                             'T=$t',
+                          if (delivery.parameters?.topP case final p?)
+                            'Top P $p',
+                          if (delivery.parameters?.topK case final k?)
+                            'Top K $k',
+                          if (delivery.parameters?.presencePenalty
+                              case final p?)
+                            '${l.autoSummaryPresencePenalty} $p',
+                          if (delivery.parameters?.frequencyPenalty
+                              case final f?)
+                            '${l.autoSummaryFrequencyPenalty} $f',
                           if (delivery.parameters?.maxOutputTokens
                               case final limit?)
                             '${l.auxPresetLimit} $limit',

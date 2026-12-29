@@ -40,7 +40,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 73;
+  static const schemaVersion = 74;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -761,13 +761,23 @@ class DatabaseHelper {
         role TEXT NOT NULL DEFAULT 'system',
         additional_messages TEXT NOT NULL DEFAULT '[]',
         is_output_format INTEGER NOT NULL DEFAULT 0,
+        shared_prompt TEXT,
         catalog TEXT NOT NULL DEFAULT '{}',
         generation TEXT NOT NULL DEFAULT '{}',
         revisions TEXT NOT NULL DEFAULT '{}'
       )
     ''');
+    await _createSharedPrompts(db);
     await TrashSchema.create(db);
   }
+
+  Future<void> _createSharedPrompts(Database db) => db.execute('''
+    CREATE TABLE IF NOT EXISTS shared_prompts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      messages TEXT NOT NULL
+    )
+  ''');
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
     const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -1775,6 +1785,10 @@ class DatabaseHelper {
       for (final table in ['prompt_items', 'auxiliary_prompts']) {
         await _ensureColumn(db, table, 'is_output_format', 'INTEGER NOT NULL DEFAULT 0');
       }
+    }
+    if (oldVersion < 74) {
+      await _ensureColumn(db, 'auxiliary_prompts', 'shared_prompt', 'TEXT');
+      await _createSharedPrompts(db);
     }
   }
 
@@ -4054,7 +4068,7 @@ class DatabaseHelper {
     // Generation never needs to read previous prompts.
     final rows = await db.query('auxiliary_prompts',
         columns: const ['id', 'prompt_key', 'content_native','content_english',
-          'use_english','updated_at','role','is_output_format','additional_messages','generation','catalog'],
+          'use_english','updated_at','role','is_output_format','additional_messages','generation','catalog','shared_prompt'],
         where: 'prompt_key = ?', whereArgs: [key.storageKey]);
     return rows.isEmpty ? null : AuxiliaryCatalog.fromRow(rows.single);
   }

@@ -444,6 +444,11 @@ class _PreviewState extends State<_Preview> {
     void toggle() => setState(() {
       if (!expanded.remove(i)) expanded.add(i);
     });
+    final shownText = showEnglish ? english : native;
+    final summary =
+        !open && shownText.contains('{{#')
+            ? PromptImportConditions.pendingSummary(l, row, included: included)
+            : null;
     return Card(
       key: ObjectKey(row),
       child: Padding(
@@ -505,7 +510,11 @@ class _PreviewState extends State<_Preview> {
                   if (title.isNotEmpty)
                     Text(title, style: Theme.of(context).textTheme.titleSmall),
                   if (included)
-                    PromptImportConditions(row: row, onChanged: update),
+                    PromptImportConditions(
+                      row: row,
+                      onChanged: update,
+                      english: showEnglish,
+                    ),
                   if (original.enableMode == EnableMode.disabled)
                     Text(
                       l.promptItemsConditionDisabled,
@@ -530,7 +539,7 @@ class _PreviewState extends State<_Preview> {
                     InkWell(
                       onTap: toggle,
                       child: Text(
-                        showEnglish ? english : native,
+                        summary ?? shownText,
                         maxLines: open ? null : 3,
                         overflow:
                             open ? TextOverflow.clip : TextOverflow.ellipsis,

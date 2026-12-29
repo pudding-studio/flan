@@ -274,6 +274,12 @@ Future<AuxiliaryGeneration?> _editGeneration(
         ),
   };
   models.putIfAbsent(model, () => (name: model, provider: l.auxPreviewMissing));
+  var advanced = PromptParameters(
+    topP: current.topP,
+    topK: current.topK,
+    presencePenalty: current.presencePenalty,
+    frequencyPenalty: current.frequencyPenalty,
+  );
   var temp = current.temperature?.toString() ?? '';
   var limit = current.maxOutputTokens?.toString() ?? '';
   String? error;
@@ -345,6 +351,19 @@ Future<AuxiliaryGeneration?> _editGeneration(
                           hintText: l.auxPresetInherited,
                         ),
                       ),
+                      ExpansionTile(
+                        key: const ValueKey('aux-parameters'),
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(l.autoSummaryTabParameters),
+                        children: [
+                          PromptParametersEditor(
+                            showTemperature: false,
+                            parameters: advanced,
+                            onChanged:
+                                (value) => update(() => advanced = value),
+                          ),
+                        ],
+                      ),
                       if (error != null)
                         Text(
                           error!,
@@ -366,6 +385,7 @@ Future<AuxiliaryGeneration?> _editGeneration(
                         Navigator.pop(
                           context,
                           AuxiliaryGeneration.fromJson({
+                            ...advanced.toJson(),
                             if (model.isNotEmpty) 'model': model,
                             if (temp.isNotEmpty)
                               'temperature': double.parse(temp),

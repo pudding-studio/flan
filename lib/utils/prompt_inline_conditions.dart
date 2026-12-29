@@ -1,14 +1,15 @@
-/// Import-time choices for CBS blocks. No expressions or chat macros run when
-/// previewing pasted text. Unchosen and malformed blocks remain literal.
+/// Import-time choices for CBS blocks. This scanner never runs the template.
+/// Unchosen and malformed blocks remain literal.
 enum BranchChoice { keep, yes, no }
 
 class _Block {
   final String tag;
   final String? expression;
+  final bool whenOperators;
   final int start, body;
   int? middle, alternative;
   int endBody = 0, end = 0;
-  _Block(this.tag, this.expression, this.start, this.body);
+  _Block(this.tag, this.expression, this.start, this.body, this.whenOperators);
 }
 
 class PromptInlineConditions {
@@ -50,7 +51,13 @@ class PromptInlineConditions {
         final isIf =
             const {'if', 'if_pure', 'when'}.contains(tag) &&
             condition.isNotEmpty;
-        final block = _Block(tag, isIf ? condition : null, open, m.end);
+        final block = _Block(
+          tag,
+          isIf ? condition : null,
+          open,
+          m.end,
+          token.startsWith('#when::'),
+        );
         stack.add(block);
         if (isIf) _blocks.add(block);
       }
@@ -59,6 +66,28 @@ class PromptInlineConditions {
 
   Iterable<String> get expressions =>
       _blocks.where((b) => b.end > 0).map((b) => b.expression!);
+
+  late final _operators = {
+    for (final b in _blocks)
+      if (b.end > 0 && b.whenOperators) b.expression!,
+  };
+  bool usesWhenOperators(String key) => _operators.contains(key);
+
+  /// Short literal examples for conditions with no source option list.
+  (String, String) samples(String key) {
+    final b =
+        _blocks.where((b) => b.expression == key && b.end > 0).firstOrNull;
+    if (b == null) return ('', '');
+    String excerpt(int start, int end) {
+      final part = text.substring(start, end - start > 160 ? start + 160 : end);
+      return part.replaceAll(RegExp(r'\s+'), ' ').trim();
+    }
+
+    return (
+      excerpt(b.body, b.middle ?? b.endBody),
+      b.alternative == null ? '' : excerpt(b.alternative!, b.endBody),
+    );
+  }
 
   String resolve(Map<String, BranchChoice> choices) {
     if (_blocks.isEmpty || choices.isEmpty) return text;

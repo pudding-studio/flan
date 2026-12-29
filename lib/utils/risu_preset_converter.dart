@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/prompt/prompt_item.dart';
 import 'cbs/cbs_context.dart';
+import 'risu_system_message.dart';
 
 /// Converts RisuAI botPreset JSON to the native ChatPrompt import format,
 /// reproducing what RisuAI sends for the preset.
@@ -251,8 +252,8 @@ class _Draft {
   final String role;
   final String name;
 
-  /// Builds the content from the text that prefixes the item's own text.
-  final String Function(String prefix)? content;
+  /// Apply the role label inside each conditional so an empty slot stays empty.
+  final String Function(String Function(String) wrap)? content;
   final Map<String, dynamic> extra;
 
   const _Draft(this.role, this.name, this.content, [this.extra = const {}]);
@@ -312,7 +313,7 @@ class _RisuItemConverter {
           _Draft(
             _role(entry['role'] as String?),
             name ?? _defaultNameFor(type!),
-            (prefix) => '$prefix$text',
+            (wrap) => wrap(text),
             _switchCondition(type!),
           ),
         ];
@@ -330,7 +331,7 @@ class _RisuItemConverter {
           _Draft(
             _role(entry['role2'] as String?),
             name ?? 'Lorebook',
-            (prefix) => _whenNotEmpty('character_book', '$prefix{{character_book}}'),
+            (wrap) => _whenNotEmpty('character_book', wrap('{{character_book}}')),
           ),
         ];
       case 'authornote':
@@ -352,9 +353,9 @@ class _RisuItemConverter {
     return _Draft(
       _role(entry['role2'] as String?),
       name,
-      (prefix) => _whenNotEmpty(
+      (wrap) => _whenNotEmpty(
         keyword,
-        '$prefix${format.replaceFirst('{{slot}}', '{{$keyword}}')}',
+        wrap(format.replaceFirst('{{slot}}', '{{$keyword}}')),
       ),
     );
   }
@@ -367,12 +368,10 @@ class _RisuItemConverter {
     return _Draft(
       _role(entry['role2'] as String?),
       name ?? 'Author Note',
-      (prefix) {
-        final withMemo =
-            '$prefix${format.replaceFirst('{{slot}}', '{{chat_memo}}')}';
+      (wrap) {
+        final withMemo = wrap(format.replaceFirst('{{slot}}', '{{chat_memo}}'));
         if (defaultText.isEmpty) return _whenNotEmpty('chat_memo', withMemo);
-        final withDefault =
-            '$prefix${format.replaceFirst('{{slot}}', defaultText)}';
+        final withDefault = wrap(format.replaceFirst('{{slot}}', defaultText));
         return '${_whenNotEmpty('chat_memo', withMemo)}'
             '${_whenEmpty('chat_memo', withDefault)}';
       },
@@ -386,7 +385,7 @@ class _RisuItemConverter {
     final text = settings is Map ? settings['postEndInnerFormat'] : null;
     if (text is! String || text.trim().isEmpty) return const [];
     return [
-      _Draft('system', name ?? 'Post Everything', (prefix) => '$prefix$text'),
+      _Draft('system', name ?? 'Post Everything', (wrap) => wrap(text)),
     ];
   }
 
@@ -422,7 +421,7 @@ class _RisuItemConverter {
       drafts.add(_Draft(
         role == 'assistant' ? PromptRole.assistant.name : role,
         name,
-        (prefix) => '$prefix$content',
+        (wrap) => wrap(content),
       ));
     }
     return drafts;
@@ -484,7 +483,7 @@ class _RisuItemConverter {
       drafts.add(_Draft(
         roles[i] == 'assistant' ? PromptRole.assistant.name : roles[i],
         name,
-        (prefix) => '$prefix$text',
+        (wrap) => wrap(text),
         extra,
       ));
     }
@@ -504,9 +503,12 @@ class _RisuItemConverter {
     void emit(_Draft draft) {
       final isSystem = draft.role == 'system';
       final asUserTurn = isSystem && conversationStarted;
+      String wrap(String text) => asUserTurn ? RisuSystemMessage.wrap(text) : text;
+      final content = draft.content?.call(wrap) ?? '';
+      if (asUserTurn && content.isEmpty) return;
       result.add({
         'role': asUserTurn ? PromptRole.user.name : draft.role,
-        'content': draft.content?.call(asUserTurn ? 'system: ' : '') ?? '',
+        'content': content,
         'name': draft.name,
         'order': result.length,
         'enabled': true,
@@ -519,7 +521,7 @@ class _RisuItemConverter {
 
     for (final draft in drafts) {
       if (draft.role == 'chat' && markNewChat && !markerAdded) {
-        emit(_Draft('system', 'Start a new chat', (p) => '$p$_startNewChat'));
+        emit(_Draft('system', 'Start a new chat', (wrap) => wrap(_startNewChat)));
         markerAdded = true;
       }
       emit(draft);

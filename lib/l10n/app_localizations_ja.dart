@@ -62,7 +62,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get promptCopyHelp =>
-      '項目をチェックし、その下で条件を選んでください。選んだロールと両言語の本文だけをコピーします。';
+      '項目にチェックを入れると元の選択肢が表示されます。同じ項目内で連動する文面が一緒に変わり、両言語の本文がコピーされます。';
 
   @override
   String get promptCopySummaryHelp =>
@@ -76,6 +76,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get promptCopyIf => 'IF 条件';
+
+  @override
+  String get promptCopyFragment => '取り込む文面';
+
+  @override
+  String get promptCopyOmit => '文面を除外';
+
+  @override
+  String get promptCopyExpand => '未選択の条件は原文のままです。タップして原文を表示';
 
   @override
   String get promptCopyKeep => '原文を保持';
@@ -453,6 +462,54 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get auxPreviewMood => 'コミュニティの雰囲気';
+
+  @override
+  String get auxSharedPreset => '共通プリセット';
+
+  @override
+  String get auxSharedLocal => '個別の本文を使用';
+
+  @override
+  String get auxSharedCreate => '共通プリセットを作成';
+
+  @override
+  String get auxSharedEdit => '共通の本文を編集';
+
+  @override
+  String get auxSharedFormat => 'この機能の出力形式';
+
+  @override
+  String get auxSharedHelp => '同じプリセットを使うすべての機能に本文の変更が反映されます。出力形式は機能ごとに編集できます。';
+
+  @override
+  String get auxSharedSlot => '形式を挿入';
+
+  @override
+  String get auxSharedSlotHelp => '機能ごとの出力形式を入れたい位置に、各言語で一度だけマーカーを置いてください。';
+
+  @override
+  String get auxSharedInvalid => '各言語の形式マーカーは一つだけにしてください。英語欄が空の場合は元の本文を使います。';
+
+  @override
+  String get auxSharedInvalidFormat => 'マーカーを含めずに出力形式を入力してください。';
+
+  @override
+  String get auxSharedInUse => '使用中のプリセットです。先に各機能で連携を解除してください。';
+
+  @override
+  String get auxSharedMissing => '共通プリセットが見つからないため、個別の本文を使用します。';
+
+  @override
+  String get auxSharedName => '共通プリセット名';
+
+  @override
+  String get auxSnsCharacter => 'このキャラクターのSNSプロンプト';
+
+  @override
+  String get auxSnsFeed => '投稿の生成';
+
+  @override
+  String get auxSnsManage => 'SNSプロンプトを編集';
 
   @override
   String get auxPreset => 'プリセット';

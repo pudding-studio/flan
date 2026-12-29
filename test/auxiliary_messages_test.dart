@@ -1,4 +1,5 @@
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/models/prompt/shared_prompt.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flan/services/format_converter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,90 @@ void main() {
       AuxiliaryPromptMessage(contentNative: 'format {{output_language}}'),
     ],
   );
+
+  test(
+    'a shared template inserts the selected language at the original role',
+    () {
+      final shared = SharedPrompt(
+        id: 7,
+        name: 'test',
+        messages: const [
+          AuxiliaryPromptMessage(contentNative: 'always'),
+          AuxiliaryPromptMessage(
+            role: AuxiliaryPromptRole.user,
+            contentNative: 'A{{format}}B',
+          ),
+          AuxiliaryPromptMessage(
+            role: AuxiliaryPromptRole.assistant,
+            contentNative: 'ok',
+          ),
+        ],
+      );
+      final local = prompt.withShared(
+        const SharedPromptLink(7, '한글', 'article {{user}}'),
+      );
+      final fromStorage = SharedPrompt.fromMap({'id': 7, ...shared.toMap()});
+      final draft = fromStorage.compose(AuxiliaryPrompt.fromMap(local.toMap()));
+      final request = AuxiliaryPromptRequest.fromPrompt(
+        draft,
+        variables: const {'user': '{{format}}'},
+      );
+      expect(request.systemPrompt, 'always');
+      final turns = request.withUser('typed');
+      expect(turns.map((t) => t['role']), ['user', 'model', 'user']);
+      expect(turns.first['parts'][0]['text'], 'Aarticle {{format}}B');
+      expect(draft.messages[1].contentNative, 'A한글B');
+      expect(local.contentNative, '한국어');
+    },
+  );
+
+  test('generation settings validate the same ranges as the sliders', () {
+    for (final values in [
+      {'topK': 0},
+      {'topK': 1.2},
+      {'topP': -0.1},
+      {'topP': 1.01},
+      {'frequencyPenalty': 3},
+      {'presencePenalty': -3},
+    ]) {
+      expect(() => AuxiliaryGeneration.fromJson(values), throwsFormatException);
+    }
+    final generation = AuxiliaryGeneration.fromJson({
+      'topK': 12,
+      'topP': 0.1,
+      'presencePenalty': 0.6,
+      'frequencyPenalty': -0.6,
+    });
+    expect(generation.parameters()!.toJson(), generation.toJson());
+  });
+
+  test('filter old Risu labels before inserting literal SNS data', () {
+    final draft = prompt.copyWith(
+      role: AuxiliaryPromptRole.user,
+      contentEnglish: 'system: system: note',
+      additionalMessages: const [
+        AuxiliaryPromptMessage(
+          role: AuxiliaryPromptRole.user,
+          contentNative: 'system: ',
+        ),
+        AuxiliaryPromptMessage(
+          role: AuxiliaryPromptRole.user,
+          contentNative: '{{user}}',
+        ),
+      ],
+    );
+    final request = AuxiliaryPromptRequest.fromPrompt(
+      draft,
+      variables: const {'user': 'system: system: literal'},
+    );
+    expect(
+      request
+          .withUser('system: system: input')
+          .map((t) => t['parts'][0]['text']),
+      ['system: note', 'system: system: literal', 'system: system: input'],
+    );
+    expect(draft.contentEnglish, 'system: system: note');
+  });
 
   test('legacy rows are System and both languages survive serialization', () {
     final legacy = AuxiliaryPrompt.fromMap(

@@ -7,6 +7,7 @@ import '../../database/database_helper.dart';
 import '../../database/trash_schema.dart';
 import '../../database/prompt_persistence.dart';
 import '../../models/prompt/auxiliary_history.dart';
+import '../../models/prompt/shared_prompt.dart';
 import '../../utils/log_redaction.dart';
 import 'backup_preferences.dart';
 
@@ -110,6 +111,8 @@ class WebBackupService {
     );
     final expected = await _tables(db);
     if (backupSchemaVersion < 58) expected.remove('auxiliary_prompts');
+    final legacyShared = backupSchemaVersion < 74 && !tables.containsKey('shared_prompts');
+    if (legacyShared) expected.remove('shared_prompts');
     final legacyTrash = backupSchemaVersion < 70 && !tables.containsKey('trash_items');
     if (legacyTrash) expected.removeAll(TrashSchema.names);
     if (tables.length != expected.length ||
@@ -120,6 +123,7 @@ class WebBackupService {
     if (!await confirm(createdAt)) return null;
     await BackupPreferences.restore(prefs, (apply) async {
       await db.transaction((txn) async {
+        if (legacyShared) await txn.delete('shared_prompts');
         if (legacyTrash) {
           for (final name in TrashSchema.names) {
             await txn.delete(name);
@@ -160,6 +164,7 @@ class WebBackupService {
             if (backupSchemaVersion < 61 && name == 'chat_message_metadata') {
               decoded['agent_summarized'] = decoded['is_pinned'] == 1 ? 1 : 0;
             }
+            if (name == 'shared_prompts') SharedPrompt.fromMap(decoded);
             if (name == 'auxiliary_prompts') AuxiliaryHistory.validateBackup(decoded);
             batch.insert(
               name,

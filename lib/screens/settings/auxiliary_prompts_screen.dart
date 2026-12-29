@@ -90,20 +90,7 @@ class AuxiliaryPromptsScreen extends StatelessWidget {
             onTap: () => _openMulti(
               context,
               title: l10n.auxPromptSnsTitle,
-              tabs: [
-                MultiAuxTab(
-                  label: l10n.auxTabSnsGenerate,
-                  key: AuxiliaryPromptKey.snsGenerate,
-                ),
-                MultiAuxTab(
-                  label: l10n.auxTabSnsPostReplies,
-                  key: AuxiliaryPromptKey.snsPostReplies,
-                ),
-                MultiAuxTab(
-                  label: l10n.auxTabSnsCommentReplies,
-                  key: AuxiliaryPromptKey.snsCommentReplies,
-                ),
-              ],
+              tabs: MultiAuxTab.sns(l10n),
             ),
           ),
           _navTile(

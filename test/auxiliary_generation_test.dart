@@ -7,6 +7,8 @@ import 'package:flan/models/chat/chat_model.dart';
 import 'package:flan/models/chat/unified_model.dart';
 import 'package:flan/models/diary/diary_entry.dart';
 import 'package:flan/models/prompt/auxiliary_prompt.dart';
+import 'package:flan/models/prompt/shared_prompt.dart';
+import 'package:flan/services/shared_prompt_service.dart';
 import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/providers/community_model_provider.dart';
 import 'package:flan/providers/diary_model_provider.dart';
@@ -21,6 +23,7 @@ import 'package:flan/screens/settings/ai_requests_screen.dart';
 import 'package:flan/services/agent_summary_service.dart';
 import 'package:flan/services/auxiliary_prompt_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -99,6 +102,7 @@ Future<void> _open(
 
 void main() {
   useTestDatabase();
+  tearDown(rootBundle.clear);
   final helper = DatabaseHelper.instance;
   final service = AuxiliaryPromptService.instance;
   final calls = <List<dynamic>>[];
@@ -695,6 +699,103 @@ void main() {
       });
       await refresh(tester);
       expect(calls, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'SNS drawer selects a shared preset for one character and uses local parameters',
+    (tester) async {
+      const key = AuxiliaryPromptKey.snsGenerate;
+      await tester.runAsync(() async {
+        final original = await service.get(key);
+        await service.save(
+          original.copyWith(
+            generation: const AuxiliaryGeneration(
+              temperature: .4,
+              topP: .65,
+              presencePenalty: .7,
+              frequencyPenalty: -.1,
+            ),
+          ),
+        );
+        await SharedPromptService.save(
+          SharedPrompt(
+            name: 'Daily',
+            messages: const [
+              AuxiliaryPromptMessage(
+                contentNative: 'Shared {{format}} 끝 {{output_language}}',
+              ),
+            ],
+          ),
+        );
+      });
+      await _open(
+        tester,
+        CommunityScreen(characterId: chat.character, chatRoomId: chat.room),
+      );
+      final picker = find.byKey(const ValueKey('sns-prompt-snsGenerate'));
+      Future<void> drawer() async {
+        await tester.tap(find.byIcon(Icons.menu));
+        await _waitFor(tester, () => picker.evaluate().isNotEmpty);
+        await tester.ensureVisible(picker);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> select(Finder label) async {
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(label.last);
+        await _waitFor(
+          tester,
+          () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        );
+        tester
+            .state<ScaffoldState>(find.byType(Scaffold).first)
+            .closeEndDrawer();
+        await tester.pumpAndSettle();
+      }
+
+      await drawer();
+      expect(
+        find.byKey(const ValueKey('sns-prompt-snsPostReplies')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('sns-prompt-snsCommentReplies')),
+        findsOneWidget,
+      );
+      await select(find.text('Shared preset · Daily'));
+      answer =
+          "[Post]Auther:'A'|Title:'Shared title'|Time:'203004011000'|Content:'x'";
+      // The drawer initializes the model provider in the widget clock.
+      await http.runWithClient(() async {
+        final refresh = tester.widget<RefreshIndicator>(
+          find.byType(RefreshIndicator),
+        );
+        unawaited(refresh.onRefresh());
+        await _waitFor(
+          tester,
+          () => find.text('Shared title').evaluate().isNotEmpty,
+        );
+      }, client);
+      final sent = calls.single.first['content'] as String;
+      expect(sent, startsWith('Shared '));
+      expect(sent, contains('[Post]'));
+      expect(sent, contains('끝 French'));
+      expect(sent, isNot(contains('{{format}}')));
+      expect(requests.single['temperature'], .4);
+      expect(requests.single['top_p'], .65);
+      expect(requests.single['presence_penalty'], .7);
+      expect(requests.single['frequency_penalty'], -.1);
+      final global = await tester.runAsync(() => service.get(key));
+      expect(global!.contentNative, isNot(startsWith('Shared ')));
+      await drawer();
+      await select(find.textContaining('Follow global setting'));
+      expect(
+        (await tester.runAsync(() => service.catalog(key)))!.assignments,
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 

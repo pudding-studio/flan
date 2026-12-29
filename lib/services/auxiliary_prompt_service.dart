@@ -3,6 +3,8 @@ import '../database/database_helper.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import '../models/prompt/auxiliary_catalog.dart';
 import '../providers/localization_provider.dart';
+import '../utils/risu_system_message.dart';
+import 'shared_prompt_service.dart';
 
 /// Source metadata that tells the service how to seed a given prompt key
 /// from bundled defaults. Assets follow the `<base>_<lang>.<ext>` convention
@@ -58,6 +60,9 @@ class AuxiliaryPromptRequest {
     final turns = <Map<String, dynamic>>[];
     for (final (index, message) in prompt.messages.indexed) {
       var text = message.text(prompt.useEnglish);
+      if (message.role == AuxiliaryPromptRole.user) {
+        text = RisuSystemMessage.normalize(text);
+      }
       if (index == 0) text += suffix;
       // Resolve the template once. User-provided values are literal text.
       text = text.replaceAllMapped(_placeholder, (match) {
@@ -165,7 +170,11 @@ class AuxiliaryPromptService {
   Future<AuxiliaryPrompt> get(
     AuxiliaryPromptKey key, {
     int? characterId,
-  }) async => (await catalog(key)).resolve(characterId);
+  }) async {
+    final prompt = (await catalog(key)).resolve(characterId);
+    if (prompt.shared == null) return prompt;
+    return SharedPromptService.resolve(prompt);
+  }
 
   Future<AuxiliaryCatalog> edit(
     AuxiliaryPromptKey key,
@@ -181,6 +190,34 @@ class AuxiliaryPromptService {
     } else {
       await edit(prompt.key, (catalog) => catalog.replace(presetId, prompt));
     }
+  }
+
+  /// A direct choice from the SNS drawer creates a reusable local preset
+  /// the first time. It must not switch other characters or the global preset.
+  Future<AuxiliaryCatalog> assignShared(
+    AuxiliaryPromptKey key,
+    int characterId,
+    int sharedId,
+  ) async {
+    final shared = (await SharedPromptService.all()).singleWhere(
+      (s) => s.id == sharedId,
+    );
+    final source = (await catalog(key)).resolve(characterId);
+    final link = await SharedPromptService.link(source, sharedId);
+    return edit(key, (catalog) {
+      final existing =
+          [0, ...catalog.named.keys]
+              .where((id) => catalog.prompt(id).shared?.id == sharedId)
+              .firstOrNull;
+      var name = shared.name;
+      final taken =
+          catalog.named.values.map((p) => p.name.toLowerCase()).toSet();
+      for (var n = 2; taken.contains(name.toLowerCase()); n++) {
+        name = '${shared.name} ($n)';
+      }
+      final id = existing ?? catalog.add(name, source.withShared(link));
+      catalog.assign(id, characterId: characterId);
+    });
   }
 
   Future<AuxiliaryPromptRequest> prepare(

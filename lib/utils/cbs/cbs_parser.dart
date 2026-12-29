@@ -333,6 +333,20 @@ class CbsParser {
 
   static bool _truthy(String? s) => s == 'true' || s == '1';
 
+  /// Test an isolated, read-only condition header without rendering either
+  /// branch of the imported prompt. Keep the same truth and option semantics
+  /// as the chat renderer.
+  static bool? testCondition(String expression, CbsContext context, {
+    required bool whenOperators,
+  }) {
+    final run = CbsRun(context, displaying: true, rmVar: true);
+    final value = render(expression, run).trim();
+    if (value.contains('{{') || value.contains('}}')) return null;
+    if (!whenOperators) return _truthy(value);
+    final block = _whenOperators(value.split('::'), run);
+    return block.type == _Block.newIf || block.type == _Block.parse;
+  }
+
   static _BlockMatch _blockStart(String p1, CbsRun run) {
     if (p1.startsWith('#if') || p1.startsWith('#if_pure ')) {
       final statement = _splitLimit(p1, ' ', 2);

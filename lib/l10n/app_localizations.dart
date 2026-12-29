@@ -205,7 +205,7 @@ abstract class AppLocalizations {
   /// No description provided for @promptCopyHelp.
   ///
   /// In ko, this message translates to:
-  /// **'항목을 체크하고 바로 아래에서 조건을 고르세요. 선택한 역할과 두 언어의 본문만 복사해요.'**
+  /// **'항목을 체크하면 원본의 선택지가 보여요. 한 항목에서 같은 선택지를 쓰는 문구는 함께 바뀌어요. 자국어와 영어 본문을 함께 복사해요.'**
   String get promptCopyHelp;
 
   /// No description provided for @promptCopySummaryHelp.
@@ -231,6 +231,24 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'IF 조건'**
   String get promptCopyIf;
+
+  /// No description provided for @promptCopyFragment.
+  ///
+  /// In ko, this message translates to:
+  /// **'가져올 문구'**
+  String get promptCopyFragment;
+
+  /// No description provided for @promptCopyOmit.
+  ///
+  /// In ko, this message translates to:
+  /// **'문구 제외'**
+  String get promptCopyOmit;
+
+  /// No description provided for @promptCopyExpand.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택하지 않은 조건은 원문을 유지해요. 눌러서 원문 보기'**
+  String get promptCopyExpand;
 
   /// No description provided for @promptCopyKeep.
   ///
@@ -963,6 +981,102 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'커뮤니티 분위기'**
   String get auxPreviewMood;
+
+  /// No description provided for @auxSharedPreset.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 프리셋'**
+  String get auxSharedPreset;
+
+  /// No description provided for @auxSharedLocal.
+  ///
+  /// In ko, this message translates to:
+  /// **'개별 본문 사용'**
+  String get auxSharedLocal;
+
+  /// No description provided for @auxSharedCreate.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 프리셋 만들기'**
+  String get auxSharedCreate;
+
+  /// No description provided for @auxSharedEdit.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 본문 편집'**
+  String get auxSharedEdit;
+
+  /// No description provided for @auxSharedFormat.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기능의 출력 형식'**
+  String get auxSharedFormat;
+
+  /// No description provided for @auxSharedHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'같은 프리셋을 쓰는 기능에 본문이 함께 적용됩니다. 형식은 기능별로 바꿀 수 있어요.'**
+  String get auxSharedHelp;
+
+  /// No description provided for @auxSharedSlot.
+  ///
+  /// In ko, this message translates to:
+  /// **'형식 넣기'**
+  String get auxSharedSlot;
+
+  /// No description provided for @auxSharedSlotHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'표시한 자리에 각 기능의 출력 형식이 들어갑니다. 언어별로 한 번만 넣어 주세요.'**
+  String get auxSharedSlotHelp;
+
+  /// No description provided for @auxSharedInvalid.
+  ///
+  /// In ko, this message translates to:
+  /// **'각 언어에 형식 표시가 하나씩 있어야 합니다. 빈 영어 칸은 기본 언어를 사용합니다.'**
+  String get auxSharedInvalid;
+
+  /// No description provided for @auxSharedInvalidFormat.
+  ///
+  /// In ko, this message translates to:
+  /// **'출력 형식을 입력하고 형식 표시 자체는 빼 주세요.'**
+  String get auxSharedInvalidFormat;
+
+  /// No description provided for @auxSharedInUse.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용 중인 공통 프리셋입니다. 연결된 기능에서 먼저 선택을 해제해 주세요.'**
+  String get auxSharedInUse;
+
+  /// No description provided for @auxSharedMissing.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 프리셋을 찾을 수 없습니다. 개별 본문을 사용합니다.'**
+  String get auxSharedMissing;
+
+  /// No description provided for @auxSharedName.
+  ///
+  /// In ko, this message translates to:
+  /// **'공통 프리셋 이름'**
+  String get auxSharedName;
+
+  /// No description provided for @auxSnsCharacter.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 캐릭터의 SNS 프롬프트'**
+  String get auxSnsCharacter;
+
+  /// No description provided for @auxSnsFeed.
+  ///
+  /// In ko, this message translates to:
+  /// **'게시글 생성'**
+  String get auxSnsFeed;
+
+  /// No description provided for @auxSnsManage.
+  ///
+  /// In ko, this message translates to:
+  /// **'SNS 프롬프트 편집'**
+  String get auxSnsManage;
 
   /// No description provided for @auxPreset.
   ///

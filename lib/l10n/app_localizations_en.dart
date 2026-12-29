@@ -62,7 +62,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promptCopyHelp =>
-      'Check an item and choose its options below. Only the selected roles and text in both languages are copied.';
+      'Check an item to see its original options. Each choice updates all matching text in that item. Both languages are copied.';
 
   @override
   String get promptCopySummaryHelp =>
@@ -76,6 +76,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promptCopyIf => 'IF condition';
+
+  @override
+  String get promptCopyFragment => 'Text to copy';
+
+  @override
+  String get promptCopyOmit => 'Omit text';
+
+  @override
+  String get promptCopyExpand =>
+      'Unselected options keep the original text. Tap to view it.';
 
   @override
   String get promptCopyKeep => 'Keep original';
@@ -467,6 +477,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get auxPreviewMood => 'Community mood';
+
+  @override
+  String get auxSharedPreset => 'Shared preset';
+
+  @override
+  String get auxSharedLocal => 'Use local instructions';
+
+  @override
+  String get auxSharedCreate => 'Create shared preset';
+
+  @override
+  String get auxSharedEdit => 'Edit shared instructions';
+
+  @override
+  String get auxSharedFormat => 'Output format for this feature';
+
+  @override
+  String get auxSharedHelp =>
+      'Edits apply to every feature using this preset. Each feature keeps its own output format.';
+
+  @override
+  String get auxSharedSlot => 'Insert format';
+
+  @override
+  String get auxSharedSlotHelp =>
+      'Place the marker once in each language where the feature’s format belongs.';
+
+  @override
+  String get auxSharedInvalid =>
+      'Use exactly one format marker per language. Blank English fields use the original text.';
+
+  @override
+  String get auxSharedInvalidFormat =>
+      'Enter the output format without the format marker.';
+
+  @override
+  String get auxSharedInUse =>
+      'This preset is in use. Unlink it from its features before deleting it.';
+
+  @override
+  String get auxSharedMissing =>
+      'Shared preset unavailable. Using local instructions.';
+
+  @override
+  String get auxSharedName => 'Shared preset name';
+
+  @override
+  String get auxSnsCharacter => 'SNS prompts for this character';
+
+  @override
+  String get auxSnsFeed => 'Generate posts';
+
+  @override
+  String get auxSnsManage => 'Edit SNS prompts';
 
   @override
   String get auxPreset => 'Preset';
