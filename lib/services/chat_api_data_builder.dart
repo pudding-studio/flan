@@ -26,6 +26,7 @@ import '../utils/context_pdf.dart';
 import '../utils/emotion_picker.dart';
 import '../utils/prompt_builder.dart';
 import '../utils/regex_processor.dart';
+import '../utils/risu_system_message.dart';
 import '../utils/token_counter.dart';
 import 'agent_summary_service.dart';
 import 'auto_summary_service.dart';
@@ -525,22 +526,24 @@ class ChatApiDataBuilder {
     List<Map<String, dynamic>> contents,
     String note,
   ) {
+    final instruction = RisuSystemMessage.normalize('system:$note');
+    if (instruction.isEmpty) return contents;
     final result = [...contents];
     final last = result.isEmpty ? null : result.last;
     if (last != null && last['role'] == 'user') {
       final parts = [...(last['parts'] as List)];
       final lastPart = parts.isEmpty ? null : parts.last;
       if (lastPart is Map && lastPart['text'] is String) {
-        parts[parts.length - 1] = {'text': '${lastPart['text']}\nsystem:$note'};
+        parts[parts.length - 1] = {'text': '${lastPart['text']}\n$instruction'};
       } else {
-        parts.add({'text': 'system:$note'});
+        parts.add({'text': instruction});
       }
       result[result.length - 1] = {...last, 'parts': parts};
     } else {
       result.add({
         'role': 'user',
         'parts': [
-          {'text': 'system:$note'},
+          {'text': instruction},
         ],
       });
     }

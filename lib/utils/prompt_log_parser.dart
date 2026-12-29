@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/prompt/auxiliary_prompt.dart';
+import 'risu_system_message.dart';
 
 typedef LogMessage = ({AuxiliaryPromptRole role, String text});
 
@@ -181,8 +182,12 @@ class PromptLog {
         explicitRole = trimmed.toLowerCase().startsWith('role:');
         role = next;
         lines.clear();
-        final inline = m[3] ?? m[4];
-        if (inline != null && inline.isNotEmpty) lines.add(inline);
+        final inline = m[3] ?? m[4] ?? '';
+        final body =
+            next == AuxiliaryPromptRole.system
+                ? RisuSystemMessage.normalize(inline, hasSystemRole: true)
+                : inline;
+        if (body.isNotEmpty) lines.add(body);
       } else if (role != null) {
         if (explicitRole && lines.isEmpty) {
           lines.add(

@@ -7,6 +7,7 @@ import '../models/prompt/prompt_item.dart';
 import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/prompt_inline_conditions.dart';
 import '../utils/prompt_log_parser.dart';
+import '../utils/risu_system_message.dart';
 import 'prompt_option_binding.dart';
 import 'prompt_output_format.dart';
 
@@ -169,12 +170,16 @@ class PromptImportRow {
     };
     final choices = _decisions();
     String render(PromptInlineConditions template) {
-      final raw = template.resolve(choices);
-      if (replacements.isEmpty) return raw;
-      return raw.replaceAllMapped(
-        RegExp(r'{{([^{}]+)}}'),
-        (m) => replacements[m[1]] ?? m[0]!,
-      );
+      var text = template.resolve(choices);
+      if (replacements.isNotEmpty) {
+        text = text.replaceAllMapped(
+          RegExp(r'{{([^{}]+)}}'),
+          (m) => replacements[m[1]] ?? m[0]!,
+        );
+      }
+      return item.role == PromptRole.user
+          ? RisuSystemMessage.normalize(text)
+          : text;
     }
 
     final native = render(pair.$1);

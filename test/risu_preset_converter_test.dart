@@ -181,6 +181,25 @@ void main() {
       );
     });
 
+    test('wraps each instruction once, including formatted slots', () {
+      final items = _items({
+        'promptTemplate': [
+          {'type': 'plain', 'role': 'system', 'text': 'main'},
+          {'type': 'plain', 'role': 'user', 'text': 'hi'},
+          {'type': 'plain', 'role': 'system', 'text': 'system: note'},
+          {'type': 'plain', 'role': 'system', 'text': 'system: '},
+          {'type': 'description', 'innerFormat': 'system: {{slot}}'},
+        ],
+        'promptSettings': {'postEndInnerFormat': 'System： system: end'},
+      });
+      expect(items.map((i) => i['order']), [0, 1, 2, 3, 4]);
+      expect(items[2]['content'], 'system: note');
+      final slot = items[3]['content'] as String;
+      expect(_render(slot, {'char_description': 'Al'}), 'system: Al');
+      expect(_render(slot, {'char_description': ''}), isEmpty);
+      expect(items.last['content'], 'system: end');
+    });
+
     test('chat ranges map to native windows', () {
       final items = _items({
         'promptTemplate': [
@@ -359,6 +378,45 @@ void main() {
         ('user', 'hi'),
         ('model', 'hello'),
         ('user', 'after\nnew'),
+      ]);
+    });
+
+    test('clean legacy wrappers after CBS, leaving chat and examples intact', () {
+      final chat = PromptItem(role: PromptRole.chat, content: '');
+      final prompt = ChatPrompt(
+        name: 'p',
+        items: [
+          chat,
+          for (final text in [
+            'system: {{#if 0}}unused{{/if}}',
+            'system: {{#if 1}}system: note{{/if}}',
+            'system: direction',
+            'example\nsystem: system: quoted',
+          ])
+            PromptItem(role: PromptRole.user, content: text),
+          PromptItem(role: PromptRole.assistant, content: 'system: system: demo'),
+        ],
+      );
+      final contents = PromptBuilder.buildContents(
+        chatPrompt: prompt,
+        character: character,
+        userMessage: 'system: system: typed',
+        chatHistoryMap: {
+          chat: [
+            ChatMessage(
+              chatRoomId: 1,
+              role: MessageRole.user,
+              content: 'system: system: old',
+            ),
+          ],
+        },
+        systemPrompt: '',
+      );
+      expect(contents.map((c) => c['parts'][0]['text']), [
+        'system: system: old\nsystem: note\nsystem: direction\n'
+            'example\nsystem: system: quoted',
+        'system: system: demo',
+        'system: system: typed',
       ]);
     });
 

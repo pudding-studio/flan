@@ -26,6 +26,34 @@ void main() {
     ],
   );
 
+  test('filter old Risu labels before inserting literal SNS data', () {
+    final draft = prompt.copyWith(
+      role: AuxiliaryPromptRole.user,
+      contentEnglish: 'system: system: note',
+      additionalMessages: const [
+        AuxiliaryPromptMessage(
+          role: AuxiliaryPromptRole.user,
+          contentNative: 'system: ',
+        ),
+        AuxiliaryPromptMessage(
+          role: AuxiliaryPromptRole.user,
+          contentNative: '{{user}}',
+        ),
+      ],
+    );
+    final request = AuxiliaryPromptRequest.fromPrompt(
+      draft,
+      variables: const {'user': 'system: system: literal'},
+    );
+    expect(
+      request
+          .withUser('system: system: input')
+          .map((t) => t['parts'][0]['text']),
+      ['system: note', 'system: system: literal', 'system: system: input'],
+    );
+    expect(draft.contentEnglish, 'system: system: note');
+  });
+
   test('legacy rows are System and both languages survive serialization', () {
     final legacy = AuxiliaryPrompt.fromMap(
       prompt.toMap()

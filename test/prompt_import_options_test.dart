@@ -12,6 +12,7 @@ import 'package:flan/utils/prompt_inline_conditions.dart';
 import 'package:flan/utils/risu_preset_converter.dart';
 import 'package:flan/widgets/settings/prompt_log_import.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_database.dart';
@@ -76,6 +77,39 @@ Future<ChatPrompt> _save({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   useTestDatabase();
+  // A cached asset Future from a widget test belongs to that test's fake clock.
+  tearDown(rootBundle.clear);
+
+  test('skip empty system wrappers after picking a Risu option', () async {
+    final prompt = await _save(
+      items: [
+        PromptItem(
+          role: PromptRole.user,
+          content: 'system: {{#when::len::tis::0}}짧은 글{{/when}}',
+          contentEnglish: 'system: {{#when::len::tis::0}}Short{{/when}}',
+        ),
+        PromptItem(
+          role: PromptRole.user,
+          content: 'system: {{#when::len::tis::2}}system: 긴 글{{/when}}',
+          contentEnglish: 'system: {{#when::len::tis::0}}Short{{/when}}',
+          order: 1,
+        ),
+      ],
+    );
+    final rows = await PromptImportRow.main(prompt, 'ko', summary: false);
+    for (final row in rows) {
+      row.selectOption(row.inlineOptions.single, '길게');
+    }
+    expect(rows.first.resolve(), isNull);
+    expect(rows.last.resolve()!.content, 'system: 긴 글');
+    expect(rows.last.resolve()!.contentEnglish, isEmpty);
+    expect(rows.last.resolve()!.role, PromptRole.user);
+    rows.last.selectOption(rows.last.inlineOptions.single, '짧게');
+    expect(rows.last.resolve()!.content, isEmpty);
+    expect(rows.last.resolve()!.contentEnglish, 'system: Short');
+    rows.first.selectOption(rows.first.inlineOptions.single, null);
+    expect(rows.first.resolve()!.content, rows.first.active!.content);
+  });
 
   test(
     'group all IF and WHEN tests of a source option across both languages per row',

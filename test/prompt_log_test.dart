@@ -17,6 +17,18 @@ const user = AuxiliaryPromptRole.user;
 const assistant = AuxiliaryPromptRole.assistant;
 
 void main() {
+  test('a repeated plain system heading is read as a single role', () {
+    final log = PromptLog.parse(
+      'System: system: SYSTEM： rules\nUser: hi\nSystem: next\n'
+      '```\nsystem: system: example\n```',
+    );
+    expect(log.messages, [
+      (role: system, text: 'rules'),
+      (role: user, text: 'hi'),
+      (role: system, text: 'next\n```\nsystem: system: example\n```'),
+    ]);
+  });
+
   test('Flan HTTP request extracts only textual Gemini parts in order', () {
     final json = jsonEncode({
       'model': 'example',

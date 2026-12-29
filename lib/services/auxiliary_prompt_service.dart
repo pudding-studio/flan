@@ -3,6 +3,7 @@ import '../database/database_helper.dart';
 import '../models/prompt/auxiliary_prompt.dart';
 import '../models/prompt/auxiliary_catalog.dart';
 import '../providers/localization_provider.dart';
+import '../utils/risu_system_message.dart';
 
 /// Source metadata that tells the service how to seed a given prompt key
 /// from bundled defaults. Assets follow the `<base>_<lang>.<ext>` convention
@@ -58,6 +59,9 @@ class AuxiliaryPromptRequest {
     final turns = <Map<String, dynamic>>[];
     for (final (index, message) in prompt.messages.indexed) {
       var text = message.text(prompt.useEnglish);
+      if (message.role == AuxiliaryPromptRole.user) {
+        text = RisuSystemMessage.normalize(text);
+      }
       if (index == 0) text += suffix;
       // Resolve the template once. User-provided values are literal text.
       text = text.replaceAllMapped(_placeholder, (match) {

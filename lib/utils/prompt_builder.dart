@@ -16,6 +16,7 @@ import 'character_book_lore.dart';
 import 'context_pdf.dart';
 import 'date_formatter.dart';
 import 'metadata_parser.dart';
+import 'risu_system_message.dart';
 import 'token_counter.dart';
 
 class PromptBuilder {
@@ -222,8 +223,7 @@ class PromptBuilder {
           if (identical(item, userMessageAnchor)) addUserMessage();
         } else {
           final role = item.role == PromptRole.user ? 'user' : 'model';
-          final replaced = replaceKeywords(item.content, keywords,
-              context: cbsContext, role: role == 'user' ? 'user' : 'char');
+          final replaced = _renderTurn(item, keywords, cbsContext);
           if (replaced.trim().isEmpty) continue;
           _addContent(contents, role, replaced);
         }
@@ -233,6 +233,17 @@ class PromptBuilder {
     if (!userMessageAdded) addUserMessage();
 
     return contents;
+  }
+
+  static String _renderTurn(
+    PromptItem item,
+    Map<String, String> keywords,
+    CbsContext? context,
+  ) {
+    final user = item.role == PromptRole.user;
+    final text = replaceKeywords(item.content, keywords,
+        context: context, role: user ? 'user' : 'char');
+    return user ? RisuSystemMessage.normalize(text) : text;
   }
 
   /// 토큰 제한에 맞춰 채팅 히스토리 조정 (오래된 메시지부터 생략)
@@ -259,8 +270,8 @@ class PromptBuilder {
     if (chatPrompt != null) {
       for (final item in chatPrompt.items) {
         if (item.role == PromptRole.system || item.role == PromptRole.chat || !isItemActive(item, conditionStates)) continue;
-        final replaced =
-            replaceKeywords(item.content, keywords, context: cbsContext);
+        final replaced = _renderTurn(item, keywords, cbsContext);
+        if (replaced.trim().isEmpty) continue;
         baseTokens += TokenCounter.estimateTokenCount(replaced, tokenizer: tokenizer);
       }
     }

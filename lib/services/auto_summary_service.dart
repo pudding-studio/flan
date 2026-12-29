@@ -11,6 +11,7 @@ import '../models/chat/summary_prompt_item.dart';
 import '../models/prompt/prompt_parameters.dart';
 import '../utils/character_book_lore.dart';
 import '../utils/prompt_builder.dart';
+import '../utils/risu_system_message.dart';
 import 'agent_summary_service.dart';
 import 'ai_service.dart';
 import 'chat_model_resolver.dart';
@@ -285,9 +286,11 @@ class AutoSummaryService {
             systemParts.add(replaced);
           }
         case SummaryPromptRole.user:
+          final text = RisuSystemMessage.normalize(replaced);
+          if (text.trim().isEmpty) continue;
           contents.add({
             'role': 'user',
-            'parts': [{'text': replaced}]
+            'parts': [{'text': text}]
           });
         case SummaryPromptRole.assistant:
           contents.add({
