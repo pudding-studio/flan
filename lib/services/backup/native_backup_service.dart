@@ -9,6 +9,7 @@ import 'package:universal_io/io.dart';
 import '../../database/database_helper.dart';
 import '../../database/trash_schema.dart';
 import '../../models/prompt/auxiliary_history.dart';
+import '../../models/prompt/shared_prompt.dart';
 import '../../utils/streaming_zip_writer.dart';
 import 'backup_preferences.dart';
 
@@ -176,6 +177,9 @@ class NativeBackupService {
             throw FormatException('Incomplete backup table: $table');
           }
           columns[table] = info.map((col) => '"${col['name']}"').join(', ');
+        }
+        for (final row in await staged.query('shared_prompts')) {
+          SharedPrompt.fromMap(row);
         }
         for (final row in await staged.query('auxiliary_prompts')) {
           AuxiliaryHistory.validateBackup(row);

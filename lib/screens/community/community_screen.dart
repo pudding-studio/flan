@@ -30,6 +30,7 @@ import '../../utils/date_formatter.dart';
 import '../../widgets/common/common_dropdown_button.dart';
 import '../../widgets/common/common_setting_row.dart';
 import 'widgets/community_post_card.dart';
+import 'widgets/community_prompt_picker.dart';
 import 'widgets/write_comment_sheet.dart';
 import 'widgets/write_post_sheet.dart';
 
@@ -535,8 +536,8 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
           padding: const EdgeInsets.all(16),
           child: Consumer<CommunityModelProvider>(
             builder: (context, provider, _) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              return ListView(
+                padding: EdgeInsets.zero,
                 children: [
                   Text(
                     l10n.communityUsedModelSection,
@@ -580,6 +581,8 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
                       onChanged: provider.setModel,
                     ),
                   ],
+                const Divider(height: 32),
+                CommunityPromptPicker(characterId: widget.characterId),
                 if (_character != null) ...[
                   const SizedBox(height: 24),
                   const Divider(),
@@ -619,8 +622,8 @@ class _CommunityScreenState extends State<CommunityScreen> with GenerationScreen
                     ),
                   ],
                 ],
-              ],
-            );
+                ],
+              );
             },
           ),
         ),

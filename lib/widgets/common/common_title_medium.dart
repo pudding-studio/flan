@@ -54,8 +54,9 @@ class CommonTitleMedium extends StatelessWidget {
     }
 
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _BaseTitleMediumText(text: text, style: effectiveStyle),
+        Flexible(child: _BaseTitleMediumText(text: text, style: effectiveStyle)),
         const SizedBox(width: UIConstants.spacing4),
         GestureDetector(
           onTap: () => _showHelpDialog(context),

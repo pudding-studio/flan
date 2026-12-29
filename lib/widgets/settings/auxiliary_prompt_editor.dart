@@ -7,6 +7,10 @@ import '../../models/prompt/auxiliary_catalog.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/prompt/auxiliary_prompt.dart';
 import '../../services/auxiliary_prompt_service.dart';
+import '../../models/prompt/shared_prompt.dart';
+import '../../models/prompt/prompt_parameters.dart';
+import '../../services/shared_prompt_service.dart';
+import '../common/prompt_parameters_editor.dart';
 import '../../services/prompt_output_format.dart';
 import 'prompt_log_import.dart';
 import '../../screens/settings/auxiliary_preview_screen.dart';
@@ -18,6 +22,7 @@ import '../../utils/file_transfer.dart';
 import '../../services/auxiliary_preset_transfer.dart';
 
 part 'auxiliary_preset_controls.dart';
+part 'auxiliary_shared_controls.dart';
 
 class _MessageDraft {
   AuxiliaryPromptRole role;
@@ -50,11 +55,13 @@ enum _Action { up, down, delete }
 class AuxiliaryPromptEditor extends StatefulWidget {
   final AuxiliaryPromptKey promptKey;
   final ValueChanged<bool>? onDirtyChanged;
+  final SharedPrompt? sharedDraft;
 
   const AuxiliaryPromptEditor({
     super.key,
     required this.promptKey,
     this.onDirtyChanged,
+    this.sharedDraft,
   });
 
   @override
@@ -68,6 +75,15 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   final _scroll = ScrollController();
   final _drafts = <_MessageDraft>[];
   late AuxiliaryCatalog _catalog;
+  final _sharedName = TextEditingController();
+  late final VoidCallback _onSharedChanged = _reloadShared;
+  List<SharedPrompt> _sharedOptions = [];
+  int? _sharedId;
+  _MessageDraft? _formatDraft;
+  bool get _editingShared => widget.sharedDraft != null;
+  bool get _canLink => !_editingShared && widget.promptKey.supportsShared;
+  bool get _linked => _sharedId != null && _formatDraft != null;
+  void _refresh(VoidCallback change) => setState(change);
   int _presetId = 0;
   bool _dirty = false;
   bool _loading = true;
@@ -86,6 +102,13 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   @override
   void initState() {
     super.initState();
+    if (_editingShared) {
+      _sharedName.text = widget.sharedDraft!.name;
+      _drafts.addAll(widget.sharedDraft!.messages.map(_MessageDraft.new));
+      _loading = false;
+      return;
+    }
+    if (_canLink) SharedPromptService.changes.addListener(_onSharedChanged);
     _load();
   }
 
@@ -98,6 +121,9 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
 
   @override
   void dispose() {
+    if (_canLink) SharedPromptService.changes.removeListener(_onSharedChanged);
+    _sharedName.dispose();
+    _formatDraft?.dispose();
     _scroll.dispose();
     _clearDrafts();
     super.dispose();
@@ -106,6 +132,10 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   void _apply(AuxiliaryPrompt prompt) {
     _clearDrafts();
     _drafts.addAll(prompt.messages.map(_MessageDraft.new));
+    _formatDraft?.dispose();
+    _formatDraft = null;
+    _sharedId = prompt.shared?.id;
+    if (prompt.shared case final link?) _formatDraft = _formatMessage(link);
     _generation = prompt.generation;
     _useEnglish = prompt.useEnglish;
     _showEnglish = false;
@@ -114,6 +144,7 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   Future<void> _load() async {
     try {
       final catalog = await _service.catalog(widget.promptKey);
+      if (_canLink) _sharedOptions = await SharedPromptService.all();
       if (!mounted) return;
       setState(() {
         _catalog = catalog;
@@ -127,7 +158,12 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   }
 
   void _changed() {
-    _dirty = true;
+    if (_dirty) return;
+    if (_editingShared) {
+      setState(() => _dirty = true);
+    } else {
+      _dirty = true;
+    }
     widget.onDirtyChanged?.call(true);
   }
 
@@ -161,6 +197,10 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
 
   Future<void> _manage([_PresetAction? action]) async {
     if (_busy) return;
+    if ((action == _PresetAction.add || action == _PresetAction.share) &&
+        !_validateLink()) {
+      return;
+    }
     final l = AppLocalizations.of(context);
     final key = widget.promptKey;
     FocusScope.of(context).unfocus();
@@ -188,6 +228,9 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
                     current: current,
                     builtin: builtin,
                     versions: versions,
+                    sharedNames: {
+                      for (final s in _sharedOptions) s.id!: s.name,
+                    },
                   ),
             ),
           );
@@ -209,7 +252,10 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
           final name = _catalog.named[_presetId]?.name ?? l.auxBase;
           final saved = await FileTransfer.save(
             '${key.storageKey}-$name.json',
-            AuxiliaryPresetTransfer.encode(name, _snapshot()),
+            AuxiliaryPresetTransfer.encode(
+              name,
+              await SharedPromptService.resolve(_snapshot()),
+            ),
           );
           if (saved == null) return;
         case _PresetAction.load:
@@ -309,6 +355,14 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
     role: _drafts.first.role,
     isOutputFormat: _drafts.first.isOutputFormat,
     generation: _generation,
+    shared:
+        _linked
+            ? SharedPromptLink(
+              _sharedId!,
+              _formatDraft!.native.text,
+              _formatDraft!.english.text,
+            )
+            : null,
     contentNative: _drafts.first.native.text,
     contentEnglish: _drafts.first.english.text,
     additionalMessages: _drafts.skip(1).map((d) => d.toMessage()).toList(),
@@ -318,7 +372,9 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
 
   void _preview() {
     FocusScope.of(context).unfocus();
-    final prompt = _snapshot();
+    if (!_validateLink()) return;
+    final draft = _snapshot();
+    final prompt = _linked ? _selectedShared!.compose(draft) : draft;
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => AuxiliaryPreviewScreen(prompt: prompt)),
@@ -326,6 +382,8 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
   }
 
   Future<void> _save({bool reset = false}) async {
+    if (_editingShared) return _saveShared();
+    if (!reset && !_validateLink()) return;
     final l10n = AppLocalizations.of(context);
     if (reset) {
       final confirm = await CommonDialog.showConfirmation(
@@ -437,7 +495,11 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
       }
       setState(() {
         _clearDrafts();
-        _drafts.addAll(updated.map(_MessageDraft.new));
+        final messages =
+            _editingShared
+                ? SharedPromptService.template(updated, format)
+                : updated;
+        _drafts.addAll(messages.map(_MessageDraft.new));
       });
       _changed();
       if (choice.overwrite && _scroll.hasClients) _scroll.jumpTo(0);
@@ -513,7 +575,7 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
       );
     }
 
-    return Column(
+    final editor = Column(
       children: [
         Expanded(
           child: SingleChildScrollView(
@@ -522,41 +584,49 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _PresetBar(
-                  catalog: _catalog,
-                  id: _presetId,
-                  onSelect: _busy ? null : _select,
-                  onActivate: _busy ? null : () => _manage(),
-                  onAction: _busy ? null : _manage,
-                ),
-                if (_generation.toJson().isNotEmpty)
-                  TextButton.icon(
-                    icon: const Icon(Icons.tune),
-                    label: Text(
-                      [
-                        if (_generation.modelId != null) _generation.modelId!,
-                        if (_generation.temperature != null)
-                          'T=${_generation.temperature}',
-                        if (_generation.maxOutputTokens != null)
-                          '${l10n.auxPresetLimit} ${_generation.maxOutputTokens}',
-                      ].join(' · '),
-                    ),
-                    onPressed:
-                        _busy ? null : () => _manage(_PresetAction.generation),
+                if (_editingShared)
+                  _sharedHeader(l10n)
+                else ...[
+                  _PresetBar(
+                    catalog: _catalog,
+                    id: _presetId,
+                    onSelect: _busy ? null : _select,
+                    onActivate: _busy ? null : () => _manage(),
+                    onAction: _busy ? null : _manage,
                   ),
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.auxUseEnglish),
-                  value: _useEnglish,
-                  onChanged:
-                      _busy
-                          ? null
-                          : (value) {
-                            setState(() => _useEnglish = value);
-                            _changed();
-                          },
-                ),
+                  if (_canLink) _sharedPicker(l10n),
+                  if (_linked || _generation.toJson().isNotEmpty)
+                    TextButton.icon(
+                      icon: const Icon(Icons.tune),
+                      label: Text(
+                        [
+                          l10n.auxPresetGeneration,
+                          if (_generation.modelId != null) _generation.modelId!,
+                          if (_generation.temperature != null)
+                            'T=${_generation.temperature}',
+                          if (_generation.maxOutputTokens != null)
+                            '${l10n.auxPresetLimit} ${_generation.maxOutputTokens}',
+                        ].join(' · '),
+                      ),
+                      onPressed:
+                          _busy
+                              ? null
+                              : () => _manage(_PresetAction.generation),
+                    ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.auxUseEnglish),
+                    value: _useEnglish,
+                    onChanged:
+                        _busy
+                            ? null
+                            : (value) {
+                              setState(() => _useEnglish = value);
+                              _changed();
+                            },
+                  ),
+                ],
                 SegmentedButton<bool>(
                   segments: [
                     ButtonSegment(
@@ -575,15 +645,22 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
                   },
                 ),
                 const SizedBox(height: 8),
-                PromptImportActions(
-                  onImport: _busy ? null : (fromMain) => _importPrompt(fromMain: fromMain),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.auxMessageHelp,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                for (int i = 0; i < _drafts.length; i++) _message(i, l10n),
+                if (_linked)
+                  _sharedFormat(l10n)
+                else ...[
+                  PromptImportActions(
+                    onImport:
+                        _busy
+                            ? null
+                            : (fromMain) => _importPrompt(fromMain: fromMain),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.auxMessageHelp,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  for (int i = 0; i < _drafts.length; i++) _message(i, l10n),
+                ],
               ],
             ),
           ),
@@ -594,26 +671,31 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
           minimum: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(
             children: [
-              IconButton(
-                tooltip: l10n.auxPreview,
-                icon: const Icon(Icons.preview_outlined),
-                onPressed: _busy ? null : _preview,
-              ),
-              IconButton(
-                tooltip: l10n.auxResetToDefaults,
-                icon: const Icon(Icons.restart_alt),
-                onPressed: _busy ? null : () => _save(reset: true),
-              ),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _add,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(l10n.auxAddMessage),
+              if (!_editingShared)
+                IconButton(
+                  tooltip: l10n.auxPreview,
+                  icon: const Icon(Icons.preview_outlined),
+                  onPressed: _busy ? null : _preview,
+                ),
+              if (!_editingShared)
+                IconButton(
+                  tooltip: l10n.auxResetToDefaults,
+                  icon: const Icon(Icons.restart_alt),
+                  onPressed: _busy ? null : () => _save(reset: true),
+                ),
+              if (_linked)
+                const Spacer()
+              else
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _add,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.auxAddMessage),
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: _busy ? null : () => _save(),
@@ -628,6 +710,7 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
         ),
       ],
     );
+    return _editingShared ? _sharedScreen(l10n, editor) : editor;
   }
 
   static const _spinner = SizedBox.square(
@@ -645,8 +728,10 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
           Row(
             children: [
               if (draft.isOutputFormat)
-                Tooltip(message: l10n.promptLogFormat,
-                  child: const Icon(Icons.shield_outlined, size: 18)),
+                Tooltip(
+                  message: l10n.promptLogFormat,
+                  child: const Icon(Icons.shield_outlined, size: 18),
+                ),
               Text('${index + 1}. '),
               Expanded(
                 child: Semantics(
@@ -712,13 +797,25 @@ class _AuxiliaryPromptEditorState extends State<AuxiliaryPromptEditor>
                 ),
             ],
           ),
+          if (_editingShared)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: ValueKey('shared-slot-$index'),
+                icon: const Icon(Icons.data_object, size: 18),
+                label: Text(l10n.auxSharedSlot),
+                onPressed: _busy ? null : () => _moveSlot(draft),
+              ),
+            ),
           const SizedBox(height: 6),
           TextField(
             key: ValueKey('aux-text-$index-$_showEnglish'),
             controller: _showEnglish ? draft.english : draft.native,
             readOnly: _busy,
             inputFormatters: [
-              PromptPasteFormatter((paste) => _importPrompt(target: draft, paste: paste)),
+              PromptPasteFormatter(
+                (paste) => _importPrompt(target: draft, paste: paste),
+              ),
             ],
             onChanged: (_) => _changed(),
             minLines: 5,

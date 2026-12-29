@@ -11,7 +11,9 @@ class AuxiliaryHistoryScreen extends StatefulWidget {
     required this.current,
     required this.builtin,
     required this.versions,
+    this.sharedNames = const {},
   });
+  final Map<int, String> sharedNames;
   final AuxiliaryPrompt current;
   final AuxiliaryPrompt builtin;
   final List<AuxiliaryPrompt> versions;
@@ -69,6 +71,43 @@ class _HistoryState extends State<AuxiliaryHistoryScreen> {
       l.auxPresetLimit,
       selected.generation.maxOutputTokens?.toString(),
       draft.generation.maxOutputTokens?.toString(),
+    );
+    compare(
+      'Top P',
+      selected.generation.topP?.toString(),
+      draft.generation.topP?.toString(),
+    );
+    compare(
+      'Top K',
+      selected.generation.topK?.toString(),
+      draft.generation.topK?.toString(),
+    );
+    compare(
+      l.autoSummaryPresencePenalty,
+      selected.generation.presencePenalty?.toString(),
+      draft.generation.presencePenalty?.toString(),
+    );
+    compare(
+      l.autoSummaryFrequencyPenalty,
+      selected.generation.frequencyPenalty?.toString(),
+      draft.generation.frequencyPenalty?.toString(),
+    );
+    String? sharedName(int? id) =>
+        id == null ? null : widget.sharedNames[id] ?? l.auxSharedMissing;
+    compare(
+      l.auxSharedPreset,
+      sharedName(selected.shared?.id),
+      sharedName(draft.shared?.id),
+    );
+    compare(
+      '${l.auxSharedFormat} · ${l.auxLanguageNative}',
+      selected.shared?.native,
+      draft.shared?.native,
+    );
+    compare(
+      '${l.auxSharedFormat} · ${l.auxLanguageEnglish}',
+      selected.shared?.english,
+      draft.shared?.english,
     );
     compare(
       l.auxUseEnglish,

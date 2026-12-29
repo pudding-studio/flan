@@ -10,6 +10,21 @@ class MultiAuxTab {
   final AuxiliaryPromptKey key;
 
   const MultiAuxTab({required this.label, required this.key});
+
+  static List<MultiAuxTab> sns(AppLocalizations l) => [
+    MultiAuxTab(
+      label: l.auxTabSnsGenerate,
+      key: AuxiliaryPromptKey.snsGenerate,
+    ),
+    MultiAuxTab(
+      label: l.auxTabSnsPostReplies,
+      key: AuxiliaryPromptKey.snsPostReplies,
+    ),
+    MultiAuxTab(
+      label: l.auxTabSnsCommentReplies,
+      key: AuxiliaryPromptKey.snsCommentReplies,
+    ),
+  ];
 }
 
 class AuxiliaryMultiPromptEditScreen extends StatefulWidget {

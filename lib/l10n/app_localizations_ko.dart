@@ -465,6 +465,56 @@ class AppLocalizationsKo extends AppLocalizations {
   String get auxPreviewMood => '커뮤니티 분위기';
 
   @override
+  String get auxSharedPreset => '공통 프리셋';
+
+  @override
+  String get auxSharedLocal => '개별 본문 사용';
+
+  @override
+  String get auxSharedCreate => '공통 프리셋 만들기';
+
+  @override
+  String get auxSharedEdit => '공통 본문 편집';
+
+  @override
+  String get auxSharedFormat => '이 기능의 출력 형식';
+
+  @override
+  String get auxSharedHelp => '같은 프리셋을 쓰는 기능에 본문이 함께 적용됩니다. 형식은 기능별로 바꿀 수 있어요.';
+
+  @override
+  String get auxSharedSlot => '형식 넣기';
+
+  @override
+  String get auxSharedSlotHelp =>
+      '표시한 자리에 각 기능의 출력 형식이 들어갑니다. 언어별로 한 번만 넣어 주세요.';
+
+  @override
+  String get auxSharedInvalid =>
+      '각 언어에 형식 표시가 하나씩 있어야 합니다. 빈 영어 칸은 기본 언어를 사용합니다.';
+
+  @override
+  String get auxSharedInvalidFormat => '출력 형식을 입력하고 형식 표시 자체는 빼 주세요.';
+
+  @override
+  String get auxSharedInUse => '사용 중인 공통 프리셋입니다. 연결된 기능에서 먼저 선택을 해제해 주세요.';
+
+  @override
+  String get auxSharedMissing => '공통 프리셋을 찾을 수 없습니다. 개별 본문을 사용합니다.';
+
+  @override
+  String get auxSharedName => '공통 프리셋 이름';
+
+  @override
+  String get auxSnsCharacter => '이 캐릭터의 SNS 프롬프트';
+
+  @override
+  String get auxSnsFeed => '게시글 생성';
+
+  @override
+  String get auxSnsManage => 'SNS 프롬프트 편집';
+
+  @override
   String get auxPreset => '프리셋';
 
   @override

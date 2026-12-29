@@ -92,6 +92,7 @@ Finder _actions(int index) => find.byKey(ValueKey('aux-actions-$index'));
 
 void main() {
   useTestDatabase();
+  tearDown(rootBundle.clear);
 
   setUp(() async {
     for (final key in [_generate, _post, _reply]) {
@@ -118,6 +119,125 @@ void main() {
     await _ready(tester);
     expect(find.byType(AlertDialog), findsOneWidget);
   }
+
+  testWidgets('shared editor moves the slot and edits only the linked format', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      single: true,
+      language: 'en',
+      size: const Size(340, 620),
+    );
+    final format = find.byKey(const ValueKey('shared-format-false'));
+    final name = find.byKey(const ValueKey('shared-name'));
+    Future<void> waitFor(Finder widget) async {
+      for (var i = 0; i < 200 && widget.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 12)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      await _ready(tester);
+      expect(widget, findsOneWidget);
+    }
+
+    final create = find.byKey(const ValueKey('aux-shared-add'));
+    await waitFor(create);
+    await _tap(tester, create);
+    await waitFor(name);
+    await tester.enterText(name, 'Daily');
+    await tester.enterText(_body(0), 'A<>Z');
+    tester
+        .widget<TextField>(_body(0))
+        .controller!
+        .selection = const TextSelection.collapsed(offset: 2);
+    await _tap(tester, find.byKey(const ValueKey('shared-slot-0')));
+    expect(
+      tester.widget<TextField>(_body(0)).controller!.text,
+      'A<{{format}}>Z',
+    );
+    tester
+        .widget<TextField>(_body(0))
+        .controller!
+        .selection = const TextSelection.collapsed(offset: 7);
+    await _tap(tester, find.byKey(const ValueKey('shared-slot-0')));
+    expect(
+      tester.widget<TextField>(_body(0)).controller!.text,
+      'A<{{format}}>Z',
+    );
+    await _tap(tester, find.text('Save'));
+    await waitFor(format);
+    expect(
+      tester.widget<TextField>(format).controller!.text,
+      contains('[Post]'),
+    );
+    expect(_body(0), findsNothing);
+    await tester.enterText(format, '[custom]');
+    await _tap(tester, find.byTooltip('Preview request'));
+    expect(find.textContaining('A<[custom]>Z'), findsWidgets);
+    await tester.pageBack();
+    await _ready(tester);
+    await _tap(tester, find.text('Save'));
+    final request = await tester.runAsync(() => _service.prepare(_generate));
+    expect(request!.systemPrompt, 'A<[custom]>Z');
+    await _tap(tester, find.byTooltip('Edit shared instructions'));
+    await waitFor(name);
+    await tester.enterText(_body(0), 'No slot');
+    await _tap(tester, find.text('Save'));
+    expect(name, findsOneWidget);
+    expect(find.textContaining('Use exactly one'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await _ready(tester);
+    await tester.enterText(_body(0), 'New {{format}}');
+    await _tap(tester, find.text('Save'));
+    await waitFor(format);
+    expect(
+      (await tester.runAsync(() => _service.prepare(_generate)))!.systemPrompt,
+      'New [custom]',
+    );
+    await _tap(tester, find.byKey(const ValueKey('aux-shared')));
+    await _tap(tester, find.text('Use local instructions').last);
+    expect(
+      tester.widget<TextField>(_body(0)).controller!.text,
+      '원문 snsGenerate',
+    );
+    await _tap(tester, find.text('Save'));
+    expect(
+      (await tester.runAsync(() => _service.prepare(_generate)))!.systemPrompt,
+      '원문 snsGenerate',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'advanced parameters can be enabled per feature on a small screen',
+    (tester) async {
+      await _open(
+        tester,
+        single: true,
+        language: 'en',
+        size: const Size(340, 620),
+      );
+      await _tap(tester, find.byTooltip('Preset'));
+      await _tap(tester, find.text('Generation settings'));
+      await waitForDialog(tester);
+      await _tap(tester, find.byKey(const ValueKey('aux-parameters')));
+      await _tap(tester, find.byType(Checkbox).first);
+      await _tap(tester, find.byType(Checkbox).last);
+      await _tap(tester, find.text('OK'));
+      await _tap(tester, find.text('Save'));
+      final saved = await tester.runAsync(() => _service.get(_generate));
+      expect(saved!.generation.topP, .95);
+      expect(saved.generation.frequencyPenalty, 0);
+      expect(saved.generation.presencePenalty, isNull);
+      expect(
+        (await tester.runAsync(() => _service.get(_reply)))!.generation.topP,
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('copy only checked main options without changing the source', (
     tester,
