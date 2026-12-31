@@ -1506,6 +1506,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatRoomMessageDeleteFailed => 'Failed to delete message';
 
   @override
+  String get chatRoomEditMessage => 'Edit message';
+
+  @override
   String get chatRoomMessageEdited => 'Message edited';
 
   @override
