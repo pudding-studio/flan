@@ -625,7 +625,6 @@
   "chatRoomMessageItemName": "This Message",
   "chatRoomMessageDeleted": "Message deleted",
   "chatRoomMessageDeleteFailed": "Failed to delete message",
-  "chatRoomEditMessage": "Edit message",
   "chatRoomMessageEdited": "Message edited",
   "chatRoomMessageEditFailed": "Failed to edit message",
   "chatRoomMessageRetryFailed": "Failed to retry message: {error}",

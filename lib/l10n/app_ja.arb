@@ -625,7 +625,6 @@
   "chatRoomMessageItemName": "このメッセージ",
   "chatRoomMessageDeleted": "メッセージを削除しました",
   "chatRoomMessageDeleteFailed": "メッセージの削除に失敗しました",
-  "chatRoomEditMessage": "メッセージを編集",
   "chatRoomMessageEdited": "メッセージを編集しました",
   "chatRoomMessageEditFailed": "メッセージの編集に失敗しました",
   "chatRoomMessageRetryFailed": "メッセージの再送信に失敗しました: {error}",

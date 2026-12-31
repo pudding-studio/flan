@@ -1466,9 +1466,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get chatRoomMessageDeleteFailed => '메시지 삭제 중 오류가 발생했습니다';
 
   @override
-  String get chatRoomEditMessage => '메시지 편집';
-
-  @override
   String get chatRoomMessageEdited => '메시지가 수정되었습니다';
 
   @override

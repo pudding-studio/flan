@@ -44,10 +44,10 @@ import '../../widgets/common/common_appbar.dart';
 import '../../providers/chat_background_provider.dart';
 import '../../providers/chat_model_provider.dart';
 import 'chat_send_errors.dart';
+import 'controllers/chat_message_edit_controller.dart';
 import 'controllers/chat_draft_controller.dart';
 import 'controllers/chat_search_controller.dart';
 import 'widgets/chat_message_bubble.dart';
-import 'widgets/chat_message_edit_sheet.dart';
 import 'widgets/chat_room_character_avatar.dart';
 import 'widgets/chat_room_drawer.dart';
 import 'widgets/chat_room_header.dart';
@@ -118,11 +118,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     null => _sendingPhase,
   };
   bool get _isSending => _currentPhase != SendingPhase.none;
+  late final ChatMessageEditController _editController =
+      ChatMessageEditController(onChanged: () => setState(() {}));
   Map<int, ChatMessageMetadata> _metadataMap = {};
   int? _summaryThresholdIndex;
   Set<int> _summarizedMessageIds = {};
   bool _showMorePanel = false;
   bool _showScrollButtons = false;
+  bool _arrowsOverlapEditor = false;
   // Number of latest messages withheld from the rendered list while the user
   // is scrolled up. Keeps the visible itemCount stable so the viewport never
   // jumps when new assistant messages arrive. Revealed when the user scrolls
@@ -178,8 +181,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     final shouldReveal = wasShowingButtons &&
         !nowShowButtons &&
         _hiddenNewMessageCount > 0;
-    if (nowShowButtons != _showScrollButtons) {
-      setState(() => _showScrollButtons = nowShowButtons);
+    // Keep the unread-message logic independent of the arrows' visibility.
+    final overlap = nowShowButtons &&
+        _editController.overlapsBottom(ChatRoomScrollButtons.arrowExtent);
+    if (nowShowButtons != _showScrollButtons || overlap != _arrowsOverlapEditor) {
+      setState(() {
+        _showScrollButtons = nowShowButtons;
+        _arrowsOverlapEditor = overlap;
+      });
       if (shouldReveal) _revealReplies();
     }
   }
@@ -225,6 +234,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     _itemPositionsListener.itemPositions.removeListener(_onScrollChanged);
+    _editController.dispose();
     super.dispose();
   }
 
@@ -609,27 +619,36 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     return 'data:$mime;base64,${base64Encode(bytes)}';
   }
 
-  Future<void> _editMessage(ChatMessage message) async {
-    if (message.id == null) return;
-    FocusScope.of(context).unfocus();
-    final saved = await ChatMessageEditSheet.show(
-      context,
-      content: message.content,
-      onSave: (content) async {
-        final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
-        final updated = message.copyWith(
-          content: content,
-          tokenCount: TokenCounter.estimateTokenCount(content, tokenizer: tokenizer),
-          editedAt: DateTime.now(),
-        );
-        await _updateMetadataFromContent(message, content);
-        if (await _db.updateChatMessage(updated) == 0) {
-          throw StateError('Message no longer exists');
-        }
-        await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-      },
-    );
-    if (!mounted || saved != true) return;
+  Future<void> _saveEditMessage(ChatMessage message) async {
+    if (!_editController.isEditing(message) || _editController.saving) return;
+    final content = _editController.input.text.trim();
+    if (content.isEmpty) return;
+    _editController.saving = true;
+    try {
+      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
+      final updated = message.copyWith(
+        content: content,
+        tokenCount: TokenCounter.estimateTokenCount(content, tokenizer: tokenizer),
+        editedAt: DateTime.now(),
+      );
+      await _updateMetadataFromContent(message, content);
+      if (await _db.updateChatMessage(updated) == 0) {
+        throw StateError('Message no longer exists');
+      }
+      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
+    } catch (error) {
+      debugPrint('Error editing message: ${error.runtimeType}');
+      if (!mounted) return;
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).chatRoomMessageEditFailed,
+      );
+      return;
+    } finally {
+      _editController.saving = false;
+    }
+    if (!mounted) return;
+    _editController.cancel();
     await _loadChatData(showLoading: false);
     if (!mounted) return;
     CommonDialog.showSnackBar(
@@ -936,6 +955,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       character: _character,
       coverImages: _coverImages,
       additionalImagePathMap: _additionalImagePathMap,
+      editController: _editController.isEditing(message) ? _editController : null,
       isSummaryThreshold: isSummaryThreshold,
       isSummarized: isSummarized,
       isSearchMatch: isSearchMatch,
@@ -946,7 +966,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       onTogglePin: () => _togglePin(message.id!),
       onSummarizeUpTo: () => _summarizeUpTo(message.id!),
       onShowUsage: () => ChatUsageMetadataDialog.show(context, message),
-      onStartEdit: () => _editMessage(message),
+      onCancelEdit: _editController.cancel,
+      onSaveEdit: () => _saveEditMessage(message),
+      onStartEdit: () {
+        if (_showMorePanel) setState(() => _showMorePanel = false);
+        _editController.start(message);
+      },
       onCreateBranch: () => _createBranch(index),
       onDelete: () => _deleteMessage(message.id!),
       onResendOrRegenerate:
@@ -1069,67 +1094,82 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       body: Stack(
         children: [
           _buildBackgroundWatermark(),
-          Column(
-        children: [
-          Expanded(
-            child: Stack(
-              children: [
-                GestureDetector(
-                  onTap: () {
-                    if (_showMorePanel) setState(() => _showMorePanel = false);
-                  },
-                  child: Builder(
-                    builder: (context) {
-                      final visibleCount = _visibleMessageCount;
-                      return ScrollablePositionedList.builder(
-                        itemScrollController: _itemScrollController,
-                        itemPositionsListener: _itemPositionsListener,
-                        reverse: true,
-                        itemCount: visibleCount + 1,
-                        itemBuilder: (context, index) {
-                          if (index == visibleCount) {
-                            return ChatRoomHeader(
-                              character: _character!,
-                              selectedPersona: _personas
-                                  .where((p) =>
-                                      p.id == _chatRoom?.selectedPersonaId)
-                                  .firstOrNull,
-                              startScenario: _startScenario,
-                              assets: _assets,
-                              displayContentBuilder: _buildDisplayContent,
-                            );
-                          }
-                          final messageIndex = visibleCount - 1 - index;
-                          return _buildMessage(
-                              _messages[messageIndex], messageIndex);
-                        },
-                      );
-                    },
-                  ),
-                ),
-                ChatRoomScrollButtons(
-                  hasNewMessage: _hiddenNewMessageCount > 0,
-                  showScrollButtons: _showScrollButtons,
-                  onReadNewMessages: _revealReplies,
-                  onScrollToTop: () {
+          LayoutBuilder(builder: _buildConversation),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConversation(BuildContext context, BoxConstraints constraints) {
+    // A landscape keyboard can leave less than one editable line above the
+    // composer. The draft stays in the controller while space is limited.
+    final compactEdit = _editController.active && constraints.maxHeight < 160;
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              GestureDetector(
+                onTap: () {
+                  if (_showMorePanel) setState(() => _showMorePanel = false);
+                },
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    _editController.setViewportHeight(constraints.maxHeight);
                     final visibleCount = _visibleMessageCount;
-                    _itemScrollController.scrollTo(
-                      index: visibleCount,
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeOut,
-                    );
-                  },
-                  onScrollToBottom: () {
-                    _itemScrollController.scrollTo(
-                      index: 0,
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeOut,
+                    return ScrollablePositionedList.builder(
+                      physics: _editController.active
+                          ? const ChatEditScrollPhysics()
+                          : null,
+                      itemScrollController: _itemScrollController,
+                      itemPositionsListener: _itemPositionsListener,
+                      reverse: true,
+                      itemCount: visibleCount + 1,
+                      itemBuilder: (context, index) {
+                        if (index == visibleCount) {
+                          return ChatRoomHeader(
+                            character: _character!,
+                            selectedPersona: _personas
+                                .where((p) =>
+                                    p.id == _chatRoom?.selectedPersonaId)
+                                .firstOrNull,
+                            startScenario: _startScenario,
+                            assets: _assets,
+                            displayContentBuilder: _buildDisplayContent,
+                          );
+                        }
+                        final messageIndex = visibleCount - 1 - index;
+                        return _buildMessage(
+                            _messages[messageIndex], messageIndex);
+                      },
                     );
                   },
                 ),
-              ],
-            ),
+              ),
+              ChatRoomScrollButtons(
+                hasNewMessage: _hiddenNewMessageCount > 0,
+                showScrollButtons: _showScrollButtons && !_arrowsOverlapEditor,
+                onReadNewMessages: _revealReplies,
+                onScrollToTop: () {
+                  final visibleCount = _visibleMessageCount;
+                  _itemScrollController.scrollTo(
+                    index: visibleCount,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOut,
+                  );
+                },
+                onScrollToBottom: () {
+                  _itemScrollController.scrollTo(
+                    index: 0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOut,
+                  );
+                },
+              ),
+            ],
           ),
+        ),
+        if (!compactEdit)
           ChatRoomInputBar(
             controller: _messageController,
             focusNode: _messageFocusNode,
@@ -1142,16 +1182,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
                 : GenerationStop(generation),
             onMoreToggle: _showMoreMenu,
           ),
-          if (_showMorePanel)
-            ChatRoomMoreMenu(
-              characterId: _character!.id!,
-              chatRoomId: widget.chatRoomId,
-              onClose: () => setState(() => _showMorePanel = false),
-            ),
-        ],
-      ),
-        ],
-      ),
+        if (_showMorePanel)
+          ChatRoomMoreMenu(
+            characterId: _character!.id!,
+            chatRoomId: widget.chatRoomId,
+            onClose: () => setState(() => _showMorePanel = false),
+          ),
+      ],
     );
   }
 

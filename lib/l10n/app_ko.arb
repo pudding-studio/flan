@@ -625,7 +625,6 @@
   "chatRoomMessageItemName": "이 메시지",
   "chatRoomMessageDeleted": "메시지가 삭제되었습니다",
   "chatRoomMessageDeleteFailed": "메시지 삭제 중 오류가 발생했습니다",
-  "chatRoomEditMessage": "메시지 편집",
   "chatRoomMessageEdited": "메시지가 수정되었습니다",
   "chatRoomMessageEditFailed": "메시지 수정 중 오류가 발생했습니다",
   "chatRoomMessageRetryFailed": "메시지 재전송 중 오류가 발생했습니다: {error}",
