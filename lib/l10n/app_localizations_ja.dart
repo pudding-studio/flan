@@ -3856,9 +3856,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get trashParent => '先に親項目を復元してください。';
 
   @override
-  String get trashBusy => 'このルームのAIリクエストが完了してから、もう一度お試しください。';
-
-  @override
   String get trashError => 'ゴミ箱の操作に失敗しました。もう一度お試しください。';
 
   @override

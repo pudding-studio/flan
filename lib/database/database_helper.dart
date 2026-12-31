@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
 import 'trash_schema.dart';
+import 'generation_destination.dart';
 import 'risu_state.dart';
 import '../utils/risu_script.dart';
 import '../utils/character_image_storage.dart';
@@ -2947,39 +2948,73 @@ class DatabaseHelper {
   }) async {
     final room = reply.chatRoomId;
     return (await database).transaction((tx) async {
-      final source = await tx.rawQuery(
-        'SELECT m.id FROM chat_messages m JOIN chat_rooms r ON r.id=m.chat_room_id '
-        'WHERE m.chat_room_id=? AND m.id=?',
-        [room, userId],
+      final destination = await GenerationDestination.room(tx, room);
+      if (destination == null) throw StateError('Missing room');
+      // The request captured the source before sending. It may no longer be
+      // visible, but an ID belonging to another room must never be accepted.
+      final otherRoom = await tx.rawQuery(
+        'SELECT id FROM chat_messages WHERE id=? AND chat_room_id<>? '
+        'UNION ALL SELECT id FROM trash_chat_messages WHERE id=? AND chat_room_id<>?',
+        [userId, room, userId, room],
       );
-      if (source.isEmpty) throw StateError('Missing source message');
+      if (otherRoom.isNotEmpty) throw StateError('Wrong source room');
+
+      final messages = destination.table('chat_messages');
+      final metadataTable = destination.table('chat_message_metadata');
+      int? updatedId;
+      if (original != null) {
+        if (original.chatRoomId != room) throw StateError('Wrong reply room');
+        final changed = await tx.update(
+          messages, reply.toMap()..remove('id'),
+          where: 'id=? AND chat_room_id=? AND content=? AND version_index=?${destination.scope}',
+          whereArgs: [original.id!, room, original.content, original.versionIndex],
+        );
+        if (changed == 1) {
+          updatedId = original.id;
+          await tx.delete(metadataTable,
+              where: 'chat_message_id=?${destination.scope}', whereArgs: [updatedId]);
+        } else if ((await tx.query(messages, columns: ['id'],
+            where: 'id=?${destination.scope}', whereArgs: [original.id])).isNotEmpty) {
+          throw StateError('Reply changed while generating');
+        }
+      }
       final int id;
-      if (original == null) {
-        id = await tx.insert('chat_messages', reply.toMap()..remove('id'));
+      if (updatedId == null) {
+        // A deleted regeneration target stays deleted. Publish just the new
+        // answer, without copying the old version history into the room.
+        final fresh = original == null ? reply : ChatMessage(
+          chatRoomId: room,
+          role: MessageRole.assistant,
+          content: reply.content,
+          tokenCount: reply.tokenCount,
+          modelId: reply.modelId,
+          usageMetadata: reply.usageMetadata,
+          emotion: reply.emotion,
+          createdAt: reply.editedAt ?? DateTime.now(),
+        );
+        id = await destination.insert(tx, 'chat_messages', fresh.toMap()..remove('id'));
         if (cardScript != null) {
-          await RisuState.apply(tx, room, cardScript, 'onOutput', message: reply.content);
+          await RisuState.apply(tx, room, cardScript, 'onOutput',
+              message: reply.content, destination: destination);
         }
       } else {
-        id = original.id!;
-        final changed = await tx.update(
-          'chat_messages', reply.toMap()..remove('id'),
-          where: 'id=? AND chat_room_id=? AND content=? AND version_index=?',
-          whereArgs: [id, room, original.content, original.versionIndex],
-        );
-        if (changed != 1) throw StateError('Reply changed while generating');
-        await tx.delete('chat_message_metadata', where: 'chat_message_id=?', whereArgs: [id]);
+        id = updatedId;
       }
       final metadata = MetadataParser.buildMetadata(
         chatMessageId: id,
         chatRoomId: room,
         content: reply.content,
-        previous: await _latestMetadata(tx, room),
+        previous: await _latestMetadata(tx, room, destination),
       );
       final pinned = pinInterval != null && pinInterval > 0 &&
-          await _countSincePin(tx, room) >= pinInterval;
-      await tx.insert('chat_message_metadata',
-          (pinned ? metadata.copyWith(isPinned: true) : metadata).toMap()..remove('id'));
-      await refreshRoomTokens(tx, room, markUpdated: original == null);
+          await _countSincePin(tx, room, destination) >= pinInterval;
+      // The archive mirrors columns but has no defaults of its own.
+      final fields = (pinned ? metadata.copyWith(isPinned: true) : metadata).toMap()
+        ..remove('id')
+        ..['agent_summarized'] = 0;
+      await destination.insert(tx, 'chat_message_metadata', fields);
+      await refreshRoomTokens(tx, room,
+          markUpdated: updatedId == null, destination: destination);
       return (id: id, pinned: pinned);
     });
   }
@@ -3164,13 +3199,8 @@ class DatabaseHelper {
   }
 
   Future<int> updateChatMessageEmotion(int id, String? emotion) async {
-    final db = await database;
-    return await db.update(
-      'chat_messages',
-      {'emotion': emotion},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return GenerationDestination.updateResult(
+        await database, 'chat_messages', id, {'emotion': emotion});
   }
 
   Future<int> deleteChatMessage(int id) async {
@@ -3194,11 +3224,13 @@ class DatabaseHelper {
   }
 
   Future<void> refreshRoomTokens(DatabaseExecutor db, int roomId,
-      {bool markUpdated = false}) async {
+      {bool markUpdated = false,
+      GenerationDestination destination = GenerationDestination.live}) async {
     await db.rawUpdate('''
-      UPDATE chat_rooms
+      UPDATE ${destination.table('chat_rooms')}
          SET total_token_count = (SELECT COALESCE(SUM(token_count), 0)
-                                    FROM chat_messages WHERE chat_room_id = ?)
+                                    FROM ${destination.table('chat_messages')}
+                                   WHERE chat_room_id = ?${destination.scope})
              ${markUpdated ? ', updated_at = ?' : ''}
        WHERE id = ?
     ''', [roomId, if (markUpdated) DateTime.now().toIso8601String(), roomId]);
@@ -3229,7 +3261,16 @@ class DatabaseHelper {
     final map = log.toMap();
     if (measurement != null) map.addAll(measurement.toMap());
     map.remove('id');
-    return await db.insert('chat_logs', map);
+    final room = log.chatRoomId;
+    if (room == null) return db.insert('chat_logs', map);
+    return db.transaction((tx) async {
+      // Deleting a room also deletes its API logs. A late request must not
+      // write the removed conversation back into the live log viewer.
+      final active = await tx.query('chat_rooms',
+          columns: ['id'], where: 'id=?', whereArgs: [room]);
+      if (active.isEmpty) return 0;
+      return tx.insert('chat_logs', map);
+    });
   }
 
   static const _chatLogListColumns = [
@@ -3358,10 +3399,11 @@ class DatabaseHelper {
   Future<ChatMessageMetadata?> readLatestChatMessageMetadata(int chatRoomId) async =>
       _latestMetadata(await database, chatRoomId);
 
-  Future<ChatMessageMetadata?> _latestMetadata(DatabaseExecutor db, int chatRoomId) async {
+  Future<ChatMessageMetadata?> _latestMetadata(DatabaseExecutor db, int chatRoomId,
+      [GenerationDestination destination = GenerationDestination.live]) async {
     final maps = await db.query(
-      'chat_message_metadata',
-      where: 'chat_room_id = ?',
+      destination.table('chat_message_metadata'),
+      where: 'chat_room_id = ?${destination.scope}',
       whereArgs: [chatRoomId],
       orderBy: 'created_at DESC',
       limit: 1,
@@ -3420,36 +3462,35 @@ class DatabaseHelper {
     if (metadataIds.isEmpty) return;
     final db = await database;
     final placeholders = List.filled(metadataIds.length, '?').join(', ');
-    await db.rawUpdate(
-      'UPDATE chat_message_metadata SET agent_summarized = 1 WHERE id IN ($placeholders)',
-      metadataIds,
-    );
+    await db.transaction((tx) async {
+      for (final table in ['chat_message_metadata', 'trash_chat_message_metadata']) {
+        await tx.rawUpdate(
+          'UPDATE $table SET agent_summarized = 1 WHERE id IN ($placeholders)',
+          metadataIds,
+        );
+      }
+    });
   }
 
   Future<int> countMetadataSinceLastPin(int chatRoomId) async =>
       _countSincePin(await database, chatRoomId);
 
-  Future<int> _countSincePin(DatabaseExecutor db, int chatRoomId) async {
+  Future<int> _countSincePin(DatabaseExecutor db, int chatRoomId,
+      [GenerationDestination destination = GenerationDestination.live]) async {
+    final table = destination.table('chat_message_metadata');
+    final scope = 'chat_room_id = ?${destination.scope}';
     final lastPin = await db.query(
-      'chat_message_metadata',
-      where: 'chat_room_id = ? AND is_pinned = 1',
+      table,
+      columns: ['created_at'],
+      where: '$scope AND is_pinned = 1',
       whereArgs: [chatRoomId],
       orderBy: 'created_at DESC',
       limit: 1,
     );
-
-    if (lastPin.isEmpty) {
-      final result = await db.rawQuery(
-        'SELECT COUNT(*) as cnt FROM chat_message_metadata WHERE chat_room_id = ?',
-        [chatRoomId],
-      );
-      return Sqflite.firstIntValue(result) ?? 0;
-    }
-
-    final lastPinCreatedAt = lastPin.first['created_at'] as String;
     final result = await db.rawQuery(
-      'SELECT COUNT(*) as cnt FROM chat_message_metadata WHERE chat_room_id = ? AND created_at > ?',
-      [chatRoomId, lastPinCreatedAt],
+      'SELECT COUNT(*) FROM $table WHERE $scope'
+      '${lastPin.isEmpty ? '' : ' AND created_at > ?'}',
+      [chatRoomId, if (lastPin.isNotEmpty) lastPin.first['created_at']],
     );
     return Sqflite.firstIntValue(result) ?? 0;
   }
@@ -3540,11 +3581,30 @@ class DatabaseHelper {
 
   // ==================== 채팅 요약 CRUD ====================
 
-  Future<int> createChatSummary(ChatSummary summary) async {
-    final db = await database;
-    final map = summary.toMap();
-    map.remove('id');
-    return await db.insert('chat_summaries', map);
+  Future<int> createChatSummary(ChatSummary summary, {bool replaceExisting = false}) async {
+    return (await database).transaction((tx) async {
+      final destination = await GenerationDestination.summary(
+          tx, summary.chatRoomId, summary.startPinMessageId, summary.endPinMessageId);
+      final fields = summary.toMap()..remove('id');
+      if (replaceExisting) {
+        // Regeneration targets a specific summary. "Summarize up to" instead
+        // targets the existing summary ending at this pin, if there is one.
+        final table = destination.table('chat_summaries');
+        final key = summary.id == null ? 'end_pin_message_id' : 'id';
+        final rows = await tx.query(table,
+            columns: ['id'],
+            where: 'chat_room_id=? AND $key=?${destination.scope}',
+            whereArgs: [summary.chatRoomId, summary.id ?? summary.endPinMessageId],
+            orderBy: 'created_at ASC, id ASC', limit: 1);
+        if (rows.isNotEmpty) {
+          final id = rows.single['id'] as int;
+          await tx.update(table, fields..remove('created_at'),
+              where: 'id=?', whereArgs: [id]);
+          return id;
+        }
+      }
+      return destination.insert(tx, 'chat_summaries', fields);
+    });
   }
 
   Future<List<ChatSummary>> getChatSummaries(int chatRoomId) async {
@@ -3572,13 +3632,8 @@ class DatabaseHelper {
   }
 
   Future<int> updateChatSummary(ChatSummary summary) async {
-    final db = await database;
-    return await db.update(
-      'chat_summaries',
-      summary.toMap(),
-      where: 'id = ?',
-      whereArgs: [summary.id],
-    );
+    return GenerationDestination.updateResult(
+        await database, 'chat_summaries', summary.id!, summary.toMap());
   }
 
   Future<int> deleteChatSummary(int id) async {
@@ -3593,10 +3648,11 @@ class DatabaseHelper {
   // ==================== Agent 엔트리 CRUD ====================
 
   Future<int> createAgentEntry(AgentEntry entry) async {
-    final db = await database;
-    final map = entry.toMap();
-    map.remove('id');
-    return await db.insert('agent_entries', map);
+    return (await database).transaction((tx) async {
+      final destination = await GenerationDestination.room(tx, entry.chatRoomId);
+      if (destination == null) throw StateError('Missing room');
+      return destination.insert(tx, 'agent_entries', entry.toMap()..remove('id'));
+    });
   }
 
   Future<List<AgentEntry>> getAgentEntries(
@@ -3629,28 +3685,30 @@ class DatabaseHelper {
   Future<AgentEntry?> getAgentEntryByName(
     int chatRoomId,
     String name,
-    AgentEntryType type,
-  ) async {
+    AgentEntryType type, {
+    bool forMerge = false,
+  }) async {
     final db = await database;
-    final result = await db.query(
-      'agent_entries',
-      where: 'chat_room_id = ? AND name = ? AND entry_type = ?',
-      whereArgs: [chatRoomId, name, type.name],
-    );
-    if (result.isNotEmpty) {
-      return AgentEntry.fromMap(result.first);
+    Future<AgentEntry?> lookup(DatabaseExecutor db, String table) async {
+      final result = await db.query(
+        table,
+        where: 'chat_room_id = ? AND name = ? AND entry_type = ?',
+        whereArgs: [chatRoomId, name, type.name],
+        limit: 1,
+      );
+      return result.isEmpty ? null : AgentEntry.fromMap(result.first);
     }
-    return null;
+    if (!forMerge) return lookup(db, 'agent_entries');
+    return db.transaction((tx) async {
+      final destination = await GenerationDestination.room(tx, chatRoomId);
+      if (destination == null) return null;
+      return lookup(tx, destination.table('agent_entries'));
+    });
   }
 
   Future<int> updateAgentEntry(AgentEntry entry) async {
-    final db = await database;
-    return await db.update(
-      'agent_entries',
-      entry.toMap(),
-      where: 'id = ?',
-      whereArgs: [entry.id],
-    );
+    return GenerationDestination.updateResult(
+        await database, 'agent_entries', entry.id!, entry.toMap());
   }
 
   Future<int> deleteAgentEntry(int id) async {
@@ -3951,22 +4009,22 @@ class DatabaseHelper {
     }
     final db = await database;
     return db.transaction((txn) async {
-      final room = await txn.query('chat_rooms',
-          columns: ['id'], where: 'id = ?', whereArgs: [chatRoomId]);
-      if (room.isEmpty) return false;
-
-      const where = 'chat_room_id = ? AND date = ?';
+      final destination = await GenerationDestination.room(txn, chatRoomId);
+      if (destination == null) return false;
+      final table = destination.table('diary_entries');
+      final where = 'chat_room_id = ? AND date = ?${destination.scope}';
       final args = [chatRoomId, date];
-      final rows = await txn.query('diary_entries', where: where, whereArgs: args);
-      if (rows.length != expected.length) return false;
+      final rows = await txn.query(table, where: where, whereArgs: args);
+      // Deleted entries need not come back. Protect every surviving entry
+      // from being overwritten if it was edited or added during generation.
       final previous = {for (final entry in expected) entry.id: entry.toMap()};
       for (final row in rows) {
         final stored = DiaryEntry.fromMap(row);
         if (!mapEquals(previous[stored.id], stored.toMap())) return false;
       }
-      await txn.delete('diary_entries', where: where, whereArgs: args);
+      await txn.delete(table, where: where, whereArgs: args);
       for (final entry in entries) {
-        await txn.insert('diary_entries', entry.toMap()..remove('id'));
+        await destination.insert(txn, 'diary_entries', entry.toMap()..remove('id'));
       }
       return true;
     });

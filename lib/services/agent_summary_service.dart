@@ -378,7 +378,8 @@ class AgentSummaryService {
         // Build related names from cross-references in data
         final relatedNames = _extractRelatedNames(data, type);
 
-        final existing = await _db.getAgentEntryByName(chatRoomId, name, type);
+        final existing = await _db.getAgentEntryByName(
+            chatRoomId, name, type, forMerge: true);
 
         if (existing != null) {
           // Merge: update existing data with new data

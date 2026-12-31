@@ -1810,7 +1810,6 @@
   "trashRestore": "Restore",
   "trashRestored": "Restored to the original location.",
   "trashParent": "Restore the parent item first.",
-  "trashBusy": "Wait for this room’s AI request to finish, then try again.",
   "trashError": "Couldn’t complete the trash operation. Please try again.",
   "trashExpires": "Scheduled deletion",
   "trashNameFallback": "Untitled"

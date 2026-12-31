@@ -3958,10 +3958,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trashParent => 'Restore the parent item first.';
 
   @override
-  String get trashBusy =>
-      'Wait for this room’s AI request to finish, then try again.';
-
-  @override
   String get trashError =>
       'Couldn’t complete the trash operation. Please try again.';
 

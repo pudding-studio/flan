@@ -75,13 +75,21 @@ class TrashSchema {
         await db.rawQuery('SELECT max(id) FROM "trash_$table"'),
       );
       if (last == null) continue;
-      final updated = await db.rawUpdate(
-        'UPDATE sqlite_sequence SET seq=max(seq, ?) WHERE name=?',
-        [last, table],
-      );
-      if (updated == 0) {
-        await db.insert('sqlite_sequence', {'name': table, 'seq': last});
-      }
+      await reserveId(db, table, last);
+    }
+  }
+
+  static Future<void> reserveId(
+    DatabaseExecutor db,
+    String table,
+    int last,
+  ) async {
+    final updated = await db.rawUpdate(
+      'UPDATE sqlite_sequence SET seq=max(seq, ?) WHERE name=?',
+      [last, table],
+    );
+    if (updated == 0) {
+      await db.insert('sqlite_sequence', {'name': table, 'seq': last});
     }
   }
 }

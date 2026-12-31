@@ -87,9 +87,13 @@ void main() {
     'reopen early',
     'reopen after save',
     'retry on return',
+    'delete sent message while waiting',
+    'trash room while waiting',
   ]) {
     final reopenEarly = scenario == 'reopen early';
     final retry = scenario == 'retry on return';
+    final deleteSent = scenario == 'delete sent message while waiting';
+    final trashRoom = scenario == 'trash room while waiting';
     testWidgets('chat persists after pop, $scenario', (tester) async {
       late ChatFixture fix;
       await tester.runAsync(() async {
@@ -138,6 +142,23 @@ void main() {
           bar.controller.text = 'test user input';
           bar.onSend();
           await until(() => calls > 0);
+          if (deleteSent) {
+            final sent = GenerationTasks.instance.current(key)!.sentMessageId!;
+            final bubble = find.byWidgetPredicate(
+              (w) => w is ChatMessageBubble && w.message.id == sent,
+            );
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.tap(
+              find.descendant(
+                of: bubble,
+                matching: find.byIcon(Icons.delete_outline),
+              ),
+            );
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.tap(find.text('휴지통으로 이동').last);
+            await until(() => bubble.evaluate().isEmpty);
+            expect(GenerationTasks.instance.current(key)!.canStop, isTrue);
+          }
           nav.pop();
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 700));
@@ -150,7 +171,12 @@ void main() {
             expect(pending.controller.text, isEmpty);
             pending.onSend();
           }
-          final checkList = !reopenEarly && !retry;
+          if (trashRoom) {
+            await tester.runAsync(
+              () => TrashStore.move(TrashKind.room, [fix.room]),
+            );
+          }
+          final checkList = !reopenEarly && !retry && !trashRoom;
           if (checkList) {
             nav.push(
               MaterialPageRoute<void>(builder: (_) => const ChatScreen()),
@@ -163,6 +189,18 @@ void main() {
           }
           gate.complete();
           await until(() => GenerationTasks.instance.current(key) == null);
+          if (trashRoom) {
+            await tester.runAsync(() async {
+              expect(await helper.readChatRoom(fix.room), isNull);
+              expect(
+                await helper.readChatMessagesByChatRoom(fix.room),
+                isEmpty,
+              );
+              final db = await helper.database;
+              expect(await roomRows(db, 'chat_logs', fix.room), isEmpty);
+              await TrashStore.restore((await TrashStore.list()).single.id);
+            });
+          }
           if (checkList) {
             await until(
               () => tester
@@ -210,7 +248,7 @@ void main() {
       expect(saved!.where((m) => m.content == 'mockchatreply'), hasLength(1));
       expect(
         'test user input'.allMatches(saved.map((m) => m.content).join()).length,
-        1,
+        deleteSent ? 0 : 1,
       );
       final metadata = await tester.runAsync(
         () => helper.readChatMessageMetadataByMessage(saved.last.id!),

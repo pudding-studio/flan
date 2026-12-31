@@ -4,6 +4,7 @@ import '../models/community/community_post.dart';
 import '../models/community/community_comment.dart';
 import '../models/news/news_article.dart';
 import 'database_helper.dart';
+import 'generation_destination.dart';
 
 class CommunityDraft {
   final String author, title, content;
@@ -47,9 +48,14 @@ class CommunityStore {
     };
   }
 
-  Future<void> _draft(DatabaseExecutor db, int target, String? data) async {
+  Future<void> _draft(
+    DatabaseExecutor db,
+    int target,
+    String? data, [
+    GenerationDestination destination = GenerationDestination.live,
+  ]) async {
     await db.update(
-      target == 0 ? 'chat_rooms' : 'community_posts',
+      destination.table(target == 0 ? 'chat_rooms' : 'community_posts'),
       {'community_draft': data},
       where: target == 0 ? 'id=?' : 'id=? AND chat_room_id=?',
       whereArgs: [if (target != 0) target, room],
@@ -60,15 +66,10 @@ class CommunityStore {
     await _draft(await _helper.database, target, draft.encode());
   }
 
-  Future<void> _checkRoom(Transaction tx) async {
-    if ((await tx.query(
-      'chat_rooms',
-      columns: ['id'],
-      where: 'id=?',
-      whereArgs: [room],
-    )).isEmpty) {
-      throw StateError('Missing chat room');
-    }
+  Future<GenerationDestination> _room(Transaction tx) async {
+    final destination = await GenerationDestination.room(tx, room);
+    if (destination == null) throw StateError('Missing chat room');
+    return destination;
   }
 
   Future<({List<int> posts, List<int> comments})> publish({
@@ -78,12 +79,17 @@ class CommunityStore {
     bool submitted = false,
   }) async {
     return (await _helper.database).transaction((tx) async {
-      await _checkRoom(tx);
+      final destination = await _room(tx);
       final ids = <int>[], replies = <int>[];
-      Future<void> append(int id, List<CommunityComment> items) async {
+      Future<void> append(
+        GenerationDestination parent,
+        int id,
+        List<CommunityComment> items,
+      ) async {
         for (final item in items) {
           replies.add(
-            await tx.insert(
+            await parent.insert(
+              tx,
               'community_comments',
               item.toMap()
                 ..remove('id')
@@ -95,38 +101,40 @@ class CommunityStore {
 
       for (final post in posts) {
         if (post.chatRoomId != room) throw ArgumentError('Wrong room');
-        final id = await tx.insert(
+        final id = await destination.insert(
+          tx,
           'community_posts',
           post.toMap()..remove('id'),
         );
         ids.add(id);
-        await append(id, post.comments);
+        await append(destination, id, post.comments);
       }
       if (replyTo != null) {
-        final exists = await tx.query(
-          'community_posts',
-          columns: ['id'],
-          where: 'id=? AND chat_room_id=?',
-          whereArgs: [replyTo, room],
-        );
-        if (exists.isEmpty) throw StateError('Missing post');
-        await append(replyTo, comments);
+        final post = await GenerationDestination.post(tx, room, replyTo);
+        if (post == null) throw StateError('Missing post');
+        await append(post, replyTo, comments);
+        if (submitted) await _draft(tx, replyTo, null, post);
+      } else if (submitted) {
+        await _draft(tx, 0, null, destination);
       }
-      if (submitted) await _draft(tx, replyTo ?? 0, null);
       return (posts: ids, comments: replies);
     });
   }
 
   Future<List<int>> publishNews(List<NewsArticle> articles) async {
     return (await _helper.database).transaction((tx) async {
-      await _checkRoom(tx);
+      final destination = await _room(tx);
       final ids = <int>[];
       for (final article in articles) {
         if (article.chatRoomId != room || article.content.trim().isEmpty) {
           throw ArgumentError('Invalid article');
         }
         ids.add(
-          await tx.insert('news_articles', article.toMap()..remove('id')),
+          await destination.insert(
+            tx,
+            'news_articles',
+            article.toMap()..remove('id'),
+          ),
         );
       }
       return ids;

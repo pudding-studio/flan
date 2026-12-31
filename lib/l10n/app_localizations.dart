@@ -7282,12 +7282,6 @@ abstract class AppLocalizations {
   /// **'상위 항목을 먼저 복원해 주세요.'**
   String get trashParent;
 
-  /// No description provided for @trashBusy.
-  ///
-  /// In ko, this message translates to:
-  /// **'이 방의 AI 요청이 끝난 후 다시 시도해 주세요.'**
-  String get trashBusy;
-
   /// No description provided for @trashError.
   ///
   /// In ko, this message translates to:

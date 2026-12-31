@@ -3869,9 +3869,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get trashParent => '상위 항목을 먼저 복원해 주세요.';
 
   @override
-  String get trashBusy => '이 방의 AI 요청이 끝난 후 다시 시도해 주세요.';
-
-  @override
   String get trashError => '휴지통 작업에 실패했어요. 다시 시도해 주세요.';
 
   @override

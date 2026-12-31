@@ -1,5 +1,7 @@
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/database/trash_store.dart';
 import 'package:flan/models/chat/chat_message.dart';
+import 'package:flan/services/generation_tasks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'chat_fixture.dart';
@@ -70,6 +72,60 @@ void main() {
           chat.room,
         )).where((m) => m.chatMessageId == result.id),
         hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'a deleted regeneration target gets a fresh reply without its history',
+    () async {
+      final chat = await seedChat(await helper.database, 'room');
+      final old = (await helper.readChatMessage(chat.messages[1]))!;
+      final now = DateTime.now();
+      final next = old.withNewVersion(
+        ChatMessageVersion(
+          content: 'regenerated',
+          tokenCount: 25,
+          createdAt: now,
+        ),
+      );
+      final task = GenerationTask(
+        (chat.room, GenerationArea.chat),
+        'ai',
+        targetId: old.id,
+      );
+      final tasks = GenerationTasks.instance;
+      await tasks.run(task, (task) async {
+        await TrashStore.move(TrashKind.message, [old.id!]);
+        task.saving();
+        final result = await helper.saveGeneratedReply(
+          next,
+          userId: chat.messages.first,
+          pinInterval: null,
+          original: old,
+        );
+        task.replyId = result.id;
+      });
+      expect(tasks.failed(task.key), isNull);
+      expect(task.replyId, isNot(old.id));
+      expect(tasks.firstUnreadReply(chat.room), task.replyId);
+      final reply = (await helper.readChatMessage(task.replyId!))!;
+      expect(reply.content, 'regenerated');
+      expect(reply.versions, isEmpty);
+      expect(reply.editedAt, isNull);
+      expect(reply.createdAt, now);
+      expect(await helper.readChatMessage(old.id!), isNull);
+      expect(
+        await helper.readChatMessageMetadataByMessage(reply.id!),
+        isNotNull,
+      );
+      await TrashStore.restore((await TrashStore.list()).single.id);
+      expect((await helper.readChatMessage(old.id!))!.content, old.content);
+      final messages = await helper.readChatMessagesByChatRoom(chat.room);
+      expect(messages.last.id, reply.id);
+      expect(
+        (await helper.readChatRoom(chat.room))!.totalTokenCount,
+        messages.fold<int>(0, (total, m) => total + m.tokenCount),
       );
     },
   );

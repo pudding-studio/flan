@@ -217,6 +217,10 @@ class ChatGeneration {
       original: original,
     );
     task.replyId = result.id;
+    // Finish the original request even for a trashed room, without starting
+    // new classifier or summary requests on its behalf.
+    final summarize = await _shouldSummarize(pinCreated: result.pinned);
+    if (summarize == null) return;
     if (!_models.hasSubLoadFailed) {
       unawaited(
         EmotionService()
@@ -231,7 +235,6 @@ class ChatGeneration {
       );
     }
 
-    final summarize = await _shouldSummarize(pinCreated: result.pinned);
     await task.published(summarizing: summarize);
     if (summarize) {
       try {
@@ -247,10 +250,10 @@ class ChatGeneration {
 
   /// Automatic summaries run once a new pin was created; agent summaries
   /// also catch up pin ranges an earlier run missed.
-  Future<bool> _shouldSummarize({required bool pinCreated}) async {
+  Future<bool?> _shouldSummarize({required bool pinCreated}) async {
     try {
       final latestChatRoom = await _db.readChatRoom(room.id!);
-      if (latestChatRoom == null) return false;
+      if (latestChatRoom == null) return null;
       return await _autoSummaryService.shouldTriggerSummary(
         chatRoomId: room.id!,
         currentTokenCount: latestChatRoom.totalTokenCount,

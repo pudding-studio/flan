@@ -1810,7 +1810,6 @@
   "trashRestore": "復元",
   "trashRestored": "元の場所に復元しました。",
   "trashParent": "先に親項目を復元してください。",
-  "trashBusy": "このルームのAIリクエストが完了してから、もう一度お試しください。",
   "trashError": "ゴミ箱の操作に失敗しました。もう一度お試しください。",
   "trashExpires": "完全削除予定",
   "trashNameFallback": "無題"

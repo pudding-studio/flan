@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flan/database/database_helper.dart';
+import 'package:flan/database/trash_store.dart';
 import 'package:flan/l10n/app_localizations.dart';
 import 'package:flan/models/chat/chat_model.dart';
 import 'package:flan/models/chat/unified_model.dart';
@@ -173,10 +174,15 @@ void main() {
     AuxiliaryPromptKey.newsGenerate,
     AuxiliaryPromptKey.diaryGenerate,
   ]) {
-    for (final reopen in [true, false]) {
-      testWidgets('${key.name} survives pop, reopen before completion=$reopen', (
-        tester,
-      ) async {
+    for (final scenario in [
+      'reopen before completion',
+      'reopen after completion',
+      if (key == AuxiliaryPromptKey.snsCommentReplies)
+        'restore deleted post after completion',
+    ]) {
+      final reopen = scenario == 'reopen before completion';
+      final trashPost = scenario == 'restore deleted post after completion';
+      testWidgets('${key.name} survives pop, $scenario', (tester) async {
         final diary = key == AuxiliaryPromptKey.diaryGenerate;
         final news = key == AuxiliaryPromptKey.newsGenerate;
         final comment = key == AuxiliaryPromptKey.snsCommentReplies;
@@ -278,6 +284,11 @@ void main() {
             await tester.pump(const Duration(milliseconds: 700));
             await tester.pump();
             expect(source.mounted, isFalse);
+            if (trashPost) {
+              await tester.runAsync(
+                () => TrashStore.move(TrashKind.post, [chat.post]),
+              );
+            }
             if (reopen) {
               await show();
               await _pumpUntil(
@@ -300,6 +311,12 @@ void main() {
               tester,
               () => GenerationTasks.instance.current(taskKey) == null,
             );
+            if (trashPost) {
+              await tester.runAsync(() async {
+                expect(await helper.readCommunityPosts(chat.room), isEmpty);
+                await TrashStore.restore((await TrashStore.list()).single.id);
+              });
+            }
             if (!reopen) await show();
             await _waitFor(
               tester,

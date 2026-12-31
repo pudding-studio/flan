@@ -19,7 +19,6 @@ extension TrashLabel on TrashKind {
 }
 
 String trashError(AppLocalizations l, Object error) => switch (error) {
-  TrashBusy() => l.trashBusy,
   TrashParentMissing() => l.trashParent,
   _ => l.trashError,
 };

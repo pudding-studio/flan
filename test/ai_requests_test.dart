@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chat_fixture.dart';
 import 'test_database.dart';
 
 void main() {
@@ -153,11 +154,15 @@ void main() {
   test(
     'usage groups by feature with each retry counted once and no fabricated costs',
     () async {
+      final fixture = await seedChat(
+        await DatabaseHelper.instance.database,
+        'usage',
+      );
       final service = AiService(retryDelay: (_) => Duration.zero);
       var calls = 0;
       await http.runWithClient(
         () async {
-          await send(service);
+          await send(service, room: fixture.room);
           await service.sendMessage(
             systemPrompt: '',
             contents: const [],
