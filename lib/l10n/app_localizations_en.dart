@@ -1506,9 +1506,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatRoomMessageDeleteFailed => 'Failed to delete message';
 
   @override
-  String get chatRoomEditMessage => 'Edit message';
-
-  @override
   String get chatRoomMessageEdited => 'Message edited';
 
   @override
@@ -3959,10 +3956,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trashParent => 'Restore the parent item first.';
-
-  @override
-  String get trashBusy =>
-      'Wait for this room’s AI request to finish, then try again.';
 
   @override
   String get trashError =>

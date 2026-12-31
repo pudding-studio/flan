@@ -181,7 +181,8 @@ class GenerationTasks extends ChangeNotifier {
     Object? error,
   ]) async {
     if (event == GenerationEvent.saved && task.key.$2 == GenerationArea.chat) {
-      if (task.targetId == null && task.replyId != null) {
+      // Regeneration can become a new reply if its original was deleted.
+      if (task.replyId != null && task.replyId != task.targetId) {
         _unreadReplies.putIfAbsent(task.room, () => task.replyId!);
       }
       chatRevision.value++;
@@ -229,9 +230,10 @@ class GenerationTasks extends ChangeNotifier {
     }
   }
 
-  void clear({int? room}) {
+  void clear({int? room, bool cancelRunning = true}) {
     _unreadReplies.removeWhere((key, _) => room == null || key == room);
     _failed.removeWhere((key, _) => room == null || key.$1 == room);
+    if (!cancelRunning) return;
     for (final task in active.toList()) {
       if (room == null || task.room == room) task.cancel();
     }

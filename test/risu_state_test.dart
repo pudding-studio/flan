@@ -1,5 +1,6 @@
 import 'package:flan/database/database_helper.dart';
 import 'package:flan/database/risu_state.dart';
+import 'package:flan/database/trash_store.dart';
 import 'package:flan/models/character/character.dart';
 import 'package:flan/models/chat/chat_message.dart';
 import 'package:flan/models/chat/chat_room.dart';
@@ -66,6 +67,30 @@ void main() {
       expect((await db.readChatMessagesByChatRoom(room)).single.content, 'old');
     },
   );
+
+  test('a late reply restores its card state with the room', () async {
+    final room = await create();
+    final id = await db.saveOutgoingMessage(
+      ChatMessage(chatRoomId: room, role: MessageRole.user, content: 'user'),
+      '',
+      [],
+      cardScript: script,
+    );
+    await TrashStore.move(TrashKind.room, [room]);
+    await db.saveGeneratedReply(
+      ChatMessage(
+        chatRoomId: room,
+        role: MessageRole.assistant,
+        content: 'late answer',
+      ),
+      userId: id,
+      pinInterval: null,
+      cardScript: script,
+    );
+    expect(await db.readChatRoom(room), isNull);
+    await TrashStore.restore((await TrashStore.list()).single.id);
+    expect(await read(room), {'page': 'late answer', 'turn': '1'});
+  });
 
   test('fork and deletion restore the settings of the retained turn', () async {
     final room = await create();

@@ -625,7 +625,6 @@
   "chatRoomMessageItemName": "このメッセージ",
   "chatRoomMessageDeleted": "メッセージを削除しました",
   "chatRoomMessageDeleteFailed": "メッセージの削除に失敗しました",
-  "chatRoomEditMessage": "メッセージを編集",
   "chatRoomMessageEdited": "メッセージを編集しました",
   "chatRoomMessageEditFailed": "メッセージの編集に失敗しました",
   "chatRoomMessageRetryFailed": "メッセージの再送信に失敗しました: {error}",
@@ -1811,7 +1810,6 @@
   "trashRestore": "復元",
   "trashRestored": "元の場所に復元しました。",
   "trashParent": "先に親項目を復元してください。",
-  "trashBusy": "このルームのAIリクエストが完了してから、もう一度お試しください。",
   "trashError": "ゴミ箱の操作に失敗しました。もう一度お試しください。",
   "trashExpires": "完全削除予定",
   "trashNameFallback": "無題"

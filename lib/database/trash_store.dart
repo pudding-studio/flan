@@ -40,8 +40,6 @@ class TrashItem {
   DateTime get expires => deleted.add(TrashStore.retention);
 }
 
-class TrashBusy implements Exception {}
-
 class TrashParentMissing implements Exception {}
 
 class TrashStore {
@@ -68,14 +66,6 @@ class TrashStore {
     return rows.map(TrashItem.fromRow).toList();
   }
 
-  static void _checkIdle(Iterable<int> rooms) {
-    if (GenerationTasks.instance.active.any(
-      (task) => rooms.contains(task.room),
-    )) {
-      throw TrashBusy();
-    }
-  }
-
   /// Each bulk delete commits in full or leaves the current selection intact.
   static Future<void> move(TrashKind kind, Iterable<int> selection) async {
     final ids = selection.toSet();
@@ -87,11 +77,10 @@ class TrashStore {
       for (final id in ids) {
         await _archive(tx, kind, id, rooms);
       }
-      _checkIdle(rooms);
     });
     if (kind == TrashKind.character || kind == TrashKind.room) {
       for (final room in rooms) {
-        GenerationTasks.instance.clear(room: room);
+        GenerationTasks.instance.clear(room: room, cancelRunning: false);
       }
     }
     if (kind == TrashKind.character) {
@@ -167,7 +156,6 @@ class TrashStore {
     } else {
       rooms.add(roomId!);
     }
-    _checkIdle(rooms);
     final item = await tx.insert('trash_items', {
       ...row,
       'source_id': id,
@@ -292,7 +280,6 @@ class TrashStore {
       if (!item.expires.isAfter(DateTime.now())) throw StateError('Expired');
       if (item.container != null) throw TrashParentMissing();
       final room = row['room_id'] as int?;
-      if (room != null) _checkIdle([room]);
       final parent = switch (item.kind) {
         TrashKind.character => null,
         TrashKind.room => ('characters', row['character_id']),

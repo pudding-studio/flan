@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../utils/risu_script.dart';
+import 'generation_destination.dart';
 
 /// Store snapshots only when a card changes state. A fork inherits the
 /// last snapshot in its retained messages, including when it is empty.
@@ -9,14 +10,15 @@ class RisuState {
   static Future<Map<String, String>> read(
     DatabaseExecutor db,
     int room,
-    RisuScript script,
-  ) async {
+    RisuScript script, {
+    GenerationDestination destination = GenerationDestination.live,
+  }) async {
     final rows = await db.rawQuery(
       '''
-      SELECT COALESCE((SELECT risu_vars FROM chat_messages
-        WHERE chat_room_id = r.id AND risu_vars IS NOT NULL
+      SELECT COALESCE((SELECT risu_vars FROM ${destination.table('chat_messages')}
+        WHERE chat_room_id = r.id AND risu_vars IS NOT NULL${destination.scope}
         ORDER BY created_at DESC, id DESC LIMIT 1), r.risu_vars) AS vars
-      FROM chat_rooms r WHERE r.id = ?
+      FROM ${destination.table('chat_rooms')} r WHERE r.id = ?${destination.scope}
     ''',
       [room],
     );
@@ -39,14 +41,17 @@ class RisuState {
     String action, {
     bool inline = false,
     String message = '',
+    GenerationDestination destination = GenerationDestination.live,
   }) async {
     if (!inline && !script.contains(action)) return null;
-    final current = await read(tx, room, script);
+    final current = await read(tx, room, script, destination: destination);
+    final messages = destination.table('chat_messages');
+    final where = 'chat_room_id=?${destination.scope}';
     final rows = await tx.rawQuery(
       '''
-      SELECT (SELECT id FROM chat_messages WHERE chat_room_id=?
+      SELECT (SELECT id FROM $messages WHERE $where
         ORDER BY created_at DESC,id DESC LIMIT 1) AS last,
-        COUNT(*) AS total FROM chat_messages WHERE chat_room_id=?
+        COUNT(*) AS total FROM $messages WHERE $where
     ''',
       [room, room],
     );
@@ -61,12 +66,17 @@ class RisuState {
     if (next == null) return null;
     final change = {'risu_vars': jsonEncode(next)};
     if (last == null) {
-      await tx.update('chat_rooms', change, where: 'id=?', whereArgs: [room]);
+      await tx.update(
+        destination.table('chat_rooms'),
+        change,
+        where: 'id=?${destination.scope}',
+        whereArgs: [room],
+      );
     } else {
       await tx.update(
-        'chat_messages',
+        messages,
         change,
-        where: 'id=? AND chat_room_id=?',
+        where: 'id=? AND $where',
         whereArgs: [last, room],
       );
     }

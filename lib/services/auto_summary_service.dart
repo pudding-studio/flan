@@ -405,25 +405,13 @@ class AutoSummaryService {
     if (messages.isEmpty) throw Exception('No messages found in summary range');
 
     final result = await _requestSummary(chatRoomId, settings, messages);
-    final existing = (await _db.getChatSummaries(chatRoomId))
-        .where((s) => s.endPinMessageId == pinMessageId)
-        .firstOrNull;
-    if (existing != null) {
-      await _db.updateChatSummary(existing.copyWith(
-        startPinMessageId: startPinId,
-        summaryContent: result.text,
-        tokenCount: result.tokenCount,
-        updatedAt: DateTime.now(),
-      ));
-    } else {
-      await _db.createChatSummary(ChatSummary(
-        chatRoomId: chatRoomId,
-        startPinMessageId: startPinId,
-        endPinMessageId: pinMessageId,
-        summaryContent: result.text,
-        tokenCount: result.tokenCount,
-      ));
-    }
+    await _db.createChatSummary(ChatSummary(
+      chatRoomId: chatRoomId,
+      startPinMessageId: startPinId,
+      endPinMessageId: pinMessageId,
+      summaryContent: result.text,
+      tokenCount: result.tokenCount,
+    ), replaceExisting: true);
     _logSuccess('Manual summary for range [$startPinId → $pinMessageId]');
   }
 
@@ -458,10 +446,10 @@ class AutoSummaryService {
       tokenCount: result.tokenCount,
       updatedAt: DateTime.now(),
     );
-    await _db.updateChatSummary(updated);
+    final id = await _db.createChatSummary(updated, replaceExisting: true);
 
-    _logSuccess('Summary #${summary.id} regenerated, tokens: ${result.tokenCount}');
-    return updated;
+    _logSuccess('Summary #$id regenerated, tokens: ${result.tokenCount}');
+    return updated.copyWith(id: id);
   }
 
   /// Get message IDs to exclude in agent mode.

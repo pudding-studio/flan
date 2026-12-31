@@ -10,6 +10,10 @@ import '../../../l10n/app_localizations.dart';
 /// Renders nothing when neither flag is set, so callers can drop it into a
 /// [Stack] unconditionally.
 class ChatRoomScrollButtons extends StatelessWidget {
+  static const _bottom = 12.0;
+  static const _spacing = 8.0;
+  static const arrowExtent = _bottom + _spacing + 2 * _ScrollFab.size;
+
   final bool hasNewMessage;
   final bool showScrollButtons;
   final VoidCallback onReadNewMessages;
@@ -82,12 +86,12 @@ class ChatRoomScrollButtons extends StatelessWidget {
 
     return Positioned(
       right: 12,
-      bottom: 12,
+      bottom: _bottom,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           _ScrollFab(icon: Icons.keyboard_arrow_up, onPressed: onScrollToTop),
-          const SizedBox(height: 8),
+          const SizedBox(height: _spacing),
           _ScrollFab(icon: Icons.keyboard_arrow_down, onPressed: onScrollToBottom),
         ],
       ),
@@ -96,6 +100,7 @@ class ChatRoomScrollButtons extends StatelessWidget {
 }
 
 class _ScrollFab extends StatelessWidget {
+  static const size = 36.0;
   final IconData icon;
   final VoidCallback onPressed;
 
@@ -104,8 +109,8 @@ class _ScrollFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 36,
-      height: 36,
+      width: size,
+      height: size,
       child: FloatingActionButton.small(
         heroTag: null,
         onPressed: onPressed,

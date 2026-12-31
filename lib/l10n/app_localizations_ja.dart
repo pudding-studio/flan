@@ -1457,9 +1457,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatRoomMessageDeleteFailed => 'メッセージの削除に失敗しました';
 
   @override
-  String get chatRoomEditMessage => 'メッセージを編集';
-
-  @override
   String get chatRoomMessageEdited => 'メッセージを編集しました';
 
   @override
@@ -3857,9 +3854,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get trashParent => '先に親項目を復元してください。';
-
-  @override
-  String get trashBusy => 'このルームのAIリクエストが完了してから、もう一度お試しください。';
 
   @override
   String get trashError => 'ゴミ箱の操作に失敗しました。もう一度お試しください。';

@@ -4,7 +4,6 @@ import 'package:flan/models/chat/chat_message.dart';
 import 'package:flan/screens/character/character_screen.dart';
 import 'package:flan/screens/chat/chat_room_screen.dart';
 import 'package:flan/screens/chat/widgets/chat_message_bubble.dart';
-import 'package:flan/screens/chat/widgets/chat_message_edit_sheet.dart';
 import 'package:flan/screens/chat/widgets/chat_room_input_bar.dart';
 import 'package:flan/services/generation_tasks.dart';
 import 'package:flutter/material.dart';
@@ -109,11 +108,13 @@ void main() {
   }
 
   group('message editing', () {
-    final editor = find.byType(ChatMessageEditSheet);
+    final editor = find.byWidgetPredicate(
+      (w) => w is ChatMessageBubble && w.isEditing,
+    );
     final field = find.descendant(of: editor, matching: find.byType(TextField));
     final save = find.descendant(
       of: editor,
-      matching: find.byType(FilledButton),
+      matching: find.byIcon(Icons.check),
     );
     final cancel = find.descendant(
       of: editor,
@@ -136,11 +137,30 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(editor, findsOneWidget);
+      expect(tester.widget<ChatMessageBubble>(editor).message.id, id);
+      expect(field.hitTestable(), findsOneWidget);
+      await tester.tapAt(tester.getTopLeft(field) + const Offset(24, 16));
+      await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
       for (final bottom in [70.0, 150.0, 260.0, 320.0]) {
         tester.view.viewInsets = FakeViewPadding(bottom: bottom);
         await tester.pump(const Duration(milliseconds: 35));
-        expect(tester.getRect(field).bottom, lessThanOrEqualTo(720 - bottom));
+        await tester.pump();
+        final viewport = tester.getRect(list);
+        expect(
+          tester.getRect(field).top,
+          greaterThanOrEqualTo(viewport.top - 1),
+        );
+        expect(
+          tester.getRect(save).bottom,
+          lessThanOrEqualTo(viewport.bottom + 1),
+        );
+        expect(
+          tester.getCenter(save).dx,
+          greaterThan(tester.getCenter(cancel).dx),
+        );
         expect(field.hitTestable(), findsOneWidget);
         expect(save.hitTestable(), findsOneWidget);
         expect(cancel.hitTestable(), findsOneWidget);
@@ -190,6 +210,39 @@ void main() {
     );
 
     testWidgets(
+      'inline save stays tappable where the floating arrows would cover it',
+      (tester) async {
+        await openPhone(tester);
+        await reply(tester, longText);
+        await tester.drag(list, const Offset(0, 307));
+        await tester.pumpAndSettle();
+        final arrows = find.byIcon(Icons.keyboard_arrow_up);
+        expect(arrows, findsWidgets);
+        final id = fixture.messages.last;
+        final before = bubble(tester, id);
+        await edit(tester, id);
+        expect(arrows, findsNothing);
+        await tester.enterText(field, '   ');
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(editor, findsOneWidget);
+        await tester.enterText(field, longText);
+        await tester.pumpAndSettle();
+        expect(field.hitTestable(), findsOneWidget);
+        expect(save.hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(field).top,
+          greaterThanOrEqualTo(tester.getRect(list).top),
+        );
+        await tester.tap(cancel);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(arrows, findsWidgets);
+        expect(bubble(tester, id), before);
+      },
+    );
+
+    testWidgets(
       'a long message scrolls inside the editor and cancel keeps its text',
       (tester) async {
         await openPhone(tester);
@@ -198,7 +251,7 @@ void main() {
         await edit(tester, id);
         final input = tester.widget<TextField>(field).controller!;
         expect(input.text, longText);
-        expect(input.selection.baseOffset, 0);
+
         final scroll = tester.state<ScrollableState>(
           find.descendant(of: field, matching: find.byType(Scrollable)),
         );
@@ -222,9 +275,7 @@ void main() {
         tester.view.physicalSize = const Size(360, 720);
         tester.view.viewInsets = const FakeViewPadding(bottom: 320);
         await tester.pumpAndSettle();
-        await tester.enterText(field, '   ');
-        await tester.pumpAndSettle();
-        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
         await tester.tap(cancel);
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
@@ -251,8 +302,10 @@ void main() {
         ),
       );
       await tester.enterText(field, 'Retry');
+      final check = tester.getRect(save);
       await tester.tap(save);
       await waitFor(tester, find.text('메시지 수정 중 오류가 발생했습니다'));
+      expect(tester.getRect(save), check);
       expect(tester.widget<TextField>(field).controller!.text, 'Retry');
       await tester.runAsync(() => database.execute('DROP TRIGGER fail_edit'));
       await tester.tap(save);

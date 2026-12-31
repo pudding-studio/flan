@@ -1466,9 +1466,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get chatRoomMessageDeleteFailed => '메시지 삭제 중 오류가 발생했습니다';
 
   @override
-  String get chatRoomEditMessage => '메시지 편집';
-
-  @override
   String get chatRoomMessageEdited => '메시지가 수정되었습니다';
 
   @override
@@ -3870,9 +3867,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get trashParent => '상위 항목을 먼저 복원해 주세요.';
-
-  @override
-  String get trashBusy => '이 방의 AI 요청이 끝난 후 다시 시도해 주세요.';
 
   @override
   String get trashError => '휴지통 작업에 실패했어요. 다시 시도해 주세요.';
