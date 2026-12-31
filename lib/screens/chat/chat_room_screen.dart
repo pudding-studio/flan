@@ -44,10 +44,10 @@ import '../../widgets/common/common_appbar.dart';
 import '../../providers/chat_background_provider.dart';
 import '../../providers/chat_model_provider.dart';
 import 'chat_send_errors.dart';
-import 'controllers/chat_message_edit_controller.dart';
 import 'controllers/chat_draft_controller.dart';
 import 'controllers/chat_search_controller.dart';
 import 'widgets/chat_message_bubble.dart';
+import 'widgets/chat_message_edit_sheet.dart';
 import 'widgets/chat_room_character_avatar.dart';
 import 'widgets/chat_room_drawer.dart';
 import 'widgets/chat_room_header.dart';
@@ -118,8 +118,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     null => _sendingPhase,
   };
   bool get _isSending => _currentPhase != SendingPhase.none;
-  late final ChatMessageEditController _editController =
-      ChatMessageEditController(onChanged: () => setState(() {}));
   Map<int, ChatMessageMetadata> _metadataMap = {};
   int? _summaryThresholdIndex;
   Set<int> _summarizedMessageIds = {};
@@ -227,7 +225,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     _itemPositionsListener.itemPositions.removeListener(_onScrollChanged);
-    _editController.dispose();
     super.dispose();
   }
 
@@ -612,46 +609,33 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     return 'data:$mime;base64,${base64Encode(bytes)}';
   }
 
-  Future<void> _saveEditMessage(ChatMessage message) async {
-    final rawContent = _editController.trimmedTextFor(message);
-    if (rawContent == null) return;
-    if (rawContent.isEmpty) {
-      _editController.cancel();
-      return;
-    }
-
-    try {
-      final cleanedContent = rawContent;
-
-      final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
-      await _updateMetadataFromContent(message, rawContent);
-
-      final tokenCount = TokenCounter.estimateTokenCount(cleanedContent, tokenizer: tokenizer);
-
-      final updatedMessage = message.copyWith(
-        content: cleanedContent,
-        tokenCount: tokenCount,
-        editedAt: DateTime.now(),
-      );
-
-      await _db.updateChatMessage(updatedMessage);
-      await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
-      if (!mounted) return;
-      _editController.cancel();
-      await _loadChatData(showLoading: false);
-      if (!mounted) return;
-      CommonDialog.showSnackBar(
-        context: context,
-        message: AppLocalizations.of(context).chatRoomMessageEdited,
-      );
-    } catch (e) {
-      debugPrint('Error editing message: $e');
-      if (!mounted) return;
-      CommonDialog.showSnackBar(
-        context: context,
-        message: AppLocalizations.of(context).chatRoomMessageEditFailed,
-      );
-    }
+  Future<void> _editMessage(ChatMessage message) async {
+    if (message.id == null) return;
+    FocusScope.of(context).unfocus();
+    final saved = await ChatMessageEditSheet.show(
+      context,
+      content: message.content,
+      onSave: (content) async {
+        final tokenizer = context.read<TokenizerProvider>().selectedTokenizer;
+        final updated = message.copyWith(
+          content: content,
+          tokenCount: TokenCounter.estimateTokenCount(content, tokenizer: tokenizer),
+          editedAt: DateTime.now(),
+        );
+        await _updateMetadataFromContent(message, content);
+        if (await _db.updateChatMessage(updated) == 0) {
+          throw StateError('Message no longer exists');
+        }
+        await _db.updateChatRoomTotalTokenCount(widget.chatRoomId);
+      },
+    );
+    if (!mounted || saved != true) return;
+    await _loadChatData(showLoading: false);
+    if (!mounted) return;
+    CommonDialog.showSnackBar(
+      context: context,
+      message: AppLocalizations.of(context).chatRoomMessageEdited,
+    );
   }
 
   /// Refreshes an AI message's date/time/location metadata from [content]
@@ -952,8 +936,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       character: _character,
       coverImages: _coverImages,
       additionalImagePathMap: _additionalImagePathMap,
-      isEditing: _editController.isEditing(message),
-      editController: _editController.controllerFor(message),
       isSummaryThreshold: isSummaryThreshold,
       isSummarized: isSummarized,
       isSearchMatch: isSearchMatch,
@@ -964,9 +946,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       onTogglePin: () => _togglePin(message.id!),
       onSummarizeUpTo: () => _summarizeUpTo(message.id!),
       onShowUsage: () => ChatUsageMetadataDialog.show(context, message),
-      onCancelEdit: _editController.cancel,
-      onSaveEdit: () => _saveEditMessage(message),
-      onStartEdit: () => _editController.start(message),
+      onStartEdit: () => _editMessage(message),
       onCreateBranch: () => _createBranch(index),
       onDelete: () => _deleteMessage(message.id!),
       onResendOrRegenerate:

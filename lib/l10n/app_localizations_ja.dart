@@ -1457,6 +1457,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatRoomMessageDeleteFailed => 'メッセージの削除に失敗しました';
 
   @override
+  String get chatRoomEditMessage => 'メッセージを編集';
+
+  @override
   String get chatRoomMessageEdited => 'メッセージを編集しました';
 
   @override

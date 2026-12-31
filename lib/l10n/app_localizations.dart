@@ -2836,6 +2836,12 @@ abstract class AppLocalizations {
   /// **'메시지 삭제 중 오류가 발생했습니다'**
   String get chatRoomMessageDeleteFailed;
 
+  /// No description provided for @chatRoomEditMessage.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지 편집'**
+  String get chatRoomEditMessage;
+
   /// No description provided for @chatRoomMessageEdited.
   ///
   /// In ko, this message translates to:

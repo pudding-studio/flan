@@ -11,14 +11,12 @@ import '../../../utils/character_image_storage.dart';
 import '../../../utils/metadata_parser.dart';
 import '../../../utils/risu_markup.dart';
 import '../../../widgets/common/common_character_card.dart';
-import '../../../widgets/common/common_edit_text.dart';
 import '../../../widgets/common/markdown_text.dart';
 
 /// Single message row in the chat room conversation list.
 ///
-/// Renders the (optional) date/time/location header, the message body —
-/// either a markdown view or an inline edit field — character cards parsed
-/// from the body, the per-message action toolbar, and the divider beneath.
+/// Renders the optional date/time/location header, message body, character
+/// cards, per-message action toolbar and divider.
 ///
 /// All callbacks are required so the host owns the actual mutations
 /// (DB writes, regeneration, branching, etc).
@@ -47,9 +45,6 @@ class ChatMessageBubble extends StatelessWidget {
   /// avatars of the form `${speakerName}_default`.
   final Map<String, String> additionalImagePathMap;
 
-  final bool isEditing;
-  final TextEditingController? editController;
-
   final bool isSummaryThreshold;
   final bool isSummarized;
 
@@ -64,8 +59,6 @@ class ChatMessageBubble extends StatelessWidget {
   /// Summarizes from the start or the previous pin up to this message.
   final VoidCallback onSummarizeUpTo;
   final VoidCallback onShowUsage;
-  final VoidCallback onCancelEdit;
-  final VoidCallback onSaveEdit;
   final VoidCallback onStartEdit;
   final VoidCallback onCreateBranch;
   final VoidCallback onDelete;
@@ -85,8 +78,6 @@ class ChatMessageBubble extends StatelessWidget {
     required this.character,
     required this.coverImages,
     required this.additionalImagePathMap,
-    required this.isEditing,
-    required this.editController,
     required this.isSummaryThreshold,
     required this.isSummarized,
     required this.isSearchMatch,
@@ -97,8 +88,6 @@ class ChatMessageBubble extends StatelessWidget {
     required this.onTogglePin,
     required this.onSummarizeUpTo,
     required this.onShowUsage,
-    required this.onCancelEdit,
-    required this.onSaveEdit,
     required this.onStartEdit,
     required this.onCreateBranch,
     required this.onDelete,
@@ -134,13 +123,7 @@ class ChatMessageBubble extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 4),
                   child: ChatMessageMetadataHeader(metadata: metadata!),
                 ),
-              if (isEditing)
-                CommonEditText(
-                  controller: editController,
-                  size: CommonEditTextSize.small,
-                  maxLines: null,
-                )
-              else if ((viewer.viewMode == ChatViewMode.conversation ||
+              if ((viewer.viewMode == ChatViewMode.conversation ||
                       viewer.viewMode == ChatViewMode.combination) &&
                   !RisuAssets.hasHtml(displayContent))
                 _ConversationContent(
@@ -213,41 +196,36 @@ class ChatMessageBubble extends StatelessWidget {
                           .withValues(alpha: 0.4),
                       onPressed: onSummarizeUpTo,
                     ),
-                  if (!isUser && message.versionCount > 1 && !isEditing)
+                  if (!isUser && message.versionCount > 1)
                     _VersionSelector(
                       index: message.versionIndex,
                       count: message.versionCount,
                       onSelect: onSelectVersion,
                     ),
                   const Spacer(),
-                  if (isEditing) ...[
-                    _CompactIconButton(icon: Icons.close, onPressed: onCancelEdit),
-                    _CompactIconButton(icon: Icons.check, onPressed: onSaveEdit),
-                  ] else ...[
-                    _CompactIconButton(
-                      icon: Icons.copy_outlined,
-                      onPressed: () => Clipboard.setData(
-                        ClipboardData(text: message.content),
-                      ),
+                  _CompactIconButton(
+                    icon: Icons.copy_outlined,
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: message.content),
                     ),
+                  ),
+                  _CompactIconButton(
+                    icon: Icons.edit_outlined,
+                    onPressed: onStartEdit,
+                  ),
+                  _CompactIconButton(
+                    icon: Icons.call_split,
+                    onPressed: onCreateBranch,
+                  ),
+                  _CompactIconButton(
+                    icon: Icons.delete_outline,
+                    onPressed: onDelete,
+                  ),
+                  if (isLastMessage)
                     _CompactIconButton(
-                      icon: Icons.edit_outlined,
-                      onPressed: onStartEdit,
+                      icon: Icons.refresh,
+                      onPressed: onResendOrRegenerate,
                     ),
-                    _CompactIconButton(
-                      icon: Icons.call_split,
-                      onPressed: onCreateBranch,
-                    ),
-                    _CompactIconButton(
-                      icon: Icons.delete_outline,
-                      onPressed: onDelete,
-                    ),
-                    if (isLastMessage)
-                      _CompactIconButton(
-                        icon: Icons.refresh,
-                        onPressed: onResendOrRegenerate,
-                      ),
-                  ],
                 ],
               ),
             ],
