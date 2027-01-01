@@ -60,7 +60,11 @@ void main() {
     );
   });
 
-  Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
+  Future<void> waitFor(
+    WidgetTester tester,
+    bool Function() ready, {
+    bool settle = true,
+  }) async {
     for (var i = 0; i < 200 && !ready(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -68,7 +72,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 40));
     }
     expect(ready(), isTrue);
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   Future<ScaffoldState> open(WidgetTester tester, int first) async {
@@ -217,6 +221,140 @@ void main() {
       });
     },
   );
+
+  for (final scenario in ['animated', 'delayed', 'search', 'edit']) {
+    testWidgets('send closes the keyboard gap - $scenario', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 824);
+      const navigationBar = FakeViewPadding(bottom: 24);
+      tester.view.viewPadding = navigationBar;
+      tester.view.padding = navigationBar;
+      addTearDown(tester.view.reset);
+      late ChatFixture fix;
+      await tester.runAsync(() async {
+        final db = await helper.database;
+        fix = await seedChat(db, 'Keyboard');
+        await db.update(
+          'chat_messages',
+          {'content': List.generate(60, (i) => 'line $i').join('\n')},
+          where: 'id=?',
+          whereArgs: [fix.messages[1]],
+        );
+        await configureChatModel();
+      });
+      await tester.pumpWidget(const MyApp());
+      await waitFor(tester, () => find.text('Keyboard').evaluate().isNotEmpty);
+      Navigator.of(tester.element(find.byType(CharacterScreen))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatRoomScreen(chatRoomId: fix.room),
+        ),
+      );
+      final input = find.byType(ChatRoomInputBar);
+      final field = find.descendant(
+        of: input,
+        matching: find.byType(TextField),
+      );
+      await waitFor(tester, () => field.evaluate().isNotEmpty);
+      final floor = tester.getRect(input).bottom;
+      final restingField = tester.getRect(field).bottom;
+      expect(floor, 824);
+      await tester.enterText(field, 'first\nsecond\nthird');
+      tester.view.padding = FakeViewPadding.zero;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 308);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.getRect(input).bottom, closeTo(floor - 308, 1));
+      final key = (fix.room, GenerationArea.chat);
+      final gate = Completer<void>();
+      var calls = 0;
+
+      await http.runWithClient(
+        () async {
+          try {
+            await tester.tap(
+              find.descendant(of: input, matching: find.byIcon(Icons.send)),
+            );
+            await tester.pump();
+            expect(tester.getRect(input).bottom, closeTo(floor, 1));
+            await tester.pump();
+            if (scenario == 'animated') {
+              for (final height in [265.0, 172.0, 60.0, 0.0]) {
+                tester.view.viewInsets = FakeViewPadding(bottom: height);
+                if (height == 0) tester.view.padding = navigationBar;
+                await tester.pump(const Duration(milliseconds: 45));
+              }
+            }
+            await waitFor(tester, () => calls > 0, settle: false);
+            await tester.pump(const Duration(milliseconds: 500));
+            await tester.pump();
+            expect(tester.testTextInput.isVisible, isFalse);
+            expect(
+              tester.widget<ChatRoomInputBar>(input).focusNode.hasFocus,
+              isFalse,
+            );
+            expect(tester.getRect(input).bottom, closeTo(floor, 1));
+            expect(tester.getRect(field).bottom, closeTo(restingField, 1));
+            final sent = find.byWidgetPredicate(
+              (w) =>
+                  w is ChatMessageBubble && w.message.content.contains('third'),
+            );
+            expect(
+              tester.getRect(sent).bottom,
+              closeTo(tester.getRect(input).top, 1),
+            );
+            // Another field can open the keyboard before the old inset clears.
+            if (scenario == 'search' || scenario == 'edit') {
+              if (scenario == 'search') {
+                await tester.tap(find.byIcon(Icons.search));
+              } else {
+                await tester.tap(
+                  find.descendant(
+                    of: sent,
+                    matching: find.byIcon(Icons.edit_outlined),
+                  ),
+                );
+                await tester.pump();
+                await tester.tap(
+                  find.descendant(of: sent, matching: find.byType(TextField)),
+                );
+              }
+              await waitFor(
+                tester,
+                () => tester.testTextInput.isVisible,
+                settle: false,
+              );
+              await tester.pump();
+              expect(tester.getRect(input).bottom, closeTo(floor - 308, 1));
+              return;
+            }
+          } finally {
+            gate.complete();
+            await waitFor(
+              tester,
+              () => GenerationTasks.instance.current(key) == null,
+            );
+          }
+          expect(tester.getRect(input).bottom, closeTo(floor, 1));
+          expect(tester.getRect(field).bottom, closeTo(restingField, 1));
+          await tester.tap(field);
+          tester.view.padding = FakeViewPadding.zero;
+          tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+          await tester.pumpAndSettle();
+          expect(tester.testTextInput.isVisible, isTrue);
+          expect(tester.getRect(input).bottom, closeTo(floor - 280, 1));
+        },
+        () => MockClient((request) async {
+          calls++;
+          await gate.future;
+          return http.Response(
+            '{"choices":[{"message":{"content":"reply"}}]}',
+            200,
+          );
+        }),
+      );
+      expect(calls, 1);
+    });
+  }
 
   for (final scenario in [
     'reopen early',

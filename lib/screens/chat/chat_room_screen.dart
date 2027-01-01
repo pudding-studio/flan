@@ -124,6 +124,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   int? _summaryThresholdIndex;
   Set<int> _summarizedMessageIds = {};
   bool _showMorePanel = false;
+  bool _ignoreClosingKeyboard = false;
   bool _showScrollButtons = false;
   bool _arrowsOverlapEditor = false;
   // Number of latest messages withheld from the rendered list while the user
@@ -135,6 +136,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   List<Persona> _personas = [];
   List<PromptRegexRule> _regexRules = [];
   final FocusNode _messageFocusNode = FocusNode();
+  late final _inputFocusNodes = [
+    _messageFocusNode,
+    _searchController.focusNode,
+    _editController.focusNode,
+  ];
 
   int get _visibleMessageCount =>
       (_messages.length - _hiddenNewMessageCount).clamp(0, _messages.length);
@@ -151,7 +157,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   @override
   void initState() {
     super.initState();
-    _messageFocusNode.addListener(_onMessageFocusChanged);
+    for (final node in _inputFocusNodes) {
+      node.addListener(_onInputFocusChanged);
+    }
     _itemPositionsListener.itemPositions.addListener(_onScrollChanged);
     _searchController.addListener(_onSearchChanged);
     _loadChatData();
@@ -220,15 +228,29 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
     });
   }
 
-  void _onMessageFocusChanged() {
-    if (_messageFocusNode.hasFocus && _showMorePanel) {
-      setState(() => _showMorePanel = false);
+  void _onInputFocusChanged() {
+    if (!_ignoreClosingKeyboard && !_showMorePanel) return;
+    if (_inputFocusNodes.any((node) => node.hasFocus)) {
+      setState(() {
+        _showMorePanel = false;
+        _ignoreClosingKeyboard = false;
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ignoreClosingKeyboard && MediaQuery.viewInsetsOf(context).bottom == 0) {
+      _ignoreClosingKeyboard = false;
     }
   }
 
   @override
   void dispose() {
-    _messageFocusNode.removeListener(_onMessageFocusChanged);
+    for (final node in _inputFocusNodes) {
+      node.removeListener(_onInputFocusChanged);
+    }
     _messageFocusNode.dispose();
     _messageController.dispose();
     _searchController.removeListener(_onSearchChanged);
@@ -445,7 +467,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   }
 
 
-  Future<void> _sendMessage() => _generate(text: _messageController.text);
+  Future<void> _sendMessage() async {
+    if (!mounted || _isSending) return;
+    final text = _messageController.text;
+    // The keyboard can disappear before the platform releases its inset.
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _showMorePanel = false;
+      _ignoreClosingKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    });
+    await _generate(text: text);
+  }
 
   Future<void> _generate({String? text, int? regenerate}) async {
     if (!mounted || _isSending || _chatRoom == null || _character == null) return;
@@ -1012,8 +1044,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   Widget _roomView(AppLocalizations l10n) {
     return Scaffold(
       key: _scaffoldKey,
+      resizeToAvoidBottomInset: !_ignoreClosingKeyboard,
       endDrawerEnableOpenDragGesture: false,
       onEndDrawerChanged: (isOpen) {
+        if (isOpen && _ignoreClosingKeyboard) {
+          setState(() => _ignoreClosingKeyboard = false);
+        }
         if (!isOpen) {
           _drawerKey.currentState?.saveCurrentTabData();
         }
