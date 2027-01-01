@@ -114,6 +114,7 @@ class _CharacterInfoTabState extends State<CharacterInfoTab> {
   Widget _buildPersonaDropdown() {
     return CommonDropdownButton<int>(
       value: widget.selectedPersonaIndex,
+      hintText: AppLocalizations.of(context).drawerNone,
       items: List.generate(widget.personas.length, (index) => index),
       onChanged: widget.onPersonaIndexChanged,
       labelBuilder: (index) => widget.personas[index].name,
@@ -148,6 +149,7 @@ class _CharacterInfoTabState extends State<CharacterInfoTab> {
   Widget _buildStartScenarioDropdown() {
     return CommonDropdownButton<int>(
       value: widget.selectedScenarioIndex,
+      hintText: AppLocalizations.of(context).drawerNone,
       items: List.generate(widget.startScenarios.length, (index) => index),
       onChanged: widget.onScenarioIndexChanged,
       labelBuilder: (index) => widget.startScenarios[index].name,

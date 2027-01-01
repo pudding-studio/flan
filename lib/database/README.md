@@ -20,6 +20,7 @@ SQLite 기반의 모바일 데이터베이스를 사용하여 캐릭터 데이�
 | updated_at | TEXT | 수정 일시 (ISO 8601) |
 | is_draft | INTEGER | 임시저장 여부 (0/1) |
 | sort_order | INTEGER | 정렬 순서 |
+| last_chat_settings | TEXT | 마지막 사용자 메시지 전송 시 선택한 새 채팅 기본 설정 (JSON) |
 
 ### 2. character_book_folders (캐릭터북 폴더)
 캐릭터북을 그룹화하는 폴더

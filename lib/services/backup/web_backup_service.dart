@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:sqflite/sqflite.dart';
 
 import '../../database/database_helper.dart';
+import '../../database/chat_defaults.dart';
 import '../../database/trash_schema.dart';
 import '../../database/prompt_persistence.dart';
 import '../../models/prompt/auxiliary_history.dart';
@@ -179,6 +180,9 @@ class WebBackupService {
         }
         if (backupSchemaVersion < 63) {
           await PromptPersistence.markLegacyEdits(txn);
+        }
+        if (backupSchemaVersion < 75) {
+          await ChatDefaults.backfill(txn);
         }
         await TrashSchema.reserveIds(txn);
         await apply();

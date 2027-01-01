@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
+import 'chat_defaults.dart';
 import 'trash_schema.dart';
 import 'generation_destination.dart';
 import 'risu_state.dart';
@@ -41,7 +42,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 74;
+  static const schemaVersion = 75;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -154,6 +155,7 @@ class DatabaseHelper {
     (table: 'characters', column: 'emotion_mode', def: "TEXT NOT NULL DEFAULT 'none'"),
     (table: 'characters', column: 'emotion_instructions', def: 'TEXT'),
     (table: 'characters', column: 'risu_display', def: 'TEXT'),
+    (table: 'characters', column: 'last_chat_settings', def: 'TEXT'),
     (table: 'chat_messages', column: 'emotion', def: 'TEXT'),
     (table: 'chat_messages', column: 'versions', def: 'TEXT'),
     (table: 'chat_rooms', column: 'risu_vars', def: 'TEXT'),
@@ -188,7 +190,8 @@ class DatabaseHelper {
         world_start_date $textTypeNullable,
         emotion_mode TEXT NOT NULL DEFAULT 'none',
         emotion_instructions $textTypeNullable,
-        risu_display $textTypeNullable
+        risu_display $textTypeNullable,
+        last_chat_settings $textTypeNullable
       )
     ''');
 
@@ -1791,6 +1794,11 @@ class DatabaseHelper {
       await _ensureColumn(db, 'auxiliary_prompts', 'shared_prompt', 'TEXT');
       await _createSharedPrompts(db);
     }
+    if (oldVersion < 75) {
+      await _ensureColumn(db, 'characters', 'last_chat_settings', 'TEXT');
+      await _ensureColumn(db, 'trash_characters', 'last_chat_settings', 'TEXT');
+      await ChatDefaults.backfill(db);
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2757,6 +2765,19 @@ class DatabaseHelper {
 
   // ==================== 채팅방 CRUD ====================
 
+  Future<ChatDefaults> readChatDefaults(int characterId) async =>
+      ChatDefaults.read(await database, characterId);
+
+  Future<ChatRoom> prepareNewChat(int characterId, {int? personaId, int? scenarioId}) async {
+    final prefs = await SharedPreferences.getInstance();
+    return (await database).transaction((tx) async {
+      final defaults = await ChatDefaults.read(tx, characterId);
+      return defaults.prepare(tx,
+          defaultPinCount: prefs.getInt('default_auto_pin_by_message_count') ?? 10,
+          personaId: personaId, scenarioId: scenarioId);
+    });
+  }
+
   Future<int> createChatRoom(ChatRoom chatRoom) async {
     final db = await database;
     final map = chatRoom.toMap();
@@ -2899,12 +2920,17 @@ class DatabaseHelper {
   /// Sending from a route that has already closed must still consume its
   /// draft. A later draft, a retry, or a failed insert must leave it intact.
   Future<int> saveOutgoingMessage(ChatMessage message, String draft,
-      Iterable<int> favorites, {RisuScript? cardScript}) async {
+      Iterable<int> favorites, {RisuScript? cardScript, ChatRoom? sentWith}) async {
     final room = message.chatRoomId;
     return (await database).transaction((tx) async {
       final rows = await tx.query('chat_rooms',
-          columns: ['id'], where: 'id=?', whereArgs: [room]);
+          columns: ['character_id', if (sentWith == null) ...ChatDefaults.fields],
+          where: 'id=?', whereArgs: [room]);
       if (rows.isEmpty) throw StateError('Missing room');
+      if (sentWith != null && (sentWith.id != room ||
+          sentWith.characterId != rows.single['character_id'])) {
+        throw ArgumentError('Settings from another room');
+      }
       final data = message.toMap()..remove('id');
       var id = message.id;
       if (id == null) {
@@ -2916,6 +2942,9 @@ class DatabaseHelper {
           where: 'id=? AND chat_room_id=? AND role=?',
           whereArgs: [id, room, 'user']) != 1) {
         throw StateError('Missing user message');
+      }
+      if (message.role == MessageRole.user) {
+        await ChatDefaults.remember(tx, sentWith?.toMap() ?? rows.single);
       }
       await tx.update('chat_rooms', {'chat_draft': null},
           where: 'id=? AND chat_draft=?', whereArgs: [room, draft]);
