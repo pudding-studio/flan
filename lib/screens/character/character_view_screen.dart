@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../services/generation_tasks.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../l10n/app_localizations.dart';
 import '../../mixins/chat_room_pagination_mixin.dart';
 import '../../models/character/character.dart';
 import '../../models/character/cover_image.dart';
 import '../../models/character/persona.dart';
 import '../../models/character/start_scenario.dart';
-import '../../models/chat/chat_room.dart';
 import '../../services/agent_summary_service.dart';
 import '../../utils/chat_room_importer.dart';
 import '../chat/chat_room_screen.dart';
@@ -40,6 +38,10 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
 
   int? _selectedPersonaIndex;
   int? _selectedScenarioIndex;
+  int? _chosenPersonaId;
+  int? _chosenScenarioId;
+  bool _openingChat = false;
+  int _characterLoad = 0;
 
   @override
   int? get paginationCharacterId => widget.characterId;
@@ -70,26 +72,35 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
     if (success) loadChatRooms();
   }
 
-  Future<void> _loadCharacterData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadCharacterData({bool afterChat = false}) async {
+    final version = ++_characterLoad;
+    if (!afterChat) setState(() => _isLoading = true);
 
     try {
-      final character = await paginationDb.readCharacter(widget.characterId);
-      final coverImages = await paginationDb.readCoverImages(widget.characterId);
-      final personas = await paginationDb.readPersonas(widget.characterId);
-      final startScenarios = await paginationDb.readStartScenarios(widget.characterId);
+      final id = widget.characterId;
+      final character = afterChat ? _character : await paginationDb.readCharacter(id);
+      final coverImages = afterChat ? _coverImages : await paginationDb.readCoverImages(id);
+      final personas = await paginationDb.readPersonas(id);
+      final startScenarios = await paginationDb.readStartScenarios(id);
+      final defaults = character == null ? null : await paginationDb.readChatDefaults(id);
+      if (!mounted || version != _characterLoad) return;
+      final personaId = defaults?.persona(personas.map((p) => p.id), chosen: _chosenPersonaId);
+      final scenarioId = defaults?.scenario(startScenarios.map((s) => s.id), chosen: _chosenScenarioId);
+      final persona = personas.indexWhere((p) => p.id == personaId);
+      final scenario = startScenarios.indexWhere((s) => s.id == scenarioId);
 
       setState(() {
         _character = character;
         _coverImages = coverImages;
         _personas = personas;
         _startScenarios = startScenarios;
-        _selectedPersonaIndex = personas.isNotEmpty ? 0 : null;
-        _selectedScenarioIndex = startScenarios.isNotEmpty ? 0 : null;
+        _selectedPersonaIndex = persona < 0 ? null : persona;
+        _selectedScenarioIndex = scenario < 0 ? null : scenario;
         _isLoading = false;
       });
     } catch (e) {
       debugPrint('Error loading character data: $e');
+      if (!mounted || version != _characterLoad) return;
       setState(() => _isLoading = false);
     }
   }
@@ -104,62 +115,30 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
       ),
     );
 
-    if (result == true) {
+    if (mounted && result == true) {
       _hasChanges = true;
       _loadCharacterData();
     }
   }
 
   Future<void> _createNewChat() async {
-    if (_character == null) return;
-
+    if (_character == null || _openingChat) return;
+    _openingChat = true;
+    final int chatRoomId;
     try {
-      final selectedPrompt = await paginationDb.readSelectedChatPrompt();
-      final existingRooms = await paginationDb.readChatRoomsByCharacter(widget.characterId);
-
-      int roomNumber = 1;
-      final baseName = _character!.name;
-      while (existingRooms.any((room) => room.name == '${baseName}_$roomNumber')) {
-        roomNumber++;
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      final chatRoom = ChatRoom(
-        characterId: widget.characterId,
-        name: '${baseName}_$roomNumber',
-        selectedChatPromptId: selectedPrompt?.id,
-        selectedPersonaId: _selectedPersonaIndex != null
-            ? _personas[_selectedPersonaIndex!].id
-            : null,
-        selectedStartScenarioId: _selectedScenarioIndex != null
-            ? _startScenarios[_selectedScenarioIndex!].id
-            : null,
-        autoPinByMessageCount: prefs.getInt('default_auto_pin_by_message_count') ?? 10,
+      final characterId = widget.characterId;
+      final chatRoom = await paginationDb.prepareNewChat(
+        characterId,
+        personaId: _chosenPersonaId,
+        scenarioId: _chosenScenarioId,
       );
-
-      final chatRoomId = await paginationDb.createChatRoom(chatRoom);
+      if (!mounted) return;
+      chatRoomId = await paginationDb.createChatRoom(chatRoom);
 
       await AgentSummaryService().seedFromCharacterBooks(
         chatRoomId: chatRoomId,
-        characterId: widget.characterId,
+        characterId: characterId,
       );
-
-      if (!mounted) return;
-
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ChatRoomScreen(
-            chatRoomId: chatRoomId,
-          ),
-        ),
-      );
-
-      if (!GenerationTasks.instance.active.any((task) => task.room == chatRoomId)) {
-        await paginationDb.discardEmptyRoom(chatRoomId);
-      }
-
-      loadChatRooms();
     } catch (e) {
       debugPrint('Error creating chat: $e');
       if (!mounted) return;
@@ -169,19 +148,32 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
           duration: const Duration(seconds: 2),
         ),
       );
+      return;
+    } finally {
+      _openingChat = false;
     }
+    if (mounted) await _openChat(chatRoomId, isNew: true);
   }
 
-  Future<void> _onChatRoomTap(chatRoomSummary) async {
+  Future<void> _openChat(int chatRoomId, {bool isNew = false}) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => ChatRoomScreen(
-          chatRoomId: chatRoomSummary.chatRoom.id!,
-        ),
+        builder: (context) => ChatRoomScreen(chatRoomId: chatRoomId),
       ),
     );
-    loadChatRooms();
+    _chosenPersonaId = null;
+    _chosenScenarioId = null;
+    if (isNew && !GenerationTasks.instance.active.any((task) => task.room == chatRoomId)) {
+      try {
+        await paginationDb.discardEmptyRoom(chatRoomId);
+      } catch (e) {
+        debugPrint('Error discarding empty chat: $e');
+      }
+    }
+    if (!mounted) return;
+    await _loadCharacterData(afterChat: true);
+    if (mounted) loadChatRooms();
   }
 
   @override
@@ -268,8 +260,14 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
               startScenarios: _startScenarios,
               selectedPersonaIndex: _selectedPersonaIndex,
               selectedScenarioIndex: _selectedScenarioIndex,
-              onPersonaIndexChanged: (index) => setState(() => _selectedPersonaIndex = index),
-              onScenarioIndexChanged: (index) => setState(() => _selectedScenarioIndex = index),
+              onPersonaIndexChanged: (index) => setState(() {
+                _selectedPersonaIndex = index;
+                _chosenPersonaId = index == null ? null : _personas[index].id;
+              }),
+              onScenarioIndexChanged: (index) => setState(() {
+                _selectedScenarioIndex = index;
+                _chosenScenarioId = index == null ? null : _startScenarios[index].id;
+              }),
               onNewChat: _createNewChat,
             ),
             CharacterChatTab(
@@ -279,7 +277,7 @@ class _CharacterViewScreenState extends State<CharacterViewScreen> with SingleTi
               db: paginationDb,
               onChatRoomsChanged: loadChatRooms,
               onNewChat: _createNewChat,
-              onChatRoomTap: _onChatRoomTap,
+              onChatRoomTap: (item) => _openChat(item.chatRoom.id!),
             ),
           ],
         ),

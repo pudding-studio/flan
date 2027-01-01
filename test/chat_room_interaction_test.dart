@@ -3,11 +3,17 @@ import 'dart:convert';
 
 import 'package:flan/database/database_helper.dart';
 import 'package:flan/main.dart';
+import 'package:flan/models/character/persona.dart';
+import 'package:flan/models/character/start_scenario.dart';
+import 'package:flan/models/chat/chat_message.dart';
+import 'package:flan/models/prompt/chat_prompt.dart';
 import 'package:flan/models/chat/chat_model.dart';
 import 'package:flan/models/chat/model_preset.dart';
 import 'package:flan/models/chat/unified_model.dart';
 import 'package:flan/providers/chat_model_provider.dart';
 import 'package:flan/screens/character/character_screen.dart';
+import 'package:flan/screens/character/character_view_screen.dart';
+import 'package:flan/screens/character/tabs/character_info_tab.dart';
 import 'package:flan/screens/chat/chat_room_screen.dart';
 import 'package:flan/screens/chat/chat_screen.dart';
 import 'package:flan/screens/chat/widgets/chat_message_bubble.dart';
@@ -83,6 +89,135 @@ void main() {
     return scaffold;
   }
 
+  Future<void> configureChatModel() async {
+    final prefs = await SharedPreferences.getInstance();
+    final model = UnifiedModel.fromChatModel(ChatModel.gpt6Astra);
+    await prefs.remove('chat_model_provider');
+    await prefs.setString('chat_model', ChatModel.gpt6Astra.name);
+    await prefs.setString('sub_model', ChatModel.gpt6Astra.name);
+    await prefs.setString('api_key_${model.apiKeyType}', 'test-only');
+  }
+
+  testWidgets(
+    'new chat starts with last sent settings and respects manual choices',
+    (tester) async {
+      late ChatFixture fix;
+      late int prompt, persona, scenario;
+      await tester.runAsync(() async {
+        await DefaultSeederService().seedDefaultChatPrompts();
+        fix = await seedChat(await helper.database, 'Inherit');
+        await configureChatModel();
+        prompt = await helper.createChatPrompt(ChatPrompt(name: 'My prompt'));
+        persona = await helper.createPersona(
+          Persona(characterId: fix.character, name: 'Last persona', order: 1),
+        );
+        scenario = await helper.createStartScenario(
+          StartScenario(
+            characterId: fix.character,
+            name: 'Last start',
+            order: 1,
+          ),
+        );
+        final room = (await helper.readChatRoom(fix.room))!;
+        await helper.updateChatRoom(
+          room.copyWith(
+            selectedChatPromptId: prompt,
+            selectedPersonaId: persona,
+            selectedStartScenarioId: scenario,
+            modelPreset: 'secondary',
+            autoPinByMessageCount: null,
+          ),
+        );
+        await helper.saveOutgoingMessage(
+          ChatMessage(
+            chatRoomId: fix.room,
+            role: MessageRole.user,
+            content: 'sent',
+          ),
+          'sent',
+          [],
+        );
+        await helper.updateChatRoom(room);
+      });
+      await tester.pumpWidget(const MyApp());
+      await waitFor(tester, () => find.text('Inherit').evaluate().isNotEmpty);
+      final nav = Navigator.of(tester.element(find.byType(CharacterScreen)));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => CharacterViewScreen(characterId: fix.character),
+        ),
+      );
+      final start = find.text('새 채팅');
+      await waitFor(tester, () => start.evaluate().isNotEmpty);
+      final info = tester.widget<CharacterInfoTab>(
+        find.byType(CharacterInfoTab),
+      );
+      expect(info.selectedPersonaIndex, 1);
+      expect(info.selectedScenarioIndex, 1);
+      info.onScenarioIndexChanged(0);
+      await tester.pump();
+      await tester.tap(start);
+      await waitFor(
+        tester,
+        () => find.byType(ChatRoomInputBar).evaluate().isNotEmpty,
+      );
+      final id =
+          tester.widget<ChatRoomScreen>(find.byType(ChatRoomScreen)).chatRoomId;
+      await tester.runAsync(() async {
+        final fresh = (await helper.readChatRoom(id))!;
+        expect(fresh.selectedChatPromptId, prompt);
+        expect(fresh.selectedPersonaId, persona);
+        expect(fresh.selectedStartScenarioId, info.startScenarios.first.id);
+        expect(fresh.modelPreset, 'secondary');
+        expect(fresh.showImages, isFalse);
+        expect(fresh.autoPinByMessageCount, isNull);
+        expect(fresh.memo, isEmpty);
+        expect(await helper.readChatMessagesByChatRoom(id), isEmpty);
+      });
+      final input = tester.widget<ChatRoomInputBar>(
+        find.byType(ChatRoomInputBar),
+      );
+      final key = (id, GenerationArea.chat);
+      var sent = false;
+      await http.runWithClient(
+        () async {
+          input.controller.text = 'first turn';
+          input.onSend();
+          await waitFor(
+            tester,
+            () => sent && GenerationTasks.instance.current(key) == null,
+          );
+        },
+        () => MockClient((request) async {
+          sent = true;
+          return http.Response(
+            '{"choices":[{"message":{"content":"ok"}}]}',
+            200,
+          );
+        }),
+      );
+      expect(GenerationTasks.instance.failed(key), isNull);
+      nav.pop();
+      await waitFor(tester, () => start.evaluate().isNotEmpty);
+      await tester.tap(find.text('채팅').last);
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await waitFor(
+        tester,
+        () => find.byType(ChatRoomInputBar).evaluate().isNotEmpty,
+      );
+      final next =
+          tester.widget<ChatRoomScreen>(find.byType(ChatRoomScreen)).chatRoomId;
+      await tester.runAsync(() async {
+        final second = (await helper.readChatRoom(next))!;
+        expect(second.selectedStartScenarioId, info.startScenarios.first.id);
+        expect(second.selectedPersonaId, persona);
+        expect(second.selectedChatPromptId, prompt);
+        expect(await helper.readChatMessagesByChatRoom(next), isEmpty);
+      });
+    },
+  );
+
   for (final scenario in [
     'reopen early',
     'reopen after save',
@@ -100,12 +235,7 @@ void main() {
         await DefaultSeederService().seedDefaultChatPrompts();
         final db = await helper.database;
         fix = await seedChat(db, 'ChatCheck');
-        final prefs = await SharedPreferences.getInstance();
-        final model = UnifiedModel.fromChatModel(ChatModel.gpt6Astra);
-        await prefs.remove('chat_model_provider');
-        await prefs.setString('chat_model', ChatModel.gpt6Astra.name);
-        await prefs.setString('sub_model', ChatModel.gpt6Astra.name);
-        await prefs.setString('api_key_${model.apiKeyType}', 'test-only');
+        await configureChatModel();
       });
       await tester.pumpWidget(const MyApp());
       await waitFor(tester, () => find.text('ChatCheck').evaluate().isNotEmpty);

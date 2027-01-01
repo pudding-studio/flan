@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
+import '../../database/chat_defaults.dart';
 import '../../database/database_helper.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/character/character.dart';
@@ -125,6 +126,7 @@ class ChatGeneration {
     final id = await _db.saveOutgoingMessage(
       outgoing, draft, favoritePosts.map((post) => post.id!),
       cardScript: _cardScript,
+      sentWith: room,
     );
     final sent = outgoing.copyWith(id: id);
     await task.sent(sent);
@@ -158,6 +160,11 @@ class ChatGeneration {
     }
     if (user.role != MessageRole.user) throw StateError('Missing user message');
     task.check();
+    if (text == null && original == null) {
+      // A manual resend uses the room's current choices without inserting
+      // another user message. Regenerating an existing reply is not a send.
+      await ChatDefaults.remember(await _db.database, room.toMap());
+    }
     final api = await ChatApiDataBuilder.instance.build(
       chatRoom: room,
       character: character,
