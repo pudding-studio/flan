@@ -521,9 +521,9 @@ class _RisuItemConverter {
         'chatSettingMode': 'basic',
         'chatRangeType': 'recent',
         ...draft.extra,
-        if (_sources.containsKey(draft))
-          'sourceData': jsonEncode({
-            'index':_sources[draft],
+        'sourceData': jsonEncode({
+            if (_sources.containsKey(draft)) 'index':_sources[draft] else 'generated':true,
+            'initialRole':asUserTurn ? PromptRole.user.name : draft.role,
             if (draft.role=='chat') 'window':draft.extra,
             if (draft.role!='chat') 'initial':content,
           }),

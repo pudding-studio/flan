@@ -242,10 +242,23 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
 
   Future<void> _exportPrompt(ChatPrompt prompt) async {
     try {
+      final source = PresetFile.original(prompt);
+      var original = false;
+      if (source != null) {
+        final l10n = AppLocalizations.of(context);
+        final choice = await CommonDialog.showConfirmation(
+          context: context, title: l10n.commonExport,
+          content: l10n.compatPresetNote, confirmText: l10n.compatOriginalFormat,
+          cancelText: 'Flan JSON',
+        );
+        if (choice == null || !mounted) return;
+        original = choice;
+      }
       final jsonString = const JsonEncoder.withIndent('  ').convert(
-        await _promptJson(prompt),
+        original ? source : await _promptJson(prompt),
       );
-      final fileName = '${prompt.name}.json';
+      final suffix = original ? (source!['prompts'] != null ? '.st' : '.risu') : '';
+      final fileName = '${prompt.name}$suffix.json';
 
       final target = await FileTransfer.save(fileName, utf8.encode(jsonString));
       if (mounted && target != null) {
@@ -278,6 +291,20 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
         return;
       }
 
+      final warning = PresetFile.warnings(normalizedData);
+      if (warning.triggers || warning.macros.isNotEmpty) {
+        final l10n = AppLocalizations.of(context);
+        final proceed = await CommonDialog.showConfirmation(
+          context: context,
+          title: l10n.characterImport,
+          content: [
+            if (warning.triggers) l10n.compatTriggerNotice,
+            if (warning.macros.isNotEmpty) l10n.compatMacroWarning,
+            if (warning.macros.isNotEmpty) warning.macros.join(', '),
+          ].join('\n'),
+        );
+        if (proceed != true || !mounted) return;
+      }
       final prompt = ChatPrompt.fromJson(normalizedData);
       await _db.insertChatPromptFromJson(prompt, normalizedData);
 
