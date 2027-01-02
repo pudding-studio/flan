@@ -257,6 +257,11 @@ class CharacterBook {
   /// [structuredData]의 특정 키 값을 안전하게 문자열로 추출.
   /// 레거시 평문 content가 other.setting으로 해석되어야 하는 경우도 처리.
   String getStructuredString(String key) {
+    // The body of an external entry can itself be a JSON example. Never
+    // reinterpret it as Flan's internal settings object during an edit.
+    if (sourceData != null && category == CharacterBookCategory.other && key == 'setting') {
+      return content ?? '';
+    }
     final data = structuredData;
     if (data.containsKey(key)) {
       final v = data[key];
@@ -272,6 +277,10 @@ class CharacterBook {
   /// 주어진 key-value 쌍을 [structuredData]에 저장하고 content를 재직렬화.
   /// 빈 문자열은 키 자체를 제거한다.
   void setStructuredString(String key, String value) {
+    if (sourceData != null && category == CharacterBookCategory.other && key == 'setting') {
+      content = value;
+      return;
+    }
     final data = Map<String, dynamic>.from(structuredData);
     // First migration of legacy plain text: preserve it as 'setting' so it
     // doesn't silently disappear when the user edits another field first.

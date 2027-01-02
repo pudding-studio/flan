@@ -123,6 +123,11 @@ class LorebookCodec {
       );
       final title = textValue(item['name']).trim();
       final comment = textValue(item['comment']).trim();
+      var body = item['content'] as String;
+      if (ext['flan_category'] == 'other' && ext['flan_plain_text'] != true) {
+        final old = readSource(body);
+        if (old.length == 1 && old['setting'] is String) body = old['setting'];
+      }
       books.add(
         CharacterBook(
           characterId: characterId,
@@ -131,7 +136,7 @@ class LorebookCodec {
               title.isNotEmpty
                   ? title
                   : (comment.isNotEmpty ? comment : 'CharacterBook ${i + 1}'),
-          content: item['content'] as String,
+          content: body,
           keys: primary,
           category: CharacterBookCategory.values.firstWhere(
             (e) => e.name == ext['flan_category'],
@@ -164,15 +169,19 @@ class LorebookCodec {
 
   static List<JsonMap> write(List<CharacterBook> books) {
     final ids = <int>{};
+    final sources = {for (final b in books) b: readSource(b.sourceData)};
+    int? sourceId(JsonMap item) => intValue(item['id'] ?? item['uid']);
+    final reserved = sources.values.map(sourceId).whereType<int>().toSet();
     var next = 0;
     return books.map((book) {
-      final item = readSource(book.sourceData);
-      var id = intValue(item['id'] ?? item['uid']);
+      final item = sources[book]!;
+      var id = sourceId(item);
       if (id == null || !ids.add(id)) {
-        while (!ids.add(next)) {
+        while (reserved.contains(next) || ids.contains(next)) {
           next++;
         }
         id = next++;
+        ids.add(id);
       }
       final active = book.enabled;
       return <String, dynamic>{
@@ -193,11 +202,19 @@ class LorebookCodec {
                 item['constant'] == true,
         'use_regex': item['use_regex'] == true,
         'insertion_order': book.insertionOrder,
-        'content': book.content ?? '',
+        'content':
+            book.category == CharacterBookCategory.other &&
+                    book.sourceData == null
+                ? book.setting.isNotEmpty
+                    ? book.setting
+                    : book.content ?? ''
+                : book.content ?? '',
         'extensions': {
           ...asObject(item['extensions']),
           'flan_auto_summary_insert': book.autoSummaryInsert,
           'flan_category': book.category.name,
+          if (book.category == CharacterBookCategory.other)
+            'flan_plain_text': true,
           'flan_one_line_description': book.oneLineDescription,
         },
       };

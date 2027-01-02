@@ -33,6 +33,27 @@ CharacterBook _book(
 }
 
 void main() {
+  test(
+    'a JSON example is an editable body, IDs survive inserting an earlier entry',
+    () {
+      final book =
+          LorebookCodec.read([
+            {'content': '{"weather":"sunny"}', 'id': 0},
+          ], 0).single;
+      expect(book.setting, '{"weather":"sunny"}');
+      book.setting = '{"setting":"this is a literal example"}';
+      final file = LorebookCodec.write([
+        _book('first', CharacterBookActivationCondition.enabled),
+        book,
+      ]);
+      expect(file.last['id'], 0);
+      expect(file.first['id'], 1);
+      expect(file.first['content'], 'first setting');
+      expect(file.last['content'], book.setting);
+      expect(LorebookCodec.read(file, 0).last.setting, book.setting);
+    },
+  );
+
   test('editing keys preserves regular expression commas and raw keys', () {
     expect(LorebookCodec.keys(r'/ca{1,3}t/i, gold, /a\/,b/g'), [
       r'/ca{1,3}t/i',
