@@ -108,7 +108,7 @@ class CharacterCardParser {
           int nullIndex = data.indexOf(0);
           if (nullIndex != -1) {
             final chunkKeyword = String.fromCharCodes(data.sublist(0, nullIndex));
-            if (chunkKeyword == keyword) {
+            if (chunkKeyword.toLowerCase() == keyword) {
               return String.fromCharCodes(data.sublist(nullIndex + 1));
             }
           }
@@ -733,6 +733,40 @@ class CharacterCardParser {
   static bool _isJpeg(Uint8List bytes) =>
       bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
 
+  /// Remove old cards and embedded assets without changing pixels or animation.
+  /// Data after IEND may also contain a previous export.
+  static Uint8List cleanCardImage(Uint8List bytes) {
+    if (!_isPng(bytes)) return bytes;
+    final output = BytesBuilder(copy: false);
+    final view = ByteData.sublistView(bytes);
+    var kept = 0;
+    var pos = 8;
+    while (pos + 12 <= bytes.length) {
+      final length = view.getUint32(pos);
+      final next = pos + 12 + length;
+      if (next > bytes.length) break;
+      final type = String.fromCharCodes(bytes, pos + 4, pos + 8);
+      if (const {'tEXt', 'iTXt', 'zTXt'}.contains(type)) {
+        final start = pos + 8;
+        final end = start + (length > 80 ? 80 : length);
+        var i = start;
+        while (i < end && bytes[i] != 0) { i++; }
+        final key = latin1.decode(Uint8List.sublistView(bytes, start, i)).toLowerCase();
+        if (key == 'chara' || key == 'ccv3' || key.startsWith('chara-ext-asset_')) {
+          output.add(Uint8List.sublistView(bytes, kept, pos));
+          kept = next;
+        }
+      }
+      if (type == 'IEND' && length == 0) {
+        if (kept == 0) return Uint8List.sublistView(bytes, 0, next);
+        output.add(Uint8List.sublistView(bytes, kept, next));
+        return output.takeBytes();
+      }
+      pos = next;
+    }
+    throw const FormatException('Incomplete PNG');
+  }
+
   /// PNG 이미지에 Character Card 메타데이터를 임베드합니다
   /// V3 형식일 경우 ccv3와 chara 두 청크를 모두 삽입합니다
   static Uint8List? embedMetadataInPng(
@@ -743,7 +777,7 @@ class CharacterCardParser {
       final base64Data = base64.encode(utf8Bytes);
 
       final spec = metadata['spec'] as String?;
-      Uint8List result = pngBytes;
+      Uint8List result = cleanCardImage(pngBytes);
 
       if (spec == 'chara_card_v3') {
         // V3: ccv3 청크 삽입
@@ -849,7 +883,7 @@ class CharacterCardParser {
       offset += 12 + length;
     }
 
-    if (iendOffset == -1) return pngBytes;
+    if (iendOffset == -1) throw const FormatException('Missing PNG end');
 
     final result = BytesBuilder();
     result.add(pngBytes.sublist(0, iendOffset));

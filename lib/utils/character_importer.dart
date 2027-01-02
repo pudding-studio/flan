@@ -174,7 +174,7 @@ class CharacterImporter {
         character.name,
         p.posix.basenameWithoutExtension(name),
         'png',
-        bytes,
+        CharacterCardParser.cleanCardImage(bytes),
       );
       images.add(
         CoverImage(

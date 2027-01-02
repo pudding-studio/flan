@@ -359,7 +359,7 @@ class CharacterExporter {
       result.add((
         name: image.name,
         mimeType: mime,
-        bytes: bytes,
+        bytes: CharacterCardParser.cleanCardImage(bytes),
         imageType: image.imageType,
       ));
     }
@@ -403,7 +403,7 @@ class CharacterExporter {
         ext = 'jpg';
         mime = 'image/jpeg';
       } else {
-        bytes = raw;
+        bytes = CharacterCardParser.cleanCardImage(raw);
         final detected = CharacterCardParser.detectMimeType(raw);
         ext = CharacterCardParser.mimeToExt(detected);
         mime = detected;
@@ -420,7 +420,7 @@ class CharacterExporter {
       result.add((
         filename: filename,
         mimeType: mime,
-        bytes: bytes,
+        bytes: CharacterCardParser.cleanCardImage(bytes),
         imageType: image.imageType,
       ));
       if (isCover) firstCoverDone = true;
