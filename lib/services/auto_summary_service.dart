@@ -1,3 +1,5 @@
+import '../database/module_library.dart';
+import '../utils/card_fields.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import '../database/database_helper.dart';
@@ -229,14 +231,17 @@ class AutoSummaryService {
 
     // Same lorebook selection as a chat turn: enabled entries plus key-based
     // ones mentioned in the latest messages, with their details.
-    final allCharacterBooks = await _db.readCharacterBooks(character.id!);
+    final modules = await ModuleLibrary(await _db.database).active(chatRoomId);
+    final allCharacterBooks = [
+      ...await _db.readCharacterBooks(character.id!),
+      ...modules.books(character.id!),
+    ];
     final messages = await _db.readChatMessagesByChatRoom(chatRoomId);
-    final scanned = messages.length > characterBookScanDepth
-        ? messages.sublist(messages.length - characterBookScanDepth)
-        : messages;
     final activeCharacterBooks = selectActiveCharacterBooks(
       allCharacterBooks,
-      [for (final m in scanned) m.content],
+      [for (final m in messages) if (!m.hiddenFromPrompt) m.content],
+      settings: asObject(character.cardFields['character_book']),
+      fallbackDepth: characterBookScanDepth,
     );
 
     final summaries = await _db.getChatSummaries(chatRoomId);

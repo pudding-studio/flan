@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'module_panel.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../database/database_helper.dart';
 import '../../../models/character/character_book_folder.dart';
 import '../../../utils/common_dialog.dart';
+import '../../../utils/lorebook_codec.dart';
 import '../../../widgets/character/character_book_category_fields.dart';
 import '../../../widgets/common/common_edit_text.dart';
 import '../../../widgets/common/common_editable_expandable_item.dart';
@@ -15,6 +17,8 @@ class DrawerLorebookPanel extends StatefulWidget {
   final List<CharacterBook> standaloneBooks;
   final DatabaseHelper db;
   final int characterId;
+  final int? roomId;
+  final VoidCallback? onModulesChanged;
 
   const DrawerLorebookPanel({
     super.key,
@@ -22,6 +26,8 @@ class DrawerLorebookPanel extends StatefulWidget {
     required this.standaloneBooks,
     required this.db,
     required this.characterId,
+    this.roomId,
+    this.onModulesChanged,
   });
 
   @override
@@ -104,19 +110,11 @@ class DrawerLorebookPanelState extends State<DrawerLorebookPanel> {
     }
     final keysKey = 'book_${book.id}_keys';
     if (_bookFieldControllers.containsKey(keysKey)) {
-      book.keys = _bookFieldControllers[keysKey]!.text
-          .split(',')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      book.keys = LorebookCodec.keys(_bookFieldControllers[keysKey]!.text, book.keys);
     }
     final secondaryKeysKey = 'book_${book.id}_secondaryKeys';
     if (_bookFieldControllers.containsKey(secondaryKeysKey)) {
-      book.secondaryKeys = _bookFieldControllers[secondaryKeysKey]!.text
-          .split(',')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      book.secondaryKeys = LorebookCodec.keys(_bookFieldControllers[secondaryKeysKey]!.text, book.secondaryKeys);
     }
     final orderKey = 'book_${book.id}_insertionOrder';
     if (_bookFieldControllers.containsKey(orderKey)) {
@@ -159,7 +157,11 @@ class DrawerLorebookPanelState extends State<DrawerLorebookPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final allItems = <Widget>[];
+    final allItems = <Widget>[
+      if (widget.roomId case final id?)
+        ModulePanel(key: ValueKey(id), room: id, db: widget.db,
+            onChanged: widget.onModulesChanged),
+    ];
 
     for (final folder in widget.folders) {
       allItems.add(_buildFolderSection(folder));
@@ -347,7 +349,7 @@ class DrawerLorebookPanelState extends State<DrawerLorebookPanel> {
         hintText: l10n.drawerBookKeysHint,
         size: CommonEditTextSize.small,
         onFocusLost: (value) {
-          book.keys = value.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+          book.keys = LorebookCodec.keys(value, book.keys);
         },
       ),
     );
@@ -364,7 +366,7 @@ class DrawerLorebookPanelState extends State<DrawerLorebookPanel> {
         hintText: l10n.drawerBookSecondaryKeysHint,
         size: CommonEditTextSize.small,
         onFocusLost: (value) {
-          book.secondaryKeys = value.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+          book.secondaryKeys = LorebookCodec.keys(value, book.secondaryKeys);
         },
       ),
     );

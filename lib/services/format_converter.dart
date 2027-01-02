@@ -1,3 +1,5 @@
+import '../utils/risu_system_message.dart';
+
 /// Converts the internal Gemini content format to OpenAI/Claude message formats.
 ///
 /// Internal format (Gemini):
@@ -9,6 +11,26 @@
 /// Claude format:
 ///   [{"role": "user"|"assistant", "content": "..."}]
 class FormatConverter {
+  /// Gemini and Claude reject mid-conversation system roles. Preserve
+  /// placement using Flan's existing single system label on these providers.
+  static List<Map<String, dynamic>> toGeminiContents(
+    List<Map<String, dynamic>> contents,
+  ) {
+    if (!contents.any((c) => c['role'] == 'system')) return contents;
+    return [
+      for (final content in contents)
+        if (content['role'] == 'system')
+          {
+            'role': 'user',
+            'parts': [
+              {'text': RisuSystemMessage.wrap(_extractText(content))},
+            ],
+          }
+        else
+          content,
+    ];
+  }
+
   static List<Map<String, dynamic>> toOpenAIMessages(
     String systemPrompt,
     List<Map<String, dynamic>> geminiContents,
@@ -29,13 +51,13 @@ class FormatConverter {
   }
 
   static ({String systemPrompt, List<Map<String, dynamic>> messages})
-      toClaudeMessages(
+  toClaudeMessages(
     String systemPrompt,
     List<Map<String, dynamic>> geminiContents,
   ) {
     final messages = <Map<String, dynamic>>[];
 
-    for (final content in geminiContents) {
+    for (final content in toGeminiContents(geminiContents)) {
       final role = _geminiRoleToOpenAI(content['role'] as String? ?? 'user');
       final text = _extractText(content);
       messages.add({'role': role, 'content': text});

@@ -1,14 +1,14 @@
 import 'dart:convert';
-import 'package:universal_io/io.dart';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../constants/ui_constants.dart';
 import '../../../models/character/character_book_folder.dart';
 import '../../../utils/common_dialog.dart';
+import '../../../utils/card_fields.dart';
+import '../../../utils/file_transfer.dart';
+import '../../../utils/lorebook_codec.dart';
 import '../../../widgets/character/character_book_category_fields.dart';
 import '../../../widgets/common/common_draggable_folder_list.dart';
 import '../../../widgets/common/common_editable_expandable_item.dart';
@@ -102,66 +102,37 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
   /// SillyTavern / RisuAI character_book JSON에서 가져오기
   Future<void> _importCharacterBooks() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-      );
-
-      if (result == null || result.files.isEmpty) return;
-
-      final file = File(result.files.single.path!);
-      final jsonString = await file.readAsString();
-      final jsonData = jsonDecode(jsonString);
-
-      if (jsonData is! Map<String, dynamic>) {
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: AppLocalizations.of(context).characterBookInvalidFormat,
-          );
-        }
-        return;
-      }
-
-      List<CharacterBook> parsed;
-      if (jsonData.containsKey('entries')) {
-        parsed = _parseSillyTavernEntries(jsonData['entries'] as List);
-      } else if (jsonData.containsKey('data') && jsonData['data'] is List) {
-        parsed = _parseRisuAIEntries(jsonData['data'] as List);
-      } else {
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: AppLocalizations.of(context).characterBookInvalidFormat,
-          );
-        }
-        return;
-      }
-
-      if (parsed.isEmpty) {
-        if (mounted) {
-          CommonDialog.showSnackBar(
-            context: context,
-            message: AppLocalizations.of(context).characterBookNoImport,
-          );
-        }
-        return;
-      }
-
-      setState(() {
-        // Imported SillyTavern / RisuAI entries don't carry our category,
-        // so they all land in '기타' which also makes them visible regardless
-        // of which category chip the user currently has selected.
-        _selectedCategory = CharacterBookCategory.other;
-        widget.standaloneCharacterBooks.addAll(parsed);
-      });
-      _notifyUpdate();
-
-      if (mounted) {
+      final file = await FileTransfer.pick(json: true);
+      if (file == null || !mounted) return;
+      final l10n = AppLocalizations.of(context);
+      final json = asObject(jsonDecode(utf8.decode(file.bytes)));
+      final entries = json['entries'] ?? json['data'];
+      final invalid = <int>[];
+      final books = LorebookCodec.read(entries, -1,
+          invalid: invalid, risu: !json.containsKey('entries'));
+      if (books.isEmpty) {
         CommonDialog.showSnackBar(
           context: context,
-          message: '${parsed.length} items imported',
+          message: entries is! Map && entries is! List
+              ? l10n.characterBookInvalidFormat
+              : l10n.characterBookNoImport,
         );
+        return;
       }
+      final first = _getNextMixedOrder();
+      _selectedCategory = books.first.category;
+      widget.standaloneCharacterBooks.addAll([
+        for (var i = 0; i < books.length; i++)
+          books[i].copyWith(id: _getNextTempId(), order: first + i),
+      ]);
+      _notifyUpdate();
+      CommonDialog.showSnackBar(
+        context: context,
+        message: [
+          l10n.compatLoreImported(books.length),
+          if (invalid.isNotEmpty) l10n.compatSkippedEntries(invalid.join(', ')),
+        ].join('\n'),
+      );
     } catch (e) {
       if (mounted) {
         CommonDialog.showSnackBar(
@@ -172,118 +143,6 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
     }
   }
 
-  List<CharacterBook> _parseSillyTavernEntries(List entries) {
-    final result = <CharacterBook>[];
-    for (final entry in entries) {
-      final item = entry as Map<String, dynamic>;
-      final keys = (item['keys'] as List?)
-              ?.map((k) => k.toString())
-              .where((k) => k.isNotEmpty)
-              .toList() ??
-          [];
-      final secondaryKeys = (item['secondary_keys'] as List?)
-              ?.map((k) => k.toString())
-              .where((k) => k.isNotEmpty)
-              .toList() ??
-          [];
-      final selective = item['selective'] as bool? ?? false;
-      final enabled = item['enabled'] as bool? ?? false;
-      final constant = item['constant'] as bool? ?? false;
-
-      CharacterBookActivationCondition condition;
-      if (constant) {
-        condition = CharacterBookActivationCondition.enabled;
-      } else if (enabled) {
-        condition = CharacterBookActivationCondition.keyBased;
-      } else {
-        condition = CharacterBookActivationCondition.disabled;
-      }
-
-      result.add(CharacterBook(
-        id: _getNextTempId(),
-        characterId: -1,
-        name: item['name'] as String? ??
-            item['comment'] as String? ??
-            'Item ${widget.standaloneCharacterBooks.length + result.length + 1}',
-        order: _getNextMixedOrder() + result.length,
-        enabled: condition,
-        keys: keys,
-        secondaryKeyUsage: selective && secondaryKeys.isNotEmpty
-            ? CharacterBookSecondaryKeyUsage.enabled
-            : CharacterBookSecondaryKeyUsage.disabled,
-        secondaryKeys: secondaryKeys,
-        insertionOrder: item['insertion_order'] as int? ?? 0,
-        content: item['content'] as String?,
-        category: CharacterBookCategory.other,
-      ));
-    }
-    return result;
-  }
-
-  List<CharacterBook> _parseRisuAIEntries(List entries) {
-    // Collect folder names to filter from keys
-    final folderNames = <String>{};
-    for (final entry in entries) {
-      final item = entry as Map<String, dynamic>;
-      final type = item['type'] as String? ?? '';
-      if (type == 'folder') {
-        final name = item['name'] as String? ?? item['comment'] as String? ?? '';
-        if (name.isNotEmpty) folderNames.add(name);
-      }
-    }
-
-    final result = <CharacterBook>[];
-    for (final entry in entries) {
-      final item = entry as Map<String, dynamic>;
-      final type = item['type'] as String? ?? '';
-      if (type == 'folder') continue;
-
-      final rawKeys = _splitCommaString(item['key'] as String? ?? '');
-      final hasFolderKey = rawKeys.any((k) => folderNames.contains(k));
-      final keys = rawKeys.where((k) => !folderNames.contains(k)).toList();
-      final secondaryKeys = _splitCommaString(item['secondkey'] as String? ?? '');
-      final selective = item['selective'] as bool? ?? false;
-      final alwaysActive = item['alwaysActive'] as bool? ?? false;
-
-      CharacterBookActivationCondition condition;
-      if (alwaysActive || hasFolderKey) {
-        condition = CharacterBookActivationCondition.enabled;
-      } else if (keys.isNotEmpty) {
-        condition = CharacterBookActivationCondition.keyBased;
-      } else {
-        condition = CharacterBookActivationCondition.disabled;
-      }
-
-      result.add(CharacterBook(
-        id: _getNextTempId(),
-        characterId: -1,
-        name: item['comment'] as String? ??
-            'Item ${widget.standaloneCharacterBooks.length + result.length + 1}',
-        order: _getNextMixedOrder() + result.length,
-        enabled: condition,
-        keys: keys,
-        secondaryKeyUsage: selective && secondaryKeys.isNotEmpty
-            ? CharacterBookSecondaryKeyUsage.enabled
-            : CharacterBookSecondaryKeyUsage.disabled,
-        secondaryKeys: secondaryKeys,
-        insertionOrder: item['insertorder'] as int? ?? 0,
-        content: item['content'] as String?,
-        category: CharacterBookCategory.other,
-      ));
-    }
-    return result;
-  }
-
-  List<String> _splitCommaString(String value) {
-    return value
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-  }
-
-  /// SillyTavern character_book JSON으로 내보내기.
-  /// 카테고리·한줄설명 등 신규 필드는 'extensions'에 실어서 내보낸다.
   Future<void> _exportCharacterBooks() async {
     try {
       final allBooks = <CharacterBook>[];
@@ -302,47 +161,15 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
         return;
       }
 
-      final entries = allBooks.map((cb) => {
-            'keys': cb.keys,
-            'secondary_keys': cb.secondaryKeys,
-            'content': cb.content ?? '',
-            'extensions': <String, dynamic>{
-              'flan_category': cb.category.name,
-              'flan_one_line_description': cb.oneLineDescription,
-              'flan_auto_summary_insert': cb.autoSummaryInsert,
-            },
-            'enabled': cb.enabled != CharacterBookActivationCondition.disabled,
-            'insertion_order': cb.insertionOrder,
-            'case_sensitive': false,
-            'name': cb.name,
-            'priority': 10,
-            'id': 0,
-            'comment': '',
-            'selective': cb.secondaryKeyUsage == CharacterBookSecondaryKeyUsage.enabled,
-            'constant': cb.enabled == CharacterBookActivationCondition.enabled,
-            'order': cb.order,
-          }).toList();
-
-      final jsonString = const JsonEncoder.withIndent('  ').convert({
-        'entries': entries,
+      final json = const JsonEncoder.withIndent('  ').convert({
+        'entries': LorebookCodec.worldInfo(allBooks),
       });
-
-      if (Platform.isAndroid) {
-        const platform = MethodChannel('com.flanapp.flan/file_saver');
-        final result = await platform.invokeMethod('saveToDownloads', {
-          'fileName': 'character_book.json',
-          'content': jsonString,
-        });
-
-        if (mounted) {
-          final l10n = AppLocalizations.of(context);
-          CommonDialog.showSnackBar(
-            context: context,
-            message: result == true
-                ? l10n.characterExportSuccessAndroid('character_book.json')
-                : l10n.characterBookSaveFailed,
-          );
-        }
+      final target = await FileTransfer.save('character_book.json', utf8.encode(json));
+      if (mounted && target != null) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).characterExportSuccessIos(target),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -725,11 +552,7 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
         hintText: l10n.characterBookKeysHint,
         size: CommonEditTextSize.small,
         onFocusLost: (value) {
-          book.keys = value
-              .split(',')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
+          book.keys = LorebookCodec.keys(value, book.keys);
           _notifyUpdate(rebuildUI: false);
         },
       ),
@@ -765,11 +588,7 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
         hintText: l10n.characterBookKeysHint,
         size: CommonEditTextSize.small,
         onFocusLost: (value) {
-          book.secondaryKeys = value
-              .split(',')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
+          book.secondaryKeys = LorebookCodec.keys(value, book.secondaryKeys);
           _notifyUpdate(rebuildUI: false);
         },
       ),

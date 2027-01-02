@@ -1445,18 +1445,6 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get chatRoomSummarizeUpToTitle => '여기까지 요약';
-
-  @override
-  String get chatRoomSummarizeUpToContent => '처음 또는 직전 핀부터 이 메시지까지를 요약합니다. 이 메시지가 핀으로 고정되어 있지 않으면 함께 고정됩니다.';
-
-  @override
-  String get chatRoomSummarizeUpToConfirm => '요약';
-
-  @override
-  String get chatRoomSummaryCreated => '요약을 만들었습니다';
-
-  @override
   String get chatRoomMessageItemName => '이 메시지';
 
   @override
@@ -1793,7 +1781,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get characterExportV2Card => '캐릭터카드 v2';
 
   @override
-  String get characterExportV2Subtitle => 'PNG — 일부 데이터 잘릴 수 있음';
+  String get characterExportV2Subtitle =>
+      'PNG — 배경과 추가 표지는 제외되며 사용자 이미지는 일반 에셋으로 저장돼요.';
 
   @override
   String get characterExportV3Card => '캐릭터카드 v3';
@@ -2257,36 +2246,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get promptEditThinkingLevel => '생각 수준';
 
   @override
-  String get promptEditTemplateBehavior => '템플릿 동작 (RisuAI 호환)';
-
-  @override
-  String get promptEditUserMessageInChatHistory => '새 메시지를 채팅 기록 바로 뒤에 넣기';
-
-  @override
-  String get promptEditUserMessageInChatHistoryHelp => '켜면 RisuAI처럼 새 메시지가 채팅 목록 항목 바로 뒤에 들어가고, 그 뒤 항목들은 새 메시지 다음에 전송됩니다. 끄면 새 메시지가 맨 마지막에 전송됩니다.';
-
-  @override
-  String get promptEditSendChatAsSystem => '채팅을 시스템 메시지로 보내기';
-
-  @override
-  String get promptEditSendChatAsSystemHelp => '채팅 기록을 "system: user: …" 형식의 지시문으로 보냅니다 (RisuAI sendChatAsSystem).';
-
-  @override
-  String get promptEditSendName => '채팅에 이름 붙여 보내기';
-
-  @override
-  String get promptEditSendNameHelp => '채팅 기록을 이름 태그(<이름\'s Message>)로 감싸 사용자 메시지로 보냅니다 (RisuAI sendName).';
-
-  @override
-  String get promptEditDefaultVariables => '기본 변수';
-
-  @override
-  String get promptEditDefaultVariablesHelp => '한 줄에 하나씩 키=값 형식으로 입력합니다. 아직 값이 없는 채팅 변수(getvar)는 이 값을 읽습니다.';
-
-  @override
-  String get promptEditDefaultVariablesHint => 'hp=100';
-
-  @override
   String get chatModelTitle => '채팅 모델';
 
   @override
@@ -2437,21 +2396,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get communityNickname => '닉네임';
-
-  @override
-  String get communityEditPost => '게시글 수정';
-
-  @override
-  String get communityEditComment => '댓글 수정';
-
-  @override
-  String get diaryEdit => '일기 수정';
-
-  @override
-  String get newsEditArticle => '기사 수정';
-
-  @override
-  String get communityNicknameAiHint => '닉네임 (비워두면 AI가 정해요)';
 
   @override
   String get communityTitle => '제목';
@@ -3449,42 +3393,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get additionalImageAddButton => '이미지 추가';
 
   @override
-  String get characterEditTabEmotionImage => '감정이미지';
-
-  @override
-  String get emotionImageTitle => '감정 이미지';
-
-  @override
-  String get emotionImageTitleHelp => '이미지 이름이 감정 이름이 됩니다 (예: happy, sad). AI 답변마다 어울리는 감정 이미지를 보여줍니다. RisuAI 감정 이미지와 호환됩니다.';
-
-  @override
-  String get emotionImageEmpty => '등록된 감정 이미지가 없습니다';
-
-  @override
-  String get emotionImageAddButton => '감정 이미지 추가';
-
-  @override
-  String get emotionModeNone => '사용 안 함';
-
-  @override
-  String get emotionModeClassifier => '보조 모델이 선택';
-
-  @override
-  String get emotionModeInline => '답변 안의 태그로 선택';
-
-  @override
-  String get emotionModeNoneHelp => '감정 이미지를 표시하지 않습니다.';
-
-  @override
-  String get emotionModeClassifierHelp => '답변이 끝나면 보조 모델이 감정 하나를 골라 메시지 위에 표시합니다. 답변마다 보조 모델 호출이 1회 추가됩니다.';
-
-  @override
-  String get emotionModeInlineHelp => 'AI가 답변에 <Emotion="이름"> 태그를 쓰게 하고, 그 자리에 이미지를 표시합니다. 추가 호출은 없지만 AI가 태그를 빠뜨릴 수 있습니다.';
-
-  @override
-  String get emotionInstructionsHelp => '감정을 고르게 하는 안내문입니다. 비워두면 RisuAI 기본 안내문을 사용합니다.';
-
-  @override
   String additionalImageDefaultName(int index) {
     return '이미지 $index';
   }
@@ -3787,6 +3695,108 @@ class AppLocalizationsKo extends AppLocalizations {
   String get promptItemsTranslateEmpty => '번역할 프롬프트 내용이 없습니다';
 
   @override
+  String get promptEditTemplateBehavior => '템플릿 동작 (RisuAI 호환)';
+
+  @override
+  String get promptEditUserMessageInChatHistory => '새 메시지를 채팅 기록 바로 뒤에 넣기';
+
+  @override
+  String get promptEditUserMessageInChatHistoryHelp =>
+      '켜면 RisuAI처럼 새 메시지가 채팅 목록 항목 바로 뒤에 들어가고, 그 뒤 항목들은 새 메시지 다음에 전송됩니다. 끄면 새 메시지가 맨 마지막에 전송됩니다.';
+
+  @override
+  String get promptEditSendChatAsSystem => '채팅을 시스템 메시지로 보내기';
+
+  @override
+  String get promptEditSendChatAsSystemHelp =>
+      '채팅 기록을 \"system: user: …\" 형식의 지시문으로 보냅니다 (RisuAI sendChatAsSystem).';
+
+  @override
+  String get promptEditSendName => '채팅에 이름 붙여 보내기';
+
+  @override
+  String get promptEditSendNameHelp =>
+      '채팅 기록을 이름 태그(<이름\'s Message>)로 감싸 사용자 메시지로 보냅니다 (RisuAI sendName).';
+
+  @override
+  String get promptEditDefaultVariables => '기본 변수';
+
+  @override
+  String get promptEditDefaultVariablesHelp =>
+      '한 줄에 하나씩 키=값 형식으로 입력합니다. 아직 값이 없는 채팅 변수(getvar)는 이 값을 읽습니다.';
+
+  @override
+  String get promptEditDefaultVariablesHint => 'hp=100';
+
+  @override
+  String get characterEditTabEmotionImage => '감정이미지';
+
+  @override
+  String get emotionImageTitle => '감정 이미지';
+
+  @override
+  String get emotionImageTitleHelp =>
+      '이미지 이름이 감정 이름이 됩니다 (예: happy, sad). AI 답변마다 어울리는 감정 이미지를 보여줍니다. RisuAI 감정 이미지와 호환됩니다.';
+
+  @override
+  String get emotionImageEmpty => '등록된 감정 이미지가 없습니다';
+
+  @override
+  String get emotionImageAddButton => '감정 이미지 추가';
+
+  @override
+  String get emotionModeNone => '사용 안 함';
+
+  @override
+  String get emotionModeClassifier => '보조 모델이 선택';
+
+  @override
+  String get emotionModeInline => '답변 안의 태그로 선택';
+
+  @override
+  String get emotionModeNoneHelp => '감정 이미지를 표시하지 않습니다.';
+
+  @override
+  String get emotionModeClassifierHelp =>
+      '답변이 끝나면 보조 모델이 감정 하나를 골라 메시지 위에 표시합니다. 답변마다 보조 모델 호출이 1회 추가됩니다.';
+
+  @override
+  String get emotionModeInlineHelp =>
+      'AI가 답변에 <Emotion=\"이름\"> 태그를 쓰게 하고, 그 자리에 이미지를 표시합니다. 추가 호출은 없지만 AI가 태그를 빠뜨릴 수 있습니다.';
+
+  @override
+  String get emotionInstructionsHelp =>
+      '감정을 고르게 하는 안내문입니다. 비워두면 RisuAI 기본 안내문을 사용합니다.';
+
+  @override
+  String get communityNicknameAiHint => '닉네임 (비워두면 AI가 정해요)';
+
+  @override
+  String get chatRoomSummarizeUpToTitle => '여기까지 요약';
+
+  @override
+  String get chatRoomSummarizeUpToContent =>
+      '처음 또는 직전 핀부터 이 메시지까지를 요약합니다. 이 메시지가 핀으로 고정되어 있지 않으면 함께 고정됩니다.';
+
+  @override
+  String get chatRoomSummarizeUpToConfirm => '요약';
+
+  @override
+  String get chatRoomSummaryCreated => '요약을 만들었습니다';
+
+  @override
+  String get communityEditPost => '게시글 수정';
+
+  @override
+  String get communityEditComment => '댓글 수정';
+
+  @override
+  String get diaryEdit => '일기 수정';
+
+  @override
+  String get newsEditArticle => '기사 수정';
+
+  @override
   String get chatDraftLabel => '임시저장';
 
   @override
@@ -3876,4 +3886,67 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get trashNameFallback => '제목 없음';
+
+  @override
+  String compatSkippedEntries(String indices) {
+    return '본문이 잘못된 설정 항목을 건너뛰었어요. 항목 번호 $indices';
+  }
+
+  @override
+  String compatLoreImported(int count) {
+    return '설정 $count개를 가져왔어요.';
+  }
+
+  @override
+  String get compatUnsupportedPreset =>
+      '이 형식에서 사용할 프롬프트를 찾지 못했어요. 채팅 완성 프리셋을 선택해 주세요.';
+
+  @override
+  String get compatOriginalFormat => '원본 형식으로 내보내기';
+
+  @override
+  String get compatRegexTitle => '캐릭터 정규식 적용';
+
+  @override
+  String get compatRegexNote =>
+      '이 카드의 정규식이 표시할 내용이나 AI에 보낼 내용을 바꿀 수 있어요. 신뢰하는 제작자의 규칙만 적용해 주세요.';
+
+  @override
+  String get compatAddModule => '외부 모듈 가져오기';
+
+  @override
+  String get compatImportPersonas => '페르소나 가져오기';
+
+  @override
+  String compatChatImport(int count, int variants) {
+    return '메시지 $count개와 다른 답변 $variants개를 가져옵니다. 화자와 선택된 답변을 유지해요.';
+  }
+
+  @override
+  String get compatSkippedRules => '지원하지 않는 규칙은 실행하지 않고 원본에 보관했어요.';
+
+  @override
+  String get compatTriggerNotice => '이어쓰기 등 지원하지 않는 생성 조건은 일반 전송에서 제외돼요.';
+
+  @override
+  String get compatPresetNote =>
+      '원본 템플릿과 지원하는 설정을 내보내요. Flan 전용 조건·폴더와 외부 연결 정보는 제외돼요.';
+
+  @override
+  String get compatModules => '외부 모듈';
+
+  @override
+  String compatPersonaCount(int count) {
+    return '페르소나 $count개를 추가했어요.';
+  }
+
+  @override
+  String get compatModuleNote =>
+      '이 채팅에서 선택한 모듈을 위에서부터 적용해요. 이미지와 지원하지 않는 스크립트는 제외돼요.';
+
+  @override
+  String get compatModuleRemove => '모든 채팅에서 이 모듈을 삭제할까요?';
+
+  @override
+  String get compatMacroWarning => '아래 매크로는 해석되지 않은 채 전송될 수 있어요.';
 }

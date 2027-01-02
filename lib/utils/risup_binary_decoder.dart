@@ -24,8 +24,8 @@ class RisupBinaryDecoder {
   static Uint8List? _decodeMapCache;
 
   /// Decode a `.risup` file's raw bytes into the botPreset map.
-  static Future<Map<String, dynamic>> decode(Uint8List risupBytes) async {
-    final unpacked = await _decodeRPack(risupBytes);
+  static Future<Map<String, dynamic>> decode(Uint8List risupBytes, {bool packed = true}) async {
+    final unpacked = packed ? await _decodeRPack(risupBytes) : risupBytes;
     final decompressed = _zlibDecompress(unpacked);
 
     final outer = _MsgpackReader(decompressed).read();

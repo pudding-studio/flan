@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../database/database_helper.dart';
+import '../database/module_library.dart';
 import '../models/character/character.dart';
 import '../models/character/emotion_mode.dart';
 import '../models/character/persona.dart';
@@ -17,9 +18,10 @@ import '../models/prompt/prompt_parameters.dart';
 import '../models/prompt/prompt_regex_rule.dart';
 import '../providers/tokenizer_provider.dart';
 import '../screens/chat/chat_send_errors.dart';
+import '../utils/card_fields.dart';
+import '../utils/card_rules.dart';
 import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/cbs/cbs_context.dart';
-import '../utils/risu_display.dart';
 import '../database/risu_state.dart';
 import '../utils/character_book_lore.dart';
 import '../utils/context_pdf.dart';
@@ -109,6 +111,7 @@ class ChatApiDataBuilder {
     int? beforeMessageIndex,
     bool allowContextPdf = false,
     String? modelId,
+    ActiveModules? modules,
   }) async {
     // Stage 1: Load prompt frame.
     // selectedChatPromptId == null means the user explicitly chose "없음".
@@ -150,13 +153,20 @@ class ChatApiDataBuilder {
 
     // Stage 2.1: The lorebook entries for this turn: enabled ones, plus
     // key-based ones whose keyword shows up in the latest messages.
-    final allCharacterBooks = await db.readCharacterBooks(character.id!);
-    final scannedMessages = messages.length > characterBookScanDepth
-        ? messages.sublist(messages.length - characterBookScanDepth)
-        : messages;
+    final activeModules = modules ?? await ModuleLibrary(await db.database).active(chatRoomId);
+    final allCharacterBooks = [
+      ...await db.readCharacterBooks(character.id!),
+      ...activeModules.books(character.id!),
+    ];
+    final scannedMessages = messages
+        .take(beforeMessageIndex ?? messages.length)
+        .where((m) => !m.hiddenFromPrompt && !(excludeMessageIds?.contains(m.id) ?? false));
     final activeCharacterBooks = selectActiveCharacterBooks(
       allCharacterBooks,
-      [for (final m in scannedMessages) m.content, userMessage],
+      [for (final m in scannedMessages) m.content, apiUserMessage],
+      settings: asObject(character.cardFields['character_book']),
+      tokenizer: tokenizer,
+      trigger: beforeMessageIndex == null ? 'normal' : 'regenerate',
     );
 
     // Summaries apply once their range leaves the token window.
@@ -212,7 +222,7 @@ class ChatApiDataBuilder {
         .where((name) => name.isNotEmpty)
         .toList();
 
-    final card = character.risuDisplay == null ? null : RisuDisplay.parse(character.risuDisplay);
+    final card = activeModules.display(character);
     final cbsContext = CbsContext(
       chatVars: card == null ? null : await RisuState.read(await db.database, chatRoomId, card.script),
       parsedKeywords: cbsParsedAppKeywords,
@@ -224,7 +234,7 @@ class ChatApiDataBuilder {
       firstMessage: startScenario?.startMessage ?? '',
       authorNote: chatRoom.memo,
       lorebook: cbsLorebookOf(activeCharacterBooks),
-      messages: messages.map(cbsMessageOf).toList(),
+      messages: scannedMessages.map(cbsMessageOf).toList(),
       emotions: emotions,
       assets: await db.readAssetNames(character.id!),
       modelId: modelId ?? '',
@@ -393,7 +403,9 @@ class ChatApiDataBuilder {
       return prompt.isEmpty ? agentContext : '$prompt\n\n$agentContext';
     }
 
-    var rawSystemPrompt = buildRawSystemPrompt(outputLanguageKeywords);
+    final source = readSource(chatPrompt?.sourceData);
+    final external = const {'st','risu'}.contains(source['kind']);
+    var rawSystemPrompt = external ? '' : buildRawSystemPrompt(outputLanguageKeywords);
 
     // Exclude old messages from chat history
     Set<int> contextExcludeIds;
@@ -410,13 +422,49 @@ class ChatApiDataBuilder {
     }
     final allExcludeIds = {...contextExcludeIds, ...?excludeMessageIds};
 
-    final chatHistoryMap = await _buildChatHistoryMap(
+    final chatHistoryMap = external
+        ? <PromptItem,List<ChatMessage>>{} : await _buildChatHistoryMap(
       chatPrompt: chatPrompt,
       chatRoomId: chatRoomId,
       messages: messages,
       excludeMessageIds: allExcludeIds.toList(),
       beforeMessageIndex: beforeMessageIndex,
     );
+
+    final history = external ? await db.readChatMessagesByChatRoom(chatRoomId) : <ChatMessage>[];
+    final before = beforeMessageIndex == null ? null :
+        messages.take(beforeMessageIndex).map((m) => m.id).toSet();
+    final included = history.where((m) => !m.hiddenFromPrompt && !allExcludeIds.contains(m.id) &&
+        (before == null || before.contains(m.id))).toList();
+    ExternalPrompt buildExternal(Map<String, String> extra) {
+      final keywords = PromptBuilder.buildKeywordMap(
+        character: character,
+        persona: persona,
+        startScenario: startScenario,
+        activeCharacterBooks: activeCharacterBooks,
+        chatRoom: chatRoom,
+        summaries: summaries,
+        summaryMetadataMap: summaryMetadataMap,
+        latestMetadata: latestMetadata,
+        agentContext: agentContext,
+      );
+      if (conditions != null && conditionStates != null) {
+        keywords.addAll(PromptBuilder.buildConditionKeywords(
+            conditions, conditionStates, existingKeywords: keywords));
+      }
+      return ExternalPrompt.build(
+        prompt: chatPrompt!, source: source, character: character,
+        persona: persona, start: startScenario, user: apiUserMessage,
+        keywords: keywords..addAll(extra), context: cbsContext,
+        history: included, metadata: metadataMap, books: activeCharacterBooks,
+        states: conditionStates ?? {}, tokenizer: tokenizer,
+        trigger: beforeMessageIndex == null ? 'normal' : 'regenerate',
+        includeGreeting: contextExcludeIds.isEmpty, agentContext: agentContext,
+      );
+    }
+
+    final assembled = external ? buildExternal(outputLanguageKeywords) : null;
+    if (assembled != null) rawSystemPrompt = assembled.system;
 
     List<Map<String, dynamic>> buildRawContents(
       Map<String, String> extraKeywords, {
@@ -447,7 +495,7 @@ class ChatApiDataBuilder {
       );
     }
 
-    var rawContents = buildRawContents(outputLanguageKeywords);
+    var rawContents = assembled?.contents() ?? buildRawContents(outputLanguageKeywords);
 
     // Stage 2.5: Gemini only — past the threshold, move the summary and chat
     // history into one PDF. Prompt instructions and the new user message
@@ -466,7 +514,8 @@ class ChatApiDataBuilder {
         if (summaryInPrompt) 'chat_historys': ContextPdf.summaryPointer,
       };
       final history = <ContextPdfEntry>[];
-      final pdfContents =
+      final pdfPrompt = external && summaryInPrompt ? buildExternal(pdfKeywords) : assembled;
+      final pdfContents = pdfPrompt?.contents(history) ??
           buildRawContents(pdfKeywords, pdfHistorySink: history);
       if (history.isNotEmpty) {
         final summary = summaryInPrompt
@@ -485,7 +534,7 @@ class ChatApiDataBuilder {
             : '';
         contextPdf = await _renderContextPdf(summary, history, regexRules);
         if (contextPdf != null) {
-          rawSystemPrompt = buildRawSystemPrompt(pdfKeywords);
+          rawSystemPrompt = pdfPrompt?.system ?? buildRawSystemPrompt(pdfKeywords);
           rawContents = pdfContents;
         }
       }
@@ -505,10 +554,14 @@ class ChatApiDataBuilder {
     }
 
     // Stage 3: Apply sendDataModify to the fully assembled prompt data
-    final systemPrompt =
-        RegexProcessor.apply(rawSystemPrompt, regexRules, RegexTarget.sendDataModify);
+    final cardRules = activeModules.rules(character);
+    final systemPrompt = cardRules.apply(
+      RegexProcessor.apply(rawSystemPrompt, regexRules, RegexTarget.sendDataModify),
+      CardStage.request, role: 'system',
+    );
     var contents = RegexProcessor.applyToContents(
         rawContents, regexRules, RegexTarget.sendDataModify);
+    cardRules.process(contents);
     if (contextPdf != null) contents = ContextPdf.attach(contents, contextPdf);
 
     return ChatApiData(
@@ -621,7 +674,7 @@ class ChatApiDataBuilder {
         }).toList();
       }
 
-      map[chatItem] = itemMessages;
+      map[chatItem] = itemMessages.where((m) => !m.hiddenFromPrompt).toList();
     }
 
     return map;

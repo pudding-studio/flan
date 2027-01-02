@@ -202,6 +202,21 @@ class CharacterExporter {
       characterBooks: data.allCharacterBooks,
     );
 
+    final risu=<String,dynamic>{};
+    for(final image in _cardImages(data)) {
+      if(image.imageType=='cover'||image.imageType=='background') continue;
+      final bytes=await image.resolveImageData();
+      if(bytes==null) continue;
+      final key=image.imageType=='emotion'?'emotions':'additionalAssets';
+      final ext=CharacterCardParser.mimeToExt(CharacterCardParser.detectMimeType(bytes));
+      (risu.putIfAbsent(key,()=>[]) as List).add([
+        image.name, base64Encode(CharacterCardParser.cleanCardImage(bytes)), if(key=='additionalAssets') ext,
+      ]);
+    }
+    if(risu.isNotEmpty) {
+      final extensions=cardJson['data']['extensions'] as Map;
+      (extensions.putIfAbsent('risuai',()=> <String,dynamic>{}) as Map).addAll(risu);
+    }
     final coverBytes = await _resolveCoverPng(data);
     final pngBytes = CharacterCardParser.embedMetadataInPng(
       coverBytes,
@@ -334,7 +349,7 @@ class CharacterExporter {
             ? 0
             : 1;
     return data.images
-        .where((image) => image.imageType != 'background')
+        .where((image) => image.imageType != 'background' || image.sourceData == 'background')
         .toList()
       ..sort((a, b) {
         final byType = rank(a).compareTo(rank(b));
@@ -359,8 +374,8 @@ class CharacterExporter {
       result.add((
         name: image.name,
         mimeType: mime,
-        bytes: bytes,
-        imageType: image.imageType,
+        bytes: CharacterCardParser.cleanCardImage(bytes),
+        imageType: image.imageType=='additional' ? image.sourceData??'additional' : image.imageType,
       ));
     }
 
@@ -403,7 +418,7 @@ class CharacterExporter {
         ext = 'jpg';
         mime = 'image/jpeg';
       } else {
-        bytes = raw;
+        bytes = CharacterCardParser.cleanCardImage(raw);
         final detected = CharacterCardParser.detectMimeType(raw);
         ext = CharacterCardParser.mimeToExt(detected);
         mime = detected;
@@ -420,8 +435,8 @@ class CharacterExporter {
       result.add((
         filename: filename,
         mimeType: mime,
-        bytes: bytes,
-        imageType: image.imageType,
+        bytes: CharacterCardParser.cleanCardImage(bytes),
+        imageType: image.imageType=='additional' ? image.sourceData??'additional' : image.imageType,
       ));
       if (isCover) firstCoverDone = true;
     }

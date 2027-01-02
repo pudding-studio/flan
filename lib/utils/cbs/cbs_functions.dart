@@ -215,11 +215,12 @@ Map<String, CbsFunction> _buildCbsFunctions() {
     }
     return c.ctx.firstMessage;
   });
-  reg(['personality', 'charpersona'], (c, a, r) => '');
-  reg(['description', 'chardesc'], (c, a, r) => c.render(c.ctx.charDescription));
+  reg(['personality', 'charpersona'], (c, a, r) => c.render(c.ctx.keywords['personality'] ?? ''));
+  reg(['description', 'chardesc', 'chardescription'], (c, a, r) => c.render(c.ctx.charDescription));
   reg(['scenario'], (c, a, r) => c.render(c.ctx.scenario));
-  reg(['exampledialogue', 'examplemessage', 'example_dialogue'],
-      (c, a, r) => '');
+  reg(['exampledialogue', 'examplemessage', 'example_dialogue', 'mesexamples'],
+      (c, a, r) => c.render(c.ctx.keywords['exampledialogue'] ?? ''));
+  reg(['charprompt'], (c,a,r) => c.render(c.ctx.keywords['charPrompt'] ?? ''));
   reg(['persona', 'userpersona'], (c, a, r) => c.render(c.ctx.personaPrompt));
   reg(['mainprompt', 'systemprompt', 'main_prompt'], (c, a, r) => '');
   reg(['lorebook', 'worldinfo'],

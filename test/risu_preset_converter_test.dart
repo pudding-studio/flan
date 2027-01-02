@@ -32,6 +32,20 @@ String _render(String content, Map<String, String> keywords,
         ));
 
 void main() {
+  test('Risu units and sentinel are converted once, even after native save', () {
+    final params=ChatPrompt.fromJson(_convert({
+      'temperature':80,'PresensePenalty':70,'frequencyPenalty':-1,
+      'top_p':0.9,'maxContext':4096,
+    })).parameters!;
+    expect(params.temperature,0.8);
+    expect(params.presencePenalty,0.7);
+    expect(params.frequencyPenalty,-0.01);
+    expect(params.topP,0.9);
+    expect(PromptParameters.fromJson(params.toJson()).temperature,0.8);
+    expect(_convert({
+      for(final k in ['top_p','top_k','frequencyPenalty','presencePenalty','temperature','maxContext','maxResponse']) k:-1000,
+    })['parameters'],{'userMessageInChatHistory':true});
+  });
   group('preset toggles', () {
     final converted = _convert({
       'promptTemplate': [
@@ -128,7 +142,7 @@ void main() {
           {'type': 'plain', 'role': 'system', 'text': '{{main_prompt}}/{{jb}}{{position::pt}}'},
         ],
       });
-      expect(items.first['content'], 'MAIN/JB');
+      expect(items.first['content'], 'MAIN/JB{{position::pt}}');
     });
   });
 

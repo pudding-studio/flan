@@ -6,9 +6,7 @@ import '../../models/prompt/chat_prompt.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/file_transfer.dart';
 import '../../services/default_seeder_service.dart';
-import '../../utils/silly_tavern_preset_converter.dart';
-import '../../utils/risu_preset_converter.dart';
-import '../../utils/risup_binary_decoder.dart';
+import '../../utils/preset_file.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../widgets/common/common_fab.dart';
 import '../../widgets/settings/settings_prompt_list_item.dart';
@@ -244,10 +242,23 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
 
   Future<void> _exportPrompt(ChatPrompt prompt) async {
     try {
+      final source = PresetFile.original(prompt);
+      var original = false;
+      if (source != null) {
+        final l10n = AppLocalizations.of(context);
+        final choice = await CommonDialog.showConfirmation(
+          context: context, title: l10n.commonExport,
+          content: l10n.compatPresetNote, confirmText: l10n.compatOriginalFormat,
+          cancelText: 'Flan JSON',
+        );
+        if (choice == null || !mounted) return;
+        original = choice;
+      }
       final jsonString = const JsonEncoder.withIndent('  ').convert(
-        await _promptJson(prompt),
+        original ? source : await _promptJson(prompt),
       );
-      final fileName = '${prompt.name}.json';
+      final suffix = original ? (source!['prompts'] != null ? '.st' : '.risu') : '';
+      final fileName = '${prompt.name}$suffix.json';
 
       final target = await FileTransfer.save(fileName, utf8.encode(jsonString));
       if (mounted && target != null) {
@@ -270,35 +281,30 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
     try {
       final file = await FileTransfer.pick();
       if (!mounted || file == null) return;
-      final originalName = file.name;
-      final lowerName = originalName.toLowerCase();
-      final bytes = file.bytes;
-
-      Map<String, dynamic> jsonData;
-      if (lowerName.endsWith('.risup')) {
-        jsonData = await RisupBinaryDecoder.decode(bytes);
-      } else {
-        jsonData =
-            jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      final normalizedData = await PresetFile.read(file.name, file.bytes);
+      if (!mounted) return;
+      if (normalizedData == null) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).compatUnsupportedPreset,
+        );
+        return;
       }
 
-      final Map<String, dynamic> normalizedData;
-      final fileName = originalName
-          .replaceAll(RegExp(r'\.(risup|risupreset|json)$', caseSensitive: false), '');
-      if (SillyTavernPresetConverter.isSillyTavernPreset(jsonData)) {
-        normalizedData = SillyTavernPresetConverter.convertToNativeFormat(
-          jsonData,
-          fileName: fileName,
+      final warning = PresetFile.warnings(normalizedData);
+      if (warning.triggers || warning.macros.isNotEmpty) {
+        final l10n = AppLocalizations.of(context);
+        final proceed = await CommonDialog.showConfirmation(
+          context: context,
+          title: l10n.characterImport,
+          content: [
+            if (warning.triggers) l10n.compatTriggerNotice,
+            if (warning.macros.isNotEmpty) l10n.compatMacroWarning,
+            if (warning.macros.isNotEmpty) warning.macros.join(', '),
+          ].join('\n'),
         );
-      } else if (RisuPresetConverter.isRisuPreset(jsonData)) {
-        normalizedData = RisuPresetConverter.convertToNativeFormat(
-          jsonData,
-          fileName: fileName,
-        );
-      } else {
-        normalizedData = jsonData;
+        if (proceed != true || !mounted) return;
       }
-
       final prompt = ChatPrompt.fromJson(normalizedData);
       await _db.insertChatPromptFromJson(prompt, normalizedData);
 

@@ -185,6 +185,7 @@ class CharacterBook {
   List<String> keys;
   CharacterBookSecondaryKeyUsage secondaryKeyUsage;
   List<String> secondaryKeys;
+  final String? sourceData;
   int insertionOrder;
   String? content;
 
@@ -213,6 +214,7 @@ class CharacterBook {
     List<String>? keys,
     this.secondaryKeyUsage = CharacterBookSecondaryKeyUsage.disabled,
     List<String>? secondaryKeys,
+    this.sourceData,
     this.insertionOrder = 0,
     this.content,
     this.category = CharacterBookCategory.other,
@@ -255,6 +257,11 @@ class CharacterBook {
   /// [structuredData]의 특정 키 값을 안전하게 문자열로 추출.
   /// 레거시 평문 content가 other.setting으로 해석되어야 하는 경우도 처리.
   String getStructuredString(String key) {
+    // The body of an external entry can itself be a JSON example. Never
+    // reinterpret it as Flan's internal settings object during an edit.
+    if (sourceData != null && category == CharacterBookCategory.other && key == 'setting') {
+      return content ?? '';
+    }
     final data = structuredData;
     if (data.containsKey(key)) {
       final v = data[key];
@@ -270,6 +277,10 @@ class CharacterBook {
   /// 주어진 key-value 쌍을 [structuredData]에 저장하고 content를 재직렬화.
   /// 빈 문자열은 키 자체를 제거한다.
   void setStructuredString(String key, String value) {
+    if (sourceData != null && category == CharacterBookCategory.other && key == 'setting') {
+      content = value;
+      return;
+    }
     final data = Map<String, dynamic>.from(structuredData);
     // First migration of legacy plain text: preserve it as 'setting' so it
     // doesn't silently disappear when the user edits another field first.
@@ -353,6 +364,24 @@ class CharacterBook {
   // ==================== 직렬화 ====================
 
   // DB에서 읽어올 때 사용
+  // Legacy rows are comma-separated. A regex can contain a literal comma.
+  static List<String> _decodeKeys(String? text) {
+    if (text == null || text.isEmpty) return [];
+    if (text.startsWith('["')) {
+      try {
+        final value = jsonDecode(text);
+        if (value is List) return value.whereType<String>().toList();
+      } on FormatException {
+        // Fall through to a legacy key which starts with a bracket.
+      }
+    }
+    return text.split(',').where((e) => e.isNotEmpty).toList();
+  }
+
+  static String _encodeKeys(List<String> keys) =>
+      keys.any((k) => k.contains(',') || k.startsWith('["'))
+          ? jsonEncode(keys) : keys.join(',');
+
   factory CharacterBook.fromMap(Map<String, dynamic> map) {
     return CharacterBook(
       id: map['id'] as int?,
@@ -365,12 +394,13 @@ class CharacterBook {
         (e) => e.name == (map['enabled'] as String),
         orElse: () => CharacterBookActivationCondition.disabled,
       ),
-      keys: (map['keys'] as String?)?.split(',').where((e) => e.isNotEmpty).toList() ?? [],
+      keys: _decodeKeys(map['keys'] as String?),
       secondaryKeyUsage: CharacterBookSecondaryKeyUsage.values.firstWhere(
         (e) => e.name == (map['key_condition'] as String? ?? 'disabled'),
         orElse: () => CharacterBookSecondaryKeyUsage.disabled,
       ),
-      secondaryKeys: (map['secondary_keys'] as String?)?.split(',').where((e) => e.isNotEmpty).toList() ?? [],
+      secondaryKeys: _decodeKeys(map['secondary_keys'] as String?),
+      sourceData: map['source_data'] as String?,
       insertionOrder: map['insertion_order'] as int? ?? 0,
       content: map['content'] as String?,
       category: CharacterBookCategory.values.firstWhere(
@@ -392,9 +422,10 @@ class CharacterBook {
       'order': order,
       'is_expanded': isExpanded ? 1 : 0,
       'enabled': enabled.name,
-      'keys': keys.join(','),
+      'keys': _encodeKeys(keys),
       'key_condition': secondaryKeyUsage.name,
-      'secondary_keys': secondaryKeys.join(','),
+      'secondary_keys': _encodeKeys(secondaryKeys),
+      'source_data': sourceData,
       'insertion_order': insertionOrder,
       'content': content,
       'category': category.name,
@@ -432,6 +463,7 @@ class CharacterBook {
       keys: keys ?? this.keys,
       secondaryKeyUsage: secondaryKeyUsage ?? this.secondaryKeyUsage,
       secondaryKeys: secondaryKeys ?? this.secondaryKeys,
+      sourceData: sourceData,
       insertionOrder: insertionOrder ?? this.insertionOrder,
       content: content ?? this.content,
       category: category ?? this.category,
@@ -453,6 +485,7 @@ class CharacterBook {
       'keys': keys,
       'secondaryKeyUsage': secondaryKeyUsage.name,
       'secondaryKeys': secondaryKeys,
+      if (sourceData != null) 'sourceData': sourceData,
       'insertionOrder': insertionOrder,
       'content': content,
       'category': category.name,
@@ -486,6 +519,7 @@ class CharacterBook {
               ?.map((e) => e as String)
               .toList() ??
           [],
+      sourceData: json['sourceData'] as String?,
       insertionOrder: json['insertionOrder'] as int? ?? 0,
       content: json['content'] as String?,
       category: CharacterBookCategory.values.firstWhere(

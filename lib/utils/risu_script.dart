@@ -4,12 +4,17 @@ import 'dart:convert';
 /// controls. There is no host-language eval, browser, filesystem or FFI.
 /// One invocation edits a private copy and commits only on success.
 class RisuScript {
+  final _assignments = <String,List<Map>>{};
   final _functions = <String, _Function>{};
   final Map<String, String> defaults;
   static final identifier = RegExp(r'^[A-Za-z_][A-Za-z_0-9]{0,79}$');
 
   RisuScript(this.defaults, Iterable<Map> sources) {
     for (final source in sources) {
+      if(source['type']=='v2SetVar' && source['event'] is String){
+        _assignments.putIfAbsent(source['event'],()=>[]).add(source);
+        continue;
+      }
       final code = source['code'];
       if (code is! String || code.length > 131072) continue;
       final lua = source['type'] == 'triggerlua';
@@ -21,7 +26,7 @@ class RisuScript {
     }
   }
 
-  bool contains(String name) => _functions.containsKey(name);
+  bool contains(String name) => _functions.containsKey(name) || _assignments.containsKey(name);
 
   /// Only named calls or bounded, local click handlers are accepted.
   Map<String, String>? run(
@@ -39,7 +44,20 @@ class RisuScript {
         _Frame(vm, _Function(false, [], body), const []).run();
       } else {
         if (!identifier.hasMatch(action) || !contains(action)) return null;
-        vm.call(action, [0, message]);
+        if(_functions.containsKey(action)) vm.call(action, [0, message]);
+        for(final e in _assignments[action]??const <Map>[]){
+          final key=e['var'] as String;
+          final value=e['value'] as String;
+          if(e['operator']=='='){vm.vars[key]=value;continue;}
+          final a=num.tryParse(vm.vars[key]??defaults[key]??'0');
+          final b=num.tryParse(value);
+          if(a==null||b==null)return null;
+          final result=switch(e['operator']){
+            '+='=>a+b,'-='=>a-b,'*='=>a*b,'/='=>a/b,_=>double.nan
+          };
+          if(!result.isFinite)return null;
+          vm.vars[key]=result.toString();
+        }
       }
       return vm.vars;
     } on Object {

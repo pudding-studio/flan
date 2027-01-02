@@ -53,6 +53,13 @@ class RisuPresetConverter {
       'supportedModel': 'ALL',
       'parameters': _extractParameters(risuJson),
       'standaloneItems': items,
+      'sourceData':jsonEncode({
+        'kind':'risu',
+        'original':{
+          for(final k in const ['name','mainPrompt','globalNote','jailbreak','promptTemplate','formatingOrder','promptSettings','templateDefaultVariables','customPromptTemplateToggle','temperature','PresensePenalty','presencePenalty','frequencyPenalty','top_p','top_k','maxResponse','maxContext'])
+            if(risuJson.containsKey(k)) k:risuJson[k],
+        },
+      }),
       if (conditions.isNotEmpty) ...{
         'conditions': conditions.toJson(),
         'conditionPresets': [conditions.defaultPresetJson()],
@@ -63,31 +70,27 @@ class RisuPresetConverter {
   static Map<String, dynamic> _extractParameters(Map<String, dynamic> j) {
     final params = <String, dynamic>{};
 
-    final temperature = j['temperature'];
-    if (temperature is num) params['temperature'] = temperature.toDouble();
+    // Only the Risu preset uses hundredths, including integer 1 and -1.
+    // Values in Flan's own saved format never pass through this converter.
+    void scaled(String name, Object? value) {
+      if (value is num && value != -1000) {
+        params[name] = value / 100;
+      }
+    }
 
+    scaled('temperature', j['temperature']);
+    scaled('presencePenalty', j['PresensePenalty'] ?? j['presencePenalty']);
+    scaled('frequencyPenalty', j['frequencyPenalty']);
     final topP = j['top_p'];
-    if (topP is num) params['topP'] = topP.toDouble();
-
-    final topK = j['top_k'];
-    if (topK is num && topK.toInt() > 0) params['topK'] = topK.toInt();
-
-    // Risu keeps a typo in the field name: `PresensePenalty`.
-    final presPenalty = j['PresensePenalty'] ?? j['presencePenalty'];
-    if (presPenalty is num) {
-      params['presencePenalty'] = presPenalty.toDouble();
+    if (topP is num && topP != -1000) params['topP'] = topP.toDouble();
+    for (final pair in const {
+      'top_k': 'topK',
+      'maxResponse': 'maxOutputTokens',
+      'maxContext': 'maxInputTokens',
+    }.entries) {
+      final value = j[pair.key];
+      if (value is num && value > 0) params[pair.value] = value.toInt();
     }
-
-    final freqPenalty = j['frequencyPenalty'];
-    if (freqPenalty is num) {
-      params['frequencyPenalty'] = freqPenalty.toDouble();
-    }
-
-    final maxResponse = j['maxResponse'];
-    if (maxResponse is num) params['maxOutputTokens'] = maxResponse.toInt();
-
-    final maxContext = j['maxContext'];
-    if (maxContext is num) params['maxInputTokens'] = maxContext.toInt();
 
     // RisuAI sends the new message as part of the chat history.
     params['userMessageInChatHistory'] = true;
@@ -266,8 +269,7 @@ class _Draft {
 class _RisuItemConverter {
   static const _startNewChat = '[Start a new chat]';
   static final _jbToggled = RegExp(r'\{\{\s*jbtoggled\s*\}\}', caseSensitive: false);
-  static final _positionToken =
-      RegExp(r'\{\{\s*position\s*::[^}]*\}\}', caseSensitive: false);
+  final _sources=<_Draft,int>{};
 
   final Map<String, dynamic> preset;
   final _RisuConditions conditions;
@@ -289,12 +291,16 @@ class _RisuItemConverter {
   List<_Draft> _fromTemplate(List<dynamic> template) {
     final drafts = <_Draft>[];
     var hasPostEverything = false;
-    for (final raw in template) {
+    for (var i=0;i<template.length;i++) {
+      final raw=template[i];
       if (raw is! Map) continue;
       final entry = raw.cast<String, dynamic>();
       final type = entry['type'] as String?;
       if (type == 'postEverything') hasPostEverything = true;
-      drafts.addAll(_templateItem(entry, type));
+      for(final draft in _templateItem(entry,type)){
+        _sources[draft]=i;
+        drafts.add(draft);
+      }
     }
     // RisuAI appends a post-everything slot when the template has none.
     if (!hasPostEverything) drafts.addAll(_postEverything(null));
@@ -515,6 +521,13 @@ class _RisuItemConverter {
         'chatSettingMode': 'basic',
         'chatRangeType': 'recent',
         ...draft.extra,
+        'sourceData': jsonEncode({
+            if (_sources.containsKey(draft)) 'index':_sources[draft] else 'generated':true,
+            'initialRole':asUserTurn ? PromptRole.user.name : draft.role,
+            if (draft.role=='chat') 'window':draft.extra,
+            if (draft.role!='chat') 'initial':content,
+          }),
+
       });
       if (!isSystem) conversationStarted = true;
     }
@@ -588,11 +601,10 @@ class _RisuItemConverter {
   }
 
   /// RisuAI's `{{mainprompt}}` / `{{jb}}` / `{{globalnote}}` read the
-  /// preset's own texts, which only exist at import time; lorebook
-  /// `{{position::…}}` anchors have no native equivalent.
+  /// preset's own texts. Named lorebook anchors resolve at send time.
   String _inlinePresetTexts(String text) {
     String read(String field) => (preset[field] as String?) ?? '';
-    return text.replaceAll(_positionToken, '').replaceAllMapped(
+    return text.replaceAllMapped(
       RegExp(
         r'\{\{\s*(main_?prompt|system_?prompt|jb|jailbreak|global_?note|system_?note|ujb)\s*\}\}',
         caseSensitive: false,

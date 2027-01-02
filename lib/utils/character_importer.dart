@@ -11,9 +11,12 @@ import '../models/character/cover_image.dart';
 import '../services/character_bundle.dart';
 import '../services/flan_character_file.dart';
 import 'character_card_parser.dart';
+import 'card_rules.dart';
+import 'card_fields.dart';
 import 'character_image_storage.dart';
 import 'common_dialog.dart';
 import 'file_transfer.dart';
+import 'lorebook_codec.dart';
 import 'risu_display.dart';
 
 class CharacterImporter {
@@ -31,12 +34,26 @@ class CharacterImporter {
               child: Center(child: CircularProgressIndicator()),
             ),
       );
+      late CharacterBundle bundle;
+      var unsupported = false;
       try {
-        final bundle = await read(
+        bundle = await read(
           file.name,
           file.bytes,
           l10n.characterCoverDefault,
         );
+        final rules = CardRules(bundle.character);
+        final ext = asObject(bundle.character.cardFields['extensions']);
+        unsupported = rules.skipped > 0 ||
+            RisuDisplay.hasUnsupportedEffects(asObject(ext['risuai'])['triggerscript']);
+        if (rules.hasRules && context.mounted) {
+          final approved = await CommonDialog.showConfirmation(
+            context: context,
+            title: l10n.compatRegexTitle,
+            content: l10n.compatRegexNote,
+          );
+          bundle = bundle.withCharacter(CardRules.approval(bundle.character, approved == true));
+        }
         await saveImport(bundle);
       } finally {
         if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
@@ -44,7 +61,12 @@ class CharacterImporter {
       if (context.mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message: l10n.characterImportSuccess,
+          message: [
+            l10n.characterImportSuccess,
+            if (unsupported) l10n.compatSkippedRules,
+            if (bundle.invalidEntries.isNotEmpty)
+              l10n.compatSkippedEntries(bundle.invalidEntries.join(', ')),
+          ].join('\n'),
         );
       }
       return true;
@@ -101,6 +123,11 @@ class CharacterImporter {
     }
   }
 
+  static CharacterBundle _resetApproval(CharacterBundle bundle) {
+    if (!bundle.character.cardFields.containsKey('_flanRulesApproved')) return bundle;
+    return bundle.withCharacter(CardRules.approval(bundle.character, false));
+  }
+
   static Future<CharacterBundle> read(
     String name,
     Uint8List bytes,
@@ -110,14 +137,14 @@ class CharacterImporter {
     final Map<String, dynamic> data;
     Uint8List? Function(String)? readArchiveFile;
     Map<String, Uint8List>? pngAssets;
-    List? moduleRules, moduleTriggers;
+    List? moduleRules, moduleTriggers, moduleLore;
     switch (extension) {
       case '.flan':
-        return FlanCharacterFile.decode(bytes);
+        return _resetApproval(FlanCharacterFile.decode(bytes));
       case '.json':
-        data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        data = CharacterCardParser.normalize(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
         if (data['format'] == 'flan_v1') {
-          return FlanCharacterFile.fromJson(data);
+          return _resetApproval(FlanCharacterFile.fromJson(data));
         }
         if (!{'chara_card_v2', 'chara_card_v3'}.contains(data['spec'])) {
           throw const FormatException('Unsupported character card');
@@ -127,7 +154,7 @@ class CharacterImporter {
         if (metadata == null) {
           throw const FormatException('Missing PNG character metadata');
         }
-        data = metadata;
+        data = CharacterCardParser.normalize(metadata);
         pngAssets = CharacterCardParser.extractPngAssetChunks(bytes);
       case '.charx':
         final archive = FlanCharacterFile.openArchive(bytes);
@@ -138,6 +165,7 @@ class CharacterImporter {
         final module = archive.findFile('module.risum');
         if (module != null && module.size <= 4 * 1024 * 1024) {
           final parsed = await RisuDisplay.readModule(module.content);
+          if (parsed?['lorebook'] is List) moduleLore = parsed!['lorebook'];
           if (parsed?['regex'] is List) moduleRules = parsed!['regex'];
           if (parsed?['trigger'] is List) moduleTriggers = parsed!['trigger'];
         }
@@ -158,7 +186,10 @@ class CharacterImporter {
       data, moduleRules: moduleRules, moduleTriggers: moduleTriggers,
     );
     final scenarios = CharacterCardParser.parseStartScenarios(data, 0);
-    final books = CharacterCardParser.parseCharacterBooks(data, 0);
+    final invalid=<int>[];
+    final books = moduleLore?.isNotEmpty == true
+        ? LorebookCodec.read(moduleLore,0,risu:true,invalid:invalid)
+        : CharacterCardParser.parseCharacterBooks(data, 0,invalid:invalid);
     final images = [
       ...await CharacterCardParser.parseAssets(
         data,
@@ -174,7 +205,7 @@ class CharacterImporter {
         character.name,
         p.posix.basenameWithoutExtension(name),
         'png',
-        bytes,
+        CharacterCardParser.cleanCardImage(bytes),
       );
       images.add(
         CoverImage(
@@ -190,6 +221,7 @@ class CharacterImporter {
       character: character,
       startScenarios: scenarios,
       standaloneCharacterBooks: books,
+      invalidEntries: invalid,
       images: images,
     );
   }

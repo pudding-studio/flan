@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
 import 'chat_defaults.dart';
+import 'module_library.dart';
 import 'trash_schema.dart';
 import 'generation_destination.dart';
 import 'risu_state.dart';
@@ -42,7 +43,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 75;
+  static const schemaVersion = 77;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -154,6 +155,13 @@ class DatabaseHelper {
     (table: 'community_posts', column: 'favorite_used', def: 'INTEGER NOT NULL DEFAULT 0'),
     (table: 'characters', column: 'emotion_mode', def: "TEXT NOT NULL DEFAULT 'none'"),
     (table: 'characters', column: 'emotion_instructions', def: 'TEXT'),
+    (table: 'characters', column: 'source_data', def: 'TEXT'),
+    (table: 'character_books', column: 'source_data', def: 'TEXT'),
+    (table: 'cover_images', column: 'source_data', def: 'TEXT'),
+    (table: 'chat_prompts', column: 'source_data', def: 'TEXT'),
+    (table: 'prompt_items', column: 'source_data', def: 'TEXT'),
+    (table: 'chat_messages', column: 'source_data', def: 'TEXT'),
+    (table: 'chat_rooms', column: 'source_data', def: 'TEXT'),
     (table: 'characters', column: 'risu_display', def: 'TEXT'),
     (table: 'characters', column: 'last_chat_settings', def: 'TEXT'),
     (table: 'chat_messages', column: 'emotion', def: 'TEXT'),
@@ -173,6 +181,7 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE characters (
+        source_data TEXT,
         id $idType,
         name $textType,
         nickname $textTypeNullable,
@@ -210,6 +219,7 @@ class DatabaseHelper {
     // 캐릭터 북 테이블
     await db.execute('''
       CREATE TABLE character_books (
+        source_data TEXT,
         id $idType,
         character_id $intType,
         folder_id INTEGER,
@@ -260,6 +270,7 @@ class DatabaseHelper {
     // 표지 이미지 테이블
     await db.execute('''
       CREATE TABLE cover_images (
+        source_data TEXT,
         id $idType,
         character_id $intType,
         name $textType,
@@ -303,6 +314,7 @@ class DatabaseHelper {
     // 채팅 프롬프트 테이블
     await db.execute('''
       CREATE TABLE chat_prompts (
+        source_data TEXT,
         id $idType,
         name $textType,
         description $textTypeNullable,
@@ -334,6 +346,7 @@ class DatabaseHelper {
     // 프롬프트 항목 테이블
     await db.execute('''
       CREATE TABLE prompt_items (
+        source_data TEXT,
         id $idType,
         chat_prompt_id $intType,
         folder_id INTEGER,
@@ -466,6 +479,8 @@ class DatabaseHelper {
     // 채팅방 테이블
     await db.execute('''
       CREATE TABLE chat_rooms (
+        module_ids TEXT,
+        source_data TEXT,
         id $idType,
         branch_parent_id INTEGER,
         branch_message_id INTEGER,
@@ -502,6 +517,7 @@ class DatabaseHelper {
     // 채팅 메시지 테이블
     await db.execute('''
       CREATE TABLE chat_messages (
+        source_data TEXT,
         id $idType,
         chat_room_id $intType,
         role $textType,
@@ -772,6 +788,7 @@ class DatabaseHelper {
       )
     ''');
     await _createSharedPrompts(db);
+    await ModuleLibrary.create(db);
     await TrashSchema.create(db);
   }
 
@@ -1799,6 +1816,19 @@ class DatabaseHelper {
       await _ensureColumn(db, 'trash_characters', 'last_chat_settings', 'TEXT');
       await ChatDefaults.backfill(db);
     }
+    if (oldVersion < 77) {
+      await ModuleLibrary.create(db);
+      await _ensureColumn(db, 'chat_rooms', 'module_ids', 'TEXT');
+      await _ensureColumn(db, 'trash_chat_rooms', 'module_ids', 'TEXT');
+    }
+    if (oldVersion < 76) {
+      for (final entry in _migratedColumns.where((e) => e.column == 'source_data')) {
+        await _ensureColumn(db, entry.table, entry.column, entry.def);
+        if (TrashSchema.tables.contains(entry.table)) {
+          await _ensureColumn(db, 'trash_${entry.table}', entry.column, entry.def);
+        }
+      }
+    }
   }
 
   // ==================== 캐릭터 CRUD ====================
@@ -2217,7 +2247,7 @@ class DatabaseHelper {
     final result = await db.query(
       'cover_images',
       columns: includeBytes ? null : [
-        'id', 'character_id', 'name', '`order`', 'path', 'image_type',
+        'id', 'character_id', 'name', '`order`', 'path', 'image_type', 'source_data',
       ],
       where: "character_id = ? AND image_type = 'additional'",
       whereArgs: [characterId],
@@ -2228,7 +2258,7 @@ class DatabaseHelper {
 
   Future<List<CoverImage>> readCardMedia(int characterId, {bool includeBytes = true}) async {
     final rows = await (await database).query('cover_images',
-      columns: includeBytes ? null : ['id', 'character_id', 'name', '`order`', 'path', 'image_type'],
+      columns: includeBytes ? null : ['id', 'character_id', 'name', '`order`', 'path', 'image_type', 'source_data'],
       where: "character_id = ? AND image_type IN ('audio','video')",
       whereArgs: [characterId],
       orderBy: '`order` ASC',

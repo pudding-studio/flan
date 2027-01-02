@@ -10,6 +10,8 @@ import '../models/character/cover_image.dart';
 import '../models/character/emotion_mode.dart';
 import '../utils/character_image_storage.dart';
 import 'risu_display.dart';
+import 'card_fields.dart';
+import 'lorebook_codec.dart';
 import 'risu_media.dart';
 
 class CharacterCardParser {
@@ -108,7 +110,7 @@ class CharacterCardParser {
           int nullIndex = data.indexOf(0);
           if (nullIndex != -1) {
             final chunkKeyword = String.fromCharCodes(data.sublist(0, nullIndex));
-            if (chunkKeyword == keyword) {
+            if (chunkKeyword.toLowerCase() == keyword) {
               return String.fromCharCodes(data.sublist(nullIndex + 1));
             }
           }
@@ -139,7 +141,7 @@ class CharacterCardParser {
         tags = (data['tags'] as List).map((e) => e.toString()).toList();
       }
 
-      final description = _buildDescription(data);
+      final description = data['description'] as String?;
 
       // V3: nickname 필드 추출
       String? nickname;
@@ -155,6 +157,7 @@ class CharacterCardParser {
         creatorNotes: data['creator_notes'] as String?,
         tags: tags,
         description: description,
+        sourceData: retainCardFields(data,rules:moduleRules,triggers:moduleTriggers),
         isDraft: false,
         emotionMode: emotionMode,
         emotionInstructions: emotionInstructions,
@@ -203,32 +206,11 @@ class CharacterCardParser {
     return (mode, custom ? instructions : null);
   }
 
-  /// Character Card V2 data 필드들을 description에 태그로 구분하여 합칩니다
-  static String? _buildDescription(Map<String, dynamic> data) {
-    final parts = <String>[];
-
-    final baseDescription = (data['description'] as String?)?.trim() ?? '';
-    if (baseDescription.isNotEmpty) {
-      parts.add(baseDescription);
+  static JsonMap normalize(JsonMap card) {
+    if (card['spec'] == null && const ['name','description','personality','scenario','first_mes','mes_example'].every((key) => card[key] is String)) {
+      return {'spec':'chara_card_v2','spec_version':'2.0','data':card};
     }
-
-    const tagFields = [
-      'scenario',
-      'personality',
-      'mes_example',
-      'system_prompt',
-      'post_history_instructions',
-    ];
-
-    for (final field in tagFields) {
-      final value = (data[field] as String?)?.trim() ?? '';
-      if (value.isNotEmpty) {
-        parts.add('<$field>\n$value\n</$field>');
-      }
-    }
-
-    if (parts.isEmpty) return null;
-    return parts.join('\n\n');
+    return card;
   }
 
   /// Character Card V2/V3에서 personas를 추출합니다
@@ -244,7 +226,7 @@ class CharacterCardParser {
       final data = cardData['data'] as Map<String, dynamic>;
       final firstMessage = data['first_mes'] as String?;
       final alternateGreetings = data['alternate_greetings'] as List?;
-      final groupOnlyGreetings = data['group_only_greetings'] as List?;
+
 
       final scenarios = <StartScenario>[];
       int order = 0;
@@ -273,21 +255,6 @@ class CharacterCardParser {
         }
       }
 
-      // V3: group_only_greetings도 시나리오로 변환
-      if (groupOnlyGreetings != null) {
-        for (var greeting in groupOnlyGreetings) {
-          if (greeting is String && greeting.isNotEmpty) {
-            scenarios.add(StartScenario(
-              characterId: characterId,
-              name: '그룹 시작설정 ${order + 1}',
-              order: order++,
-              startSetting: null,
-              startMessage: greeting,
-            ));
-          }
-        }
-      }
-
       return scenarios;
     } catch (e) {
       // Ignore parse errors
@@ -298,53 +265,9 @@ class CharacterCardParser {
 
   /// Character Card V2/V3에서 character books를 추출합니다
   static List<CharacterBook> parseCharacterBooks(
-      Map<String, dynamic> cardData, int characterId) {
-    try {
-      final data = cardData['data'] as Map<String, dynamic>;
-      final characterBook = data['character_book'] as Map<String, dynamic>?;
+      JsonMap cardData,int characterId,{List<int>? invalid}) =>
+      LorebookCodec.read(asObject(asObject(cardData['data'])['character_book'])['entries'],characterId,invalid:invalid);
 
-      if (characterBook != null) {
-        final entries = characterBook['entries'] as List?;
-        if (entries != null) {
-          return entries.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final item = entry.value as Map<String, dynamic>;
-
-            // V3: constant 필드가 true이면 항상 활성화
-            final isConstant = item['constant'] as bool? ?? false;
-            final isEnabled = item['enabled'] as bool? ?? false;
-
-            CharacterBookActivationCondition condition;
-            if (isConstant) {
-              condition = CharacterBookActivationCondition.enabled;
-            } else if (isEnabled) {
-              condition = CharacterBookActivationCondition.keyBased;
-            } else {
-              condition = CharacterBookActivationCondition.disabled;
-            }
-
-            return CharacterBook(
-              characterId: characterId,
-              name: item['name'] as String? ?? 'CharacterBook ${idx + 1}',
-              order: idx,
-              content: item['content'] as String?,
-              keys: (item['keys'] as List?)
-                  ?.map((k) => k.toString())
-                  .toList() ?? [],
-              enabled: condition,
-              insertionOrder: item['insertion_order'] as int? ?? 0,
-            );
-          }).toList();
-        }
-      }
-    } catch (e) {
-      // Ignore parse errors
-    }
-
-    return [];
-  }
-
-  /// Resolve embedded V3 assets and the equivalent RisuAI V2 tuples.
   static Future<List<CoverImage>> parseAssets(
     Map<String, dynamic> cardData,
     int characterId,
@@ -370,6 +293,7 @@ class CharacterCardParser {
       var type = switch (asset['type']) {
         'icon' => 'cover',
         'emotion' => 'emotion',
+        'background' => 'background',
         _ => 'additional',
       };
       try {
@@ -423,11 +347,18 @@ class CharacterCardParser {
           order: order,
           path: stored.path,
           imageData: stored.bytes,
+          sourceData: asset['type'] as String?,
           imageType: type,
         ));
       } catch (_) {
         // A malformed optional asset must not discard its valid siblings.
       }
+    }
+    final main=images.indexWhere((image)=>image.imageType=='cover' && image.name.toLowerCase()=='main');
+    if(main>0) {
+      images.insert(0,images.removeAt(main));
+      var order=0;
+      for(final image in images.where((i)=>i.imageType=='cover')) { image.order=order++; }
     }
     return images;
   }
@@ -450,11 +381,14 @@ class CharacterCardParser {
     }
   }
 
+  static String _iconName(String name,int index) => index==0 ? 'main' : name.toLowerCase()=='main' ? 'icon_$index':name;
+
   static String _cardAssetType(String imageType) => switch (imageType) {
         'cover' => 'icon',
         'emotion' => 'emotion',
         'additional' || 'audio' || 'video' => 'x-risu-asset',
-        _ => 'background',
+        'background' => 'background',
+        _ => imageType,
       };
 
   /// RisuAI's emotion settings for an exported card.
@@ -531,42 +465,38 @@ class CharacterCardParser {
           }).where((msg) => msg.isNotEmpty).toList()
         : <String>[];
 
+    final source=character.cardFields;
+    final ext={...asObject(source['extensions'])};
+    if (textList(source['group_only_greetings']).isNotEmpty) {
+      ext['flan_group_only_greetings']=textList(source['group_only_greetings']);
+    }
+    final risu={...RisuDisplay.extension(character.risuDisplay),...asObject(ext['risuai'])};
+    if (character.emotionMode!=EmotionMode.none) {
+      final emotion=_risuEmotionExtension(character);
+      final old=asObject(risu['newGenData']);
+      risu.addAll(emotion);
+      risu['newGenData']={...asObject(emotion['newGenData']),...old,'emotionInstructions':emotion['newGenData']['emotionInstructions']};
+    }
+    if(risu.isNotEmpty) ext['risuai']=risu;
+    final book=asObject(source['character_book']);
     return {
-      'spec': 'chara_card_v2',
-      'spec_version': '2.0',
-      'data': {
-        'name': character.name,
-        'description': character.description ?? '',
-        'personality': '',
-        'scenario': '',
-        'first_mes': firstMessage,
-        'mes_example': '',
-        'creator_notes': character.creatorNotes ?? '',
-        'system_prompt': '',
-        'post_history_instructions': '',
-        'alternate_greetings': alternateGreetings,
-        'character_book': characterBooks != null && characterBooks.isNotEmpty
-            ? {
-                'entries': characterBooks.map((cb) => {
-                  'keys': cb.keys,
-                  'content': cb.content ?? '',
-                  'extensions': {},
-                  'enabled': cb.enabled != CharacterBookActivationCondition.disabled,
-                  'insertion_order': cb.insertionOrder,
-                  'name': cb.name,
-                }).toList(),
-              }
-            : null,
-        'tags': character.tags,
-        'creator': '',
-        'character_version': '',
-        'extensions': {
-          if (character.emotionMode != EmotionMode.none || character.risuDisplay != null)
-            'risuai': {
-              ...RisuDisplay.extension(character.risuDisplay),
-              if (character.emotionMode != EmotionMode.none) ..._risuEmotionExtension(character),
-            },
-        },
+      'spec':'chara_card_v2',
+      'spec_version':'2.0',
+      'data':<String,dynamic>{
+        'name':character.name,
+        'description':character.description??'',
+        for(final field in ['personality','scenario','mes_example','system_prompt','post_history_instructions','creator','character_version'])
+          field:textValue(source[field]),
+        'creator_notes':character.creatorNotes??'',
+        'first_mes':firstMessage,
+        'alternate_greetings':alternateGreetings,
+        if (book.isNotEmpty || characterBooks?.isNotEmpty==true)
+          'character_book':{
+            ...book,'extensions':asObject(book['extensions']),
+            'entries':LorebookCodec.write(characterBooks??[]),
+          },
+        'tags':character.tags,
+        'extensions':ext,
       },
     };
   }
@@ -585,23 +515,18 @@ class CharacterCardParser {
       characterBooks: characterBooks,
     );
 
-    final data = v2['data'] as Map<String, dynamic>;
-
-    // V3 필드 추가
-    data['nickname'] = character.nickname ?? '';
-    data['group_only_greetings'] = <String>[];
-    data['creation_date'] = (character.createdAt.millisecondsSinceEpoch ~/ 1000);
-    data['modification_date'] = (character.updatedAt.millisecondsSinceEpoch ~/ 1000);
-
-    // character_book entries에 V3 필드 추가
-    if (data['character_book'] != null) {
-      final entries = (data['character_book'] as Map<String, dynamic>)['entries'] as List;
-      for (final entry in entries) {
-        final e = entry as Map<String, dynamic>;
-        e['use_regex'] = false;
-        e['constant'] = false;
-      }
-    }
+    final original=character.cardFields
+      ..remove('_flanRulesApproved')
+      ..remove('_flanModules');
+    asObject(v2['data']['extensions']).remove('flan_group_only_greetings');
+    final data=<String,dynamic>{
+      ...original,
+      ...asObject(v2['data']),
+      'nickname':character.nickname??'',
+      'group_only_greetings':textList(original['group_only_greetings']),
+      'creation_date':original['creation_date']??character.createdAt.millisecondsSinceEpoch~/1000,
+      'modification_date':character.updatedAt.millisecondsSinceEpoch~/1000,
+    };
 
     return {
       'spec': 'chara_card_v3',
@@ -627,11 +552,12 @@ class CharacterCardParser {
 
     if (imageAssets != null && imageAssets.isNotEmpty) {
       final data = v3['data'] as Map<String, dynamic>;
+      var covers=0;
       data['assets'] = imageAssets.map((asset) {
         return {
           'type': _cardAssetType(asset.imageType),
           'uri': 'data:${asset.mimeType};base64,${base64.encode(asset.bytes)}',
-          'name': asset.name,
+          'name': asset.imageType=='cover' ? _iconName(asset.name,covers++) : asset.name,
           'ext': mimeToExt(asset.mimeType),
         };
       }).toList();
@@ -658,6 +584,7 @@ class CharacterCardParser {
 
     if (assetFiles != null && assetFiles.isNotEmpty) {
       final data = v3['data'] as Map<String, dynamic>;
+      var covers=0;
       data['assets'] = assetFiles.map((asset) {
         final fileName = asset.filename.split('/').last;
         final dotIdx = fileName.lastIndexOf('.');
@@ -666,7 +593,7 @@ class CharacterCardParser {
         return {
           'type': _cardAssetType(asset.imageType),
           'uri': 'embeded://assets/${asset.filename}',
-          'name': baseName,
+          'name': asset.imageType=='cover' ? _iconName(baseName,covers++) : baseName,
           'ext': ext,
         };
       }).toList();
@@ -733,6 +660,40 @@ class CharacterCardParser {
   static bool _isJpeg(Uint8List bytes) =>
       bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
 
+  /// Remove old cards and embedded assets without changing pixels or animation.
+  /// Data after IEND may also contain a previous export.
+  static Uint8List cleanCardImage(Uint8List bytes) {
+    if (!_isPng(bytes)) return bytes;
+    final output = BytesBuilder(copy: false);
+    final view = ByteData.sublistView(bytes);
+    var kept = 0;
+    var pos = 8;
+    while (pos + 12 <= bytes.length) {
+      final length = view.getUint32(pos);
+      final next = pos + 12 + length;
+      if (next > bytes.length) break;
+      final type = String.fromCharCodes(bytes, pos + 4, pos + 8);
+      if (const {'tEXt', 'iTXt', 'zTXt'}.contains(type)) {
+        final start = pos + 8;
+        final end = start + (length > 80 ? 80 : length);
+        var i = start;
+        while (i < end && bytes[i] != 0) { i++; }
+        final key = latin1.decode(Uint8List.sublistView(bytes, start, i)).toLowerCase();
+        if (key == 'chara' || key == 'ccv3' || key.startsWith('chara-ext-asset_')) {
+          output.add(Uint8List.sublistView(bytes, kept, pos));
+          kept = next;
+        }
+      }
+      if (type == 'IEND' && length == 0) {
+        if (kept == 0) return Uint8List.sublistView(bytes, 0, next);
+        output.add(Uint8List.sublistView(bytes, kept, next));
+        return output.takeBytes();
+      }
+      pos = next;
+    }
+    throw const FormatException('Incomplete PNG');
+  }
+
   /// PNG 이미지에 Character Card 메타데이터를 임베드합니다
   /// V3 형식일 경우 ccv3와 chara 두 청크를 모두 삽입합니다
   static Uint8List? embedMetadataInPng(
@@ -743,7 +704,7 @@ class CharacterCardParser {
       final base64Data = base64.encode(utf8Bytes);
 
       final spec = metadata['spec'] as String?;
-      Uint8List result = pngBytes;
+      Uint8List result = cleanCardImage(pngBytes);
 
       if (spec == 'chara_card_v3') {
         // V3: ccv3 청크 삽입
@@ -849,7 +810,7 @@ class CharacterCardParser {
       offset += 12 + length;
     }
 
-    if (iendOffset == -1) return pngBytes;
+    if (iendOffset == -1) throw const FormatException('Missing PNG end');
 
     final result = BytesBuilder();
     result.add(pngBytes.sublist(0, iendOffset));

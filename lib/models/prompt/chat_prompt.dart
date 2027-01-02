@@ -10,6 +10,7 @@ import 'prompt_regex_rule.dart';
 class ChatPrompt {
   final int? id;
   final String name;
+  final String? sourceData;
   final String? description;
   final String supportedModel;
   final PromptParameters? parameters;
@@ -24,6 +25,7 @@ class ChatPrompt {
   ChatPrompt({
     this.id,
     required this.name,
+    this.sourceData,
     this.description,
     String? supportedModel,
     this.parameters,
@@ -43,6 +45,7 @@ class ChatPrompt {
     return ChatPrompt(
       id: map['id'] as int?,
       name: map['name'] as String,
+      sourceData: map['source_data'] as String?,
       description: map['description'] as String?,
       supportedModel: map['supported_model'] as String? ?? 'ALL',
       parameters: map['parameters'] != null
@@ -61,6 +64,7 @@ class ChatPrompt {
     return {
       'id': id,
       'name': name,
+      'source_data': sourceData,
       'description': description,
       'supported_model': supportedModel,
       'parameters': parameters != null ? jsonEncode(parameters!.toJson()) : null,
@@ -76,6 +80,7 @@ class ChatPrompt {
   ChatPrompt copyWith({
     int? id,
     String? name,
+    String? sourceData,
     String? description,
     String? supportedModel,
     PromptParameters? parameters,
@@ -90,6 +95,7 @@ class ChatPrompt {
     return ChatPrompt(
       id: id ?? this.id,
       name: name ?? this.name,
+      sourceData: sourceData ?? this.sourceData,
       description: description ?? this.description,
       supportedModel: supportedModel ?? this.supportedModel,
       parameters: parameters ?? this.parameters,
@@ -112,6 +118,7 @@ class ChatPrompt {
   }) {
     return {
       'name': name,
+      if (sourceData != null) 'sourceData': sourceData,
       'description': description,
       'supportedModel': supportedModel,
       'useEnglishPrompt': useEnglishPrompt,
@@ -127,6 +134,7 @@ class ChatPrompt {
   factory ChatPrompt.fromJson(Map<String, dynamic> json) {
     return ChatPrompt(
       name: json['name'] as String,
+      sourceData: json['sourceData'] as String?,
       description: json['description'] as String?,
       supportedModel: json['supportedModel'] as String?,
       useEnglishPrompt: json['useEnglishPrompt'] as bool? ?? false,

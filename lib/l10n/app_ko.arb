@@ -791,7 +791,7 @@
   "characterExportFlanFormat": "Flan 형식",
   "characterExportFlanSubtitle": "이미지 + 앱 전용 데이터",
   "characterExportV2Card": "캐릭터카드 v2",
-  "characterExportV2Subtitle": "PNG — 일부 데이터 잘릴 수 있음",
+  "characterExportV2Subtitle": "PNG — 배경과 추가 표지는 제외되며 사용자 이미지는 일반 에셋으로 저장돼요.",
   "characterExportV3Card": "캐릭터카드 v3",
   "characterExportSuccessAndroid": "내보내기 완료: /storage/emulated/0/Download/{fileName}",
   "@characterExportSuccessAndroid": {
@@ -1812,5 +1812,53 @@
   "trashParent": "상위 항목을 먼저 복원해 주세요.",
   "trashError": "휴지통 작업에 실패했어요. 다시 시도해 주세요.",
   "trashExpires": "영구 삭제 예정",
-  "trashNameFallback": "제목 없음"
+  "trashNameFallback": "제목 없음",
+  "compatSkippedEntries": "본문이 잘못된 설정 항목을 건너뛰었어요. 항목 번호 {indices}",
+  "@compatSkippedEntries": {
+    "placeholders": {
+      "indices": {
+        "type": "String"
+      }
+    }
+  },
+  "compatLoreImported": "설정 {count}개를 가져왔어요.",
+  "@compatLoreImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compatUnsupportedPreset": "이 형식에서 사용할 프롬프트를 찾지 못했어요. 채팅 완성 프리셋을 선택해 주세요.",
+  "compatOriginalFormat": "원본 형식으로 내보내기",
+  "compatRegexTitle": "캐릭터 정규식 적용",
+  "compatRegexNote": "이 카드의 정규식이 표시할 내용이나 AI에 보낼 내용을 바꿀 수 있어요. 신뢰하는 제작자의 규칙만 적용해 주세요.",
+  "compatAddModule": "외부 모듈 가져오기",
+  "compatImportPersonas": "페르소나 가져오기",
+  "compatChatImport": "메시지 {count}개와 다른 답변 {variants}개를 가져옵니다. 화자와 선택된 답변을 유지해요.",
+  "@compatChatImport": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "variants": {
+        "type": "int"
+      }
+    }
+  },
+  "compatSkippedRules": "지원하지 않는 규칙은 실행하지 않고 원본에 보관했어요.",
+  "compatTriggerNotice": "이어쓰기 등 지원하지 않는 생성 조건은 일반 전송에서 제외돼요.",
+  "compatPresetNote": "원본 템플릿과 지원하는 설정을 내보내요. Flan 전용 조건·폴더와 외부 연결 정보는 제외돼요.",
+  "compatModules": "외부 모듈",
+  "compatPersonaCount": "페르소나 {count}개를 추가했어요.",
+  "@compatPersonaCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compatModuleNote": "이 채팅에서 선택한 모듈을 위에서부터 적용해요. 이미지와 지원하지 않는 스크립트는 제외돼요.",
+  "compatModuleRemove": "모든 채팅에서 이 모듈을 삭제할까요?",
+  "compatMacroWarning": "아래 매크로는 해석되지 않은 채 전송될 수 있어요."
 }

@@ -27,6 +27,7 @@ class Character {
   final String? emotionInstructions;
 
   /// Static Risu display rules, styles and defaults, separate from the prompt.
+  final String? sourceData;
   final String? risuDisplay;
 
   Character({
@@ -47,6 +48,7 @@ class Character {
     this.worldStartDate,
     this.emotionMode = EmotionMode.none,
     this.emotionInstructions,
+    this.sourceData,
     this.risuDisplay,
   })  : tags = tags ?? [],
         createdAt = createdAt ?? DateTime.now(),
@@ -91,6 +93,7 @@ class Character {
           : null,
       emotionMode: EmotionMode.fromName(map['emotion_mode'] as String?),
       emotionInstructions: map['emotion_instructions'] as String?,
+      sourceData: map['source_data'] as String?,
       risuDisplay: map['risu_display'] as String?,
     );
   }
@@ -114,6 +117,7 @@ class Character {
       'world_start_date': worldStartDate?.toIso8601String(),
       'emotion_mode': emotionMode.name,
       'emotion_instructions': emotionInstructions,
+      'source_data': sourceData,
       'risu_display': risuDisplay,
     };
   }
@@ -136,6 +140,7 @@ class Character {
     Object? worldStartDate = _sentinel,
     EmotionMode? emotionMode,
     Object? emotionInstructions = _sentinel,
+    String? sourceData,
     Object? risuDisplay = _sentinel,
   }) {
     return Character(
@@ -166,6 +171,7 @@ class Character {
       emotionInstructions: emotionInstructions == _sentinel
           ? this.emotionInstructions
           : emotionInstructions as String?,
+      sourceData: sourceData ?? this.sourceData,
       risuDisplay: risuDisplay == _sentinel
           ? this.risuDisplay
           : risuDisplay as String?,
@@ -199,6 +205,7 @@ class Character {
       'worldStartDate': worldStartDate?.toIso8601String(),
       'emotionMode': emotionMode.name,
       'emotionInstructions': emotionInstructions,
+      if (sourceData != null) 'sourceData': sourceData,
       if (risuDisplay != null) 'risuDisplay': risuDisplay,
       'personas': personas?.map((p) => p.toJson()).toList(),
       'startScenarios': startScenarios?.map((s) => s.toJson()).toList(),
@@ -237,6 +244,7 @@ class Character {
           : null,
       emotionMode: EmotionMode.fromName(json['emotionMode'] as String?),
       emotionInstructions: json['emotionInstructions'] as String?,
+      sourceData: json['sourceData'] as String?,
       risuDisplay: json['risuDisplay'] as String?,
     );
   }
