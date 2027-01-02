@@ -234,7 +234,7 @@ class AutoSummaryService {
     final messages = await _db.readChatMessagesByChatRoom(chatRoomId);
     final activeCharacterBooks = selectActiveCharacterBooks(
       allCharacterBooks,
-      [for (final m in messages) m.content],
+      [for (final m in messages) if (!m.hiddenFromPrompt) m.content],
       settings: asObject(character.cardFields['character_book']),
       fallbackDepth: characterBookScanDepth,
     );

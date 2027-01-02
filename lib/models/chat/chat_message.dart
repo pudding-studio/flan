@@ -222,6 +222,24 @@ class ChatMessage {
     );
   }
 
+  late final Map _source = _decodeSource();
+  Map _decodeSource() {
+    if (sourceData != null) {
+      try {
+        final data = jsonDecode(sourceData!);
+        if (data is Map) return data;
+      } on FormatException {
+        // A broken source annotation cannot block access to a chat.
+      }
+    }
+    return const {};
+  }
+
+  String get speakerName => _source['name'] is String ? _source['name'] : '';
+  bool get isSystem => _source['is_system'] == true;
+  bool get hiddenFromPrompt => isSystem || _source['isComment'] == true ||
+      _source['disabled'] == true || _source['disabled'] == 'allBefore';
+
   int get versionCount => versions.isEmpty ? 1 : versions.length;
 
   ChatMessageVersion get _selectedVersion => ChatMessageVersion(

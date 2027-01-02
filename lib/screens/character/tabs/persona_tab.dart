@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../constants/ui_constants.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/character/persona.dart';
 import '../../../utils/common_dialog.dart';
+import '../../../utils/file_transfer.dart';
+import '../../../utils/persona_file.dart';
 import '../../../widgets/common/common_button.dart';
 import '../../../widgets/common/common_editable_expandable_item.dart';
 import '../../../widgets/common/common_edit_text.dart';
@@ -51,6 +54,23 @@ class _PersonaTabState extends State<PersonaTab> {
     }
   }
 
+  Future<void> _importPersonas() async {
+    final l10n=AppLocalizations.of(context);
+    try {
+      final file=await FileTransfer.pick(json:true);
+      if(file==null||!mounted)return;
+      final imported=PersonaFile.read(
+        jsonDecode(utf8.decode(file.bytes)) as Map<String,dynamic>,
+        start:widget.personas.length,
+      );
+      widget.personas.addAll(imported.map((p)=>p.copyWith(id:_getNextTempId())));
+      _notifyUpdate();
+      CommonDialog.showSnackBar(context:context,message:l10n.compatPersonaCount(imported.length));
+    } catch(e){
+      if(mounted)CommonDialog.showSnackBar(context:context,message:l10n.characterImportFailed(e.toString()));
+    }
+  }
+
   void _addPersona() {
     final l10n = AppLocalizations.of(context);
     setState(() {
@@ -91,10 +111,18 @@ class _PersonaTabState extends State<PersonaTab> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: CommonTitleMedium(
-              text: l10n.personaTitle,
-              helpMessage: l10n.personaTitleHelp,
-            ),
+            child: Row(children: [
+              Expanded(child: CommonTitleMedium(
+                text: l10n.personaTitle,
+                helpMessage: l10n.personaTitleHelp,
+              )),
+              CommonButton.outlined(
+                size: CommonButtonSize.small,
+                icon: Icons.file_download_outlined,
+                label: l10n.compatImportPersonas,
+                onPressed: _importPersonas,
+              ),
+            ]),
           ),
           const SizedBox(height: 8),
           Expanded(

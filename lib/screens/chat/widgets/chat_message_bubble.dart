@@ -129,6 +129,11 @@ class ChatMessageBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (message.isSystem || message.speakerName.isNotEmpty)
+                Text(message.isSystem
+                    ? AppLocalizations.of(context).promptTemplateSystem
+                    : message.speakerName,
+                    style: theme.textTheme.labelMedium),
               if (hasMetadata)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),

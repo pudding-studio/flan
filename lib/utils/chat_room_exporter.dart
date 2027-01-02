@@ -1,15 +1,13 @@
 import 'dart:convert';
-import 'package:universal_io/io.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import '../database/database_helper.dart';
 import '../l10n/app_localizations.dart';
 import '../models/chat/chat_message.dart';
 import '../models/chat/chat_message_metadata.dart';
 import '../models/chat/chat_room.dart';
 import 'common_dialog.dart';
+import 'external_chat.dart';
+import 'file_transfer.dart';
 
 /// Exports a chat room (room settings + messages) as JSON or TXT.
 ///
@@ -32,10 +30,11 @@ class ChatRoomExporter {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: Center(child: CircularProgressIndicator()),
-      ),
+      builder:
+          (_) => const PopScope(
+            canPop: false,
+            child: Center(child: CircularProgressIndicator()),
+          ),
     );
 
     try {
@@ -43,7 +42,9 @@ class ChatRoomExporter {
       if (chatRoom == null) throw Exception('Chat room not found');
       final character = await db.readCharacter(chatRoom.characterId);
       final messages = await db.readChatMessagesByChatRoom(chatRoomId);
-      final metadataList = await db.readChatMessageMetadataByChatRoom(chatRoomId);
+      final metadataList = await db.readChatMessageMetadataByChatRoom(
+        chatRoomId,
+      );
 
       final metadataByMessageId = <int, ChatMessageMetadata>{
         for (final md in metadataList)
@@ -54,16 +55,43 @@ class ChatRoomExporter {
 
       switch (format) {
         case 'json':
-          await _exportJson(context, chatRoom, character?.name, messages, metadataByMessageId);
+          await _exportJson(
+            context,
+            chatRoom,
+            character?.name,
+            messages,
+            metadataByMessageId,
+          );
+        case 'st':
+        case 'risu':
+          final risu = format == 'risu';
+          final extension = risu ? 'json' : 'jsonl';
+          await _saveTextFile(
+            context,
+            '${_sanitizeFileName(chatRoom.name)}.$extension',
+            ExternalChat.write(
+              chatRoom,
+              messages,
+              risu: risu,
+              character: character?.name,
+            ),
+          );
         case 'txt':
-          await _exportTxt(context, chatRoom, character?.name, messages, metadataByMessageId);
+          await _exportTxt(
+            context,
+            chatRoom,
+            character?.name,
+            messages,
+            metadataByMessageId,
+          );
       }
     } catch (e) {
       if (context.mounted) {
         CommonDialog.showSnackBar(
           context: context,
-          message:
-              AppLocalizations.of(context).chatRoomExportFailed(e.toString()),
+          message: AppLocalizations.of(
+            context,
+          ).chatRoomExportFailed(e.toString()),
         );
       }
     } finally {
@@ -75,31 +103,41 @@ class ChatRoomExporter {
     final l10n = AppLocalizations.of(context);
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.chatRoomExportFormatTitle),
-        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('JSON'),
-              subtitle: Text(l10n.chatRoomExportJsonSubtitle),
-              onTap: () => Navigator.pop(ctx, 'json'),
+      builder:
+          (ctx) => AlertDialog(
+            scrollable: true,
+            title: Text(l10n.chatRoomExportFormatTitle),
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: const Text('JSON'),
+                  subtitle: Text(l10n.chatRoomExportJsonSubtitle),
+                  onTap: () => Navigator.pop(ctx, 'json'),
+                ),
+                ListTile(
+                  title: const Text('TXT'),
+                  subtitle: Text(l10n.chatRoomExportTxtSubtitle),
+                  onTap: () => Navigator.pop(ctx, 'txt'),
+                ),
+                ListTile(
+                  title: const Text('SillyTavern (JSONL)'),
+                  onTap: () => Navigator.pop(ctx, 'st'),
+                ),
+                ListTile(
+                  title: const Text('RisuAI (JSON)'),
+                  onTap: () => Navigator.pop(ctx, 'risu'),
+                ),
+              ],
             ),
-            ListTile(
-              title: const Text('TXT'),
-              subtitle: Text(l10n.chatRoomExportTxtSubtitle),
-              onTap: () => Navigator.pop(ctx, 'txt'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.commonCancel),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.commonCancel),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -110,28 +148,32 @@ class ChatRoomExporter {
     List<ChatMessage> messages,
     Map<int, ChatMessageMetadata> metadataByMessageId,
   ) async {
-    final roomMap = chatRoom.toMap()
-      ..remove('id')
-      ..remove('character_id')
-      ..remove('selected_chat_prompt_id')
-      ..remove('selected_persona_id')
-      ..remove('selected_start_scenario_id')
-      ..remove('selected_condition_preset_id');
-
-    final messagesJson = messages.map((m) {
-      final map = m.toMap()
-        ..remove('id')
-        ..remove('chat_room_id');
-      final md = m.id != null ? metadataByMessageId[m.id!] : null;
-      if (md != null) {
-        final mdMap = md.toMap()
+    final roomMap =
+        chatRoom.toMap()
           ..remove('id')
-          ..remove('chat_message_id')
-          ..remove('chat_room_id');
-        map['metadata'] = mdMap;
-      }
-      return map;
-    }).toList();
+          ..remove('character_id')
+          ..remove('selected_chat_prompt_id')
+          ..remove('selected_persona_id')
+          ..remove('selected_start_scenario_id')
+          ..remove('selected_condition_preset_id');
+
+    final messagesJson =
+        messages.map((m) {
+          final map =
+              m.toMap()
+                ..remove('id')
+                ..remove('chat_room_id');
+          final md = m.id != null ? metadataByMessageId[m.id!] : null;
+          if (md != null) {
+            final mdMap =
+                md.toMap()
+                  ..remove('id')
+                  ..remove('chat_message_id')
+                  ..remove('chat_room_id');
+            map['metadata'] = mdMap;
+          }
+          return map;
+        }).toList();
 
     final payload = {
       'format': formatVersion,
@@ -169,7 +211,9 @@ class ChatRoomExporter {
       final md = m.id != null ? metadataByMessageId[m.id!] : null;
       if (md != null) {
         final parts = <String>[];
-        if (md.location != null && md.location!.isNotEmpty) parts.add('📍${md.location}');
+        if (md.location != null && md.location!.isNotEmpty) {
+          parts.add('📍${md.location}');
+        }
         if (md.date != null && md.date!.isNotEmpty) parts.add('📅${md.date}');
         if (md.time != null && md.time!.isNotEmpty) parts.add('🕰${md.time}');
         if (parts.isNotEmpty) buffer.writeln('(${parts.join(' · ')})');
@@ -195,45 +239,15 @@ class ChatRoomExporter {
     String fileName,
     String content,
   ) async {
-    if (Platform.isAndroid) {
-      const platform = MethodChannel('com.flanapp.flan/file_saver');
-      final ok = await platform.invokeMethod<bool>('saveToDownloads', {
-        'fileName': fileName,
-        'content': content,
-      });
-      if (context.mounted) {
-        final l10n = AppLocalizations.of(context);
-        CommonDialog.showSnackBar(
-          context: context,
-          message: ok == true
-              ? l10n.chatRoomExportSuccessAndroid(fileName)
-              : l10n.chatRoomExportSaveFailed,
-        );
-      }
-    } else if (Platform.isIOS) {
-      final dir = await getApplicationDocumentsDirectory();
-      final path = '${dir.path}/$fileName';
-      await File(path).writeAsString(content);
-      if (context.mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: AppLocalizations.of(context).chatRoomExportSuccess(path),
-        );
-      }
-    } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      final savePath = await FilePicker.platform.saveFile(
-        dialogTitle: fileName,
-        fileName: fileName,
-        lockParentWindow: true,
+    final path = await FileTransfer.save(
+      FileTransfer.safeName(fileName),
+      utf8.encode(content),
+    );
+    if (path != null && context.mounted) {
+      CommonDialog.showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).chatRoomExportSuccess(path),
       );
-      if (savePath == null) return;
-      await File(savePath).writeAsString(content);
-      if (context.mounted) {
-        CommonDialog.showSnackBar(
-          context: context,
-          message: AppLocalizations.of(context).chatRoomExportSuccess(savePath),
-        );
-      }
     }
   }
 }

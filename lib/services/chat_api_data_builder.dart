@@ -155,7 +155,7 @@ class ChatApiDataBuilder {
     final allCharacterBooks = await db.readCharacterBooks(character.id!);
     final scannedMessages = messages
         .take(beforeMessageIndex ?? messages.length)
-        .where((m) => !(excludeMessageIds?.contains(m.id) ?? false));
+        .where((m) => !m.hiddenFromPrompt && !(excludeMessageIds?.contains(m.id) ?? false));
     final activeCharacterBooks = selectActiveCharacterBooks(
       allCharacterBooks,
       [for (final m in scannedMessages) m.content, apiUserMessage],
@@ -229,7 +229,7 @@ class ChatApiDataBuilder {
       firstMessage: startScenario?.startMessage ?? '',
       authorNote: chatRoom.memo,
       lorebook: cbsLorebookOf(activeCharacterBooks),
-      messages: messages.map(cbsMessageOf).toList(),
+      messages: scannedMessages.map(cbsMessageOf).toList(),
       emotions: emotions,
       assets: await db.readAssetNames(character.id!),
       modelId: modelId ?? '',
@@ -429,7 +429,7 @@ class ChatApiDataBuilder {
     final history = external ? await db.readChatMessagesByChatRoom(chatRoomId) : <ChatMessage>[];
     final before = beforeMessageIndex == null ? null :
         messages.take(beforeMessageIndex).map((m) => m.id).toSet();
-    final included = history.where((m) => !allExcludeIds.contains(m.id) &&
+    final included = history.where((m) => !m.hiddenFromPrompt && !allExcludeIds.contains(m.id) &&
         (before == null || before.contains(m.id))).toList();
     ExternalPrompt buildExternal(Map<String, String> extra) {
       final keywords = PromptBuilder.buildKeywordMap(
@@ -669,7 +669,7 @@ class ChatApiDataBuilder {
         }).toList();
       }
 
-      map[chatItem] = itemMessages;
+      map[chatItem] = itemMessages.where((m) => !m.hiddenFromPrompt).toList();
     }
 
     return map;

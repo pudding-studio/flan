@@ -382,6 +382,7 @@ class PromptBuilder {
     Character character,
     Persona? persona,
   ) {
+    if (msg.speakerName.isNotEmpty) return msg.speakerName;
     if (msg.role != MessageRole.user) return character.name;
     return _userName(persona);
   }
