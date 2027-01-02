@@ -552,11 +552,7 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
         hintText: l10n.characterBookKeysHint,
         size: CommonEditTextSize.small,
         onFocusLost: (value) {
-          book.keys = value
-              .split(',')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
+          book.keys = LorebookCodec.keys(value, book.keys);
           _notifyUpdate(rebuildUI: false);
         },
       ),
@@ -592,11 +588,7 @@ class _CharacterBookTabState extends State<CharacterBookTab> {
         hintText: l10n.characterBookKeysHint,
         size: CommonEditTextSize.small,
         onFocusLost: (value) {
-          book.secondaryKeys = value
-              .split(',')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
+          book.secondaryKeys = LorebookCodec.keys(value, book.secondaryKeys);
           _notifyUpdate(rebuildUI: false);
         },
       ),

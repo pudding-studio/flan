@@ -33,6 +33,16 @@ CharacterBook _book(
 }
 
 void main() {
+  test('editing keys preserves regular expression commas and raw keys', () {
+    expect(LorebookCodec.keys(r'/ca{1,3}t/i, gold, /a\/,b/g'), [
+      r'/ca{1,3}t/i',
+      'gold',
+      r'/a\/,b/g',
+    ]);
+    expect(LorebookCodec.keys('A, B, C', ['A, B', 'C']), ['A, B', 'C']);
+    expect(LorebookCodec.keys(',  a,,b '), ['a', 'b']);
+  });
+
   group('selection', () {
     final books = [
       _book('always', CharacterBookActivationCondition.enabled),

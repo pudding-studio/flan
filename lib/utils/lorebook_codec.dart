@@ -4,6 +4,27 @@ import '../models/character/character_book_folder.dart';
 import 'card_fields.dart';
 
 class LorebookCodec {
+  // Both editors use comma-separated fields. Do not split a regex, or a
+  // previously imported literal containing a comma when the field is untouched.
+  static List<String> keys(String text, [List<String>? previous]) {
+    if (previous != null && previous.join(', ') == text) return previous;
+    final parts = <String>[];
+    final literal = RegExp(r'/(?:\\.|[^/\\\n])+/[imsug]*\s*(?=,|$)');
+    var start = 0;
+    while (start < text.length) {
+      if (text[start].trim().isEmpty || text[start] == ',') {
+        start++;
+        continue;
+      }
+      final match = literal.matchAsPrefix(text, start);
+      var end = match?.end ?? text.indexOf(',', start);
+      if (end < 0) end = text.length;
+      parts.add(text.substring(start, end).trim());
+      start = end + 1;
+    }
+    return parts;
+  }
+
   static List<CharacterBook> read(
     Object? entries,
     int characterId, {
@@ -73,13 +94,7 @@ class LorebookCodec {
           item['secondary_keys'] ?? item['keysecondary'] ?? item['secondkey'];
       final keys = item['keys'] ?? item['key'];
       List<String> words(Object? k) =>
-          k is String
-              ? k
-                  .split(',')
-                  .map((e) => e.trim())
-                  .where((s) => s.isNotEmpty)
-                  .toList()
-              : textList(k);
+          k is String ? LorebookCodec.keys(k) : textList(k);
       final primary = words(keys);
       if (primary.any(folderNames.contains)) {
         primary.removeWhere(folderNames.contains);
