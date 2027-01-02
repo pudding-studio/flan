@@ -52,6 +52,7 @@ class ChatRoomDrawer extends StatefulWidget {
   final ValueChanged<int?> onAutoPinByMessageCountChanged;
   final ValueChanged<int?> onPresetChanged;
   final ValueChanged<bool> onShowImagesChanged;
+  final VoidCallback? onModulesChanged;
 
   const ChatRoomDrawer({
     super.key,
@@ -71,6 +72,7 @@ class ChatRoomDrawer extends StatefulWidget {
     required this.onAutoPinByMessageCountChanged,
     required this.onPresetChanged,
     required this.onShowImagesChanged,
+    this.onModulesChanged,
   });
 
   @override
@@ -1017,6 +1019,8 @@ class ChatRoomDrawerState extends State<ChatRoomDrawer> {
     }
     return DrawerLorebookPanel(
       key: _lorebookKey,
+      roomId: widget.chatRoom.id,
+      onModulesChanged: widget.onModulesChanged,
       folders: _folders,
       standaloneBooks: _standaloneBooks,
       db: _db,

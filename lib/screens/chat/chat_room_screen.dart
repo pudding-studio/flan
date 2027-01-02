@@ -27,6 +27,7 @@ import '../../utils/cbs/cbs_context.dart';
 import '../../utils/chat_content_formatter.dart';
 import '../../utils/risu_display.dart';
 import '../../utils/card_rules.dart';
+import '../../database/module_library.dart';
 import '../../utils/risu_markup.dart';
 import '../../utils/risu_media.dart';
 import '../../database/database_helper.dart';
@@ -374,9 +375,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
           ? await _db.readPersonas(character.id!)
           : <Persona>[];
 
-      final display = character?.risuDisplay == null
-          ? null
-          : RisuDisplay.parse(character!.risuDisplay);
+      final modules = await ModuleLibrary(await _db.database).active(widget.chatRoomId);
+      final display = character == null ? null : modules.display(character);
       final cardVars = display == null ? <String, String>{}
           : await RisuState.read(await _db.database, widget.chatRoomId, display.script);
       final media = await _db.readCardMedia(chatRoom.characterId, includeBytes: false);
@@ -439,7 +439,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
         _backgroundImages = backgroundImages;
         _assets = assets;
         _display = display;
-        _cardRules = character == null ? null : CardRules(character);
+        _cardRules = character == null ? null : modules.rules(character);
         _cardVars = cardVars;
         _additionalImagePathMap = additionalImagePathMap;
         _metadataMap = metadataMap;
@@ -1063,6 +1063,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
       },
       endDrawer: ChatRoomDrawer(
         key: _drawerKey,
+        onModulesChanged: () => _loadChatData(showLoading: false),
         chatRoom: _chatRoom!,
         character: _character!,
         selectedPersonaId: _chatRoom!.selectedPersonaId,

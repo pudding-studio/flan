@@ -23,7 +23,7 @@ import '../../services/chat_model_resolver.dart';
 import '../../services/emotion_service.dart';
 import '../../services/generation_tasks.dart';
 import '../../utils/regex_processor.dart';
-import '../../utils/risu_display.dart';
+import '../../database/module_library.dart';
 import '../../utils/card_rules.dart';
 import '../../utils/token_counter.dart';
 
@@ -45,9 +45,9 @@ class ChatGeneration {
 
   final ChatRoom room;
   final Character character;
-  late final _cardRules = CardRules(character);
-  late final _cardScript = character.risuDisplay == null
-      ? null : RisuDisplay.parse(character.risuDisplay).script;
+  late final ActiveModules _modules;
+  late final _cardRules = _modules.rules(character);
+  late final _cardScript = _modules.display(character)?.script;
   final List<ChatMessage> _messages;
   final Map<int, ChatMessageMetadata> _metadata;
   final ChatModelSettingsProvider _models;
@@ -138,6 +138,7 @@ class ChatGeneration {
   /// A null text reuses the last saved user message on retry.
   Future<void> run(GenerationTask task, {String? text}) async {
     task.unsentText = text;
+    _modules = await ModuleLibrary(await _db.database).active(task.room);
     final model = await ChatModelResolver.resolve(
       provider: _models,
       preset: ModelPreset.fromString(room.modelPreset),
@@ -179,6 +180,7 @@ class ChatGeneration {
       promptLoadFailedMessage: _l10n.chatRoomPromptLoadFailed,
       excludeMessageIds: original == null ? [user.id!] : null,
       beforeMessageIndex: before,
+      modules: _modules,
       allowContextPdf: _pdf.appliesTo(model),
       modelId: model.modelId,
     );

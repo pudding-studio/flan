@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'prompt_persistence.dart';
 import 'chat_defaults.dart';
+import 'module_library.dart';
 import 'trash_schema.dart';
 import 'generation_destination.dart';
 import 'risu_state.dart';
@@ -42,7 +43,7 @@ import '../utils/metadata_parser.dart';
 import '../utils/log_redaction.dart';
 
 class DatabaseHelper {
-  static const schemaVersion = 76;
+  static const schemaVersion = 77;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
@@ -478,6 +479,7 @@ class DatabaseHelper {
     // 채팅방 테이블
     await db.execute('''
       CREATE TABLE chat_rooms (
+        module_ids TEXT,
         source_data TEXT,
         id $idType,
         branch_parent_id INTEGER,
@@ -786,6 +788,7 @@ class DatabaseHelper {
       )
     ''');
     await _createSharedPrompts(db);
+    await ModuleLibrary.create(db);
     await TrashSchema.create(db);
   }
 
@@ -1812,6 +1815,11 @@ class DatabaseHelper {
       await _ensureColumn(db, 'characters', 'last_chat_settings', 'TEXT');
       await _ensureColumn(db, 'trash_characters', 'last_chat_settings', 'TEXT');
       await ChatDefaults.backfill(db);
+    }
+    if (oldVersion < 77) {
+      await ModuleLibrary.create(db);
+      await _ensureColumn(db, 'chat_rooms', 'module_ids', 'TEXT');
+      await _ensureColumn(db, 'trash_chat_rooms', 'module_ids', 'TEXT');
     }
     if (oldVersion < 76) {
       for (final entry in _migratedColumns.where((e) => e.column == 'source_data')) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'module_panel.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../database/database_helper.dart';
@@ -15,6 +16,8 @@ class DrawerLorebookPanel extends StatefulWidget {
   final List<CharacterBook> standaloneBooks;
   final DatabaseHelper db;
   final int characterId;
+  final int? roomId;
+  final VoidCallback? onModulesChanged;
 
   const DrawerLorebookPanel({
     super.key,
@@ -22,6 +25,8 @@ class DrawerLorebookPanel extends StatefulWidget {
     required this.standaloneBooks,
     required this.db,
     required this.characterId,
+    this.roomId,
+    this.onModulesChanged,
   });
 
   @override
@@ -159,7 +164,11 @@ class DrawerLorebookPanelState extends State<DrawerLorebookPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final allItems = <Widget>[];
+    final allItems = <Widget>[
+      if (widget.roomId case final id?)
+        ModulePanel(key: ValueKey(id), room: id, db: widget.db,
+            onChanged: widget.onModulesChanged),
+    ];
 
     for (final folder in widget.folders) {
       allItems.add(_buildFolderSection(folder));

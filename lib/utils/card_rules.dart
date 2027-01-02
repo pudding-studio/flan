@@ -13,7 +13,14 @@ class CardRules {
   int skipped = 0;
 
   CardRules(Character character) {
-    final fields = character.cardFields;
+    _load(character.cardFields);
+  }
+
+  void addApprovedModule(JsonMap data) {
+    _load({'extensions':{'risuai':data},'_flanRulesApproved':true});
+  }
+
+  void _load(JsonMap fields) {
     final ext = asObject(fields['extensions']);
     final risu = asObject(ext['risuai']);
     for (final list in [risu['customScripts'], ext['regex_scripts']]) {

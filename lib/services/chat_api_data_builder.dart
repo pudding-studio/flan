@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../database/database_helper.dart';
+import '../database/module_library.dart';
 import '../models/character/character.dart';
 import '../models/character/emotion_mode.dart';
 import '../models/character/persona.dart';
@@ -21,7 +22,6 @@ import '../utils/card_fields.dart';
 import '../utils/card_rules.dart';
 import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/cbs/cbs_context.dart';
-import '../utils/risu_display.dart';
 import '../database/risu_state.dart';
 import '../utils/character_book_lore.dart';
 import '../utils/context_pdf.dart';
@@ -111,6 +111,7 @@ class ChatApiDataBuilder {
     int? beforeMessageIndex,
     bool allowContextPdf = false,
     String? modelId,
+    ActiveModules? modules,
   }) async {
     // Stage 1: Load prompt frame.
     // selectedChatPromptId == null means the user explicitly chose "없음".
@@ -152,7 +153,11 @@ class ChatApiDataBuilder {
 
     // Stage 2.1: The lorebook entries for this turn: enabled ones, plus
     // key-based ones whose keyword shows up in the latest messages.
-    final allCharacterBooks = await db.readCharacterBooks(character.id!);
+    final activeModules = modules ?? await ModuleLibrary(await db.database).active(chatRoomId);
+    final allCharacterBooks = [
+      ...await db.readCharacterBooks(character.id!),
+      ...activeModules.books(character.id!),
+    ];
     final scannedMessages = messages
         .take(beforeMessageIndex ?? messages.length)
         .where((m) => !m.hiddenFromPrompt && !(excludeMessageIds?.contains(m.id) ?? false));
@@ -217,7 +222,7 @@ class ChatApiDataBuilder {
         .where((name) => name.isNotEmpty)
         .toList();
 
-    final card = character.risuDisplay == null ? null : RisuDisplay.parse(character.risuDisplay);
+    final card = activeModules.display(character);
     final cbsContext = CbsContext(
       chatVars: card == null ? null : await RisuState.read(await db.database, chatRoomId, card.script),
       parsedKeywords: cbsParsedAppKeywords,
@@ -549,7 +554,7 @@ class ChatApiDataBuilder {
     }
 
     // Stage 3: Apply sendDataModify to the fully assembled prompt data
-    final cardRules = CardRules(character);
+    final cardRules = activeModules.rules(character);
     final systemPrompt = cardRules.apply(
       RegexProcessor.apply(rawSystemPrompt, regexRules, RegexTarget.sendDataModify),
       CardStage.request, role: 'system',
