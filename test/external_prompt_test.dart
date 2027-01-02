@@ -94,13 +94,15 @@ Future<ChatApiData> build(
   J json, {
   bool history = false,
   bool justSaved = false,
+  J? sourceCard,
+  int? before,
 }) async {
   if ((await db.getAutoSummarySettings(0)) == null) {
     await db.createAutoSummarySettings(
       AutoSummarySettings(chatRoomId: 0, isEnabled: false),
     );
   }
-  final source = await parse(card);
+  final source = await parse(sourceCard ?? card);
   final cid = await source.insert();
   final persona = await db.createPersona(
     Persona(characterId: cid, name: 'Max', content: 'PERSONA_X', order: 0),
@@ -156,6 +158,7 @@ Future<ChatApiData> build(
     tokenizer: TokenizerType.values.first,
     promptLoadFailedMessage: (id) => 'missing',
     excludeMessageIds: ids,
+    beforeMessageIndex: before,
   );
   expect(jsonEncode(data.contents), contains('SEND_X'));
   return data;
@@ -344,6 +347,101 @@ void main() {
         'user|MID',
         'user|SEND_X cat',
       ]);
+    },
+  );
+
+  test(
+    'Risu named lore, activation and recursion applied to the outgoing turn',
+    () async {
+      final data = await build(
+        ri({
+          'promptTemplate': [
+            {
+              'type': 'plain',
+              'role': 'system',
+              'text': 'pre{{position::top}}post',
+            },
+            {'type': 'lorebook'},
+            {'type': 'chat'},
+          ],
+        }),
+        sourceCard: {
+          ...card,
+          'data': {
+            ...card['data'] as J,
+            'character_book': {
+              ...card['data']['character_book'] as J,
+              'entries': [
+                ...card['data']['character_book']['entries'] as List,
+                entry('NAMED', {'content': '@@position top\nACTIVATED'}),
+              ],
+            },
+          },
+        },
+      );
+      for (final name in ['ALWAYS', 'SECOND', 'RX']) {
+        expect(data.systemPrompt, contains('${name}_CONTENT'));
+      }
+      for (final name in ['STRICT', 'DISABLED', 'GATE']) {
+        expect(data.systemPrompt, isNot(contains('${name}_CONTENT')));
+      }
+      expect(data.systemPrompt, contains('preACTIVATEDpost'));
+      expect('ACTIVATED'.allMatches(data.systemPrompt), hasLength(1));
+    },
+  );
+
+  test(
+    'regeneration cuts off the original reply, later lore and normal triggers',
+    () async {
+      final data = await build(
+        st({
+          'openai_max_context': 500,
+          'prompts': [
+            {
+              'identifier': 'normal',
+              'injection_trigger': ['normal'],
+              'content': 'no',
+            },
+            {
+              'identifier': 'regen',
+              'injection_trigger': ['regenerate'],
+              'content': 'yes',
+            },
+            {'identifier': 'chatHistory', 'marker': true},
+          ],
+        }),
+        history: true,
+        before: 2,
+      );
+      expect(data.systemPrompt, 'yes');
+      expect(turns(data), [
+        'assistant|GREET_X',
+        'user|HIST_1',
+        'assistant|HIST_2',
+        'user|SEND_X cat',
+      ]);
+    },
+  );
+  test(
+    'budget counts fixed instructions and turns once and preserves the newest input',
+    () async {
+      final data = await build(
+        st({
+          'openai_max_context': 6,
+          'prompts': [
+            {'identifier': 'chatHistory', 'marker': true},
+            {
+              'identifier': 'pin',
+              'content': 'abcdef',
+              'injection_position': 1,
+              'injection_depth': 1,
+            },
+          ],
+        }),
+        history: true,
+        justSaved: true,
+      );
+      expect(turns(data), ['system|abcdef', 'user|SEND_X cat']);
     },
   );
 }

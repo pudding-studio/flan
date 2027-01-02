@@ -152,12 +152,15 @@ class ChatApiDataBuilder {
     // Stage 2.1: The lorebook entries for this turn: enabled ones, plus
     // key-based ones whose keyword shows up in the latest messages.
     final allCharacterBooks = await db.readCharacterBooks(character.id!);
-    final scannedMessages = messages.length > characterBookScanDepth
-        ? messages.sublist(messages.length - characterBookScanDepth)
-        : messages;
+    final scannedMessages = messages
+        .take(beforeMessageIndex ?? messages.length)
+        .where((m) => !(excludeMessageIds?.contains(m.id) ?? false));
     final activeCharacterBooks = selectActiveCharacterBooks(
       allCharacterBooks,
-      [for (final m in scannedMessages) m.content, userMessage],
+      [for (final m in scannedMessages) m.content, apiUserMessage],
+      settings: asObject(character.cardFields['character_book']),
+      tokenizer: tokenizer,
+      trigger: beforeMessageIndex == null ? 'normal' : 'regenerate',
     );
 
     // Summaries apply once their range leaves the token window.
