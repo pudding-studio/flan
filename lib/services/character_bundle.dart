@@ -26,6 +26,16 @@ class CharacterBundle {
     this.images = const [],
   });
 
+  CharacterBundle withCharacter(Character value) => CharacterBundle(
+    character: value,
+    invalidEntries: invalidEntries,
+    personas: personas,
+    startScenarios: startScenarios,
+    characterBookFolders: characterBookFolders,
+    standaloneCharacterBooks: standaloneCharacterBooks,
+    images: images,
+  );
+
   List<CharacterBook> get allCharacterBooks => [
     ...characterBookFolders.expand((folder) => folder.characterBooks),
     ...standaloneCharacterBooks,

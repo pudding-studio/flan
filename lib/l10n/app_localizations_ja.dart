@@ -3908,4 +3908,32 @@ class AppLocalizationsJa extends AppLocalizations {
   String compatChatImport(int count, int variants) {
     return 'メッセージ$count件と別の返信$variants件を読み込みます。話者と選択した返信を保持します。';
   }
+
+  @override
+  String get compatSkippedRules => '未対応のルールは実行せずに保持しました。';
+
+  @override
+  String get compatTriggerNotice => '続きの生成など未対応の条件は通常の送信時に除外されます。';
+
+  @override
+  String get compatPresetNote =>
+      '元のテンプレートと対応設定を書き出します。Flan 特有の条件やフォルダ、接続情報は除外されます。';
+
+  @override
+  String get compatModules => '外部モジュール';
+
+  @override
+  String compatPersonaCount(int count) {
+    return 'ペルソナを$count件追加しました。';
+  }
+
+  @override
+  String get compatModuleNote =>
+      'このチャットで選択したモジュールを上から適用します。画像と未対応のスクリプトは除外されます。';
+
+  @override
+  String get compatModuleRemove => 'すべてのチャットからこのモジュールを削除しますか？';
+
+  @override
+  String get compatMacroWarning => '以下のマクロはそのまま送信される場合があります。';
 }

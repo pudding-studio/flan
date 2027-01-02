@@ -11,17 +11,20 @@ RegExp? cardPattern(String raw, {String flags = '', bool sensitive = true}) {
   if (raw.isEmpty ||
       raw.length > 256 ||
       RegExp('[^gimsu]').hasMatch(flags) ||
-      RegExp(r'\\[1-9]|\\k<|\)[?+*{]|\(\?(?!:)|\(\*').hasMatch(raw))
+      RegExp(r'\\[1-9]|\\k<|\)[?+*{]|\(\?(?!:)|\(\*').hasMatch(raw)) {
     return null;
+  }
   final shape = raw
       .replaceAll(RegExp(r'\\.'), 'x')
       .replaceAll(RegExp(r'\[[^\]]+\]'), 'x');
   if (RegExp(r'[+*]|\{\d').allMatches(shape).length > 3 ||
-      RegExp(r'([^\s])[+*]\??\1[+*]').hasMatch(shape))
+      RegExp(r'([^\s])[+*]\??\1[+*]').hasMatch(shape)) {
     return null;
+  }
   for (final m in RegExp(r'\{(\d+)(?:,(\d*))?\}').allMatches(shape)) {
-    if ((intValue(m[1]) ?? 999) > 128 || (intValue(m[2]) ?? 0) > 128)
+    if ((intValue(m[1]) ?? 999) > 128 || (intValue(m[2]) ?? 0) > 128) {
       return null;
+    }
   }
   try {
     return RegExp(

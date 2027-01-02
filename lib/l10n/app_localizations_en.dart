@@ -4015,4 +4015,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String compatChatImport(int count, int variants) {
     return 'Import $count messages and $variants alternative replies, preserving speakers and reply choices.';
   }
+
+  @override
+  String get compatSkippedRules =>
+      'Unsupported rules were kept without running them.';
+
+  @override
+  String get compatTriggerNotice =>
+      'Unsupported triggers such as continue are skipped on ordinary sends.';
+
+  @override
+  String get compatPresetNote =>
+      'Exports the source template and supported settings. Flan-only conditions, folders and connection details are omitted.';
+
+  @override
+  String get compatModules => 'External modules';
+
+  @override
+  String compatPersonaCount(int count) {
+    return 'Added $count personas.';
+  }
+
+  @override
+  String get compatModuleNote =>
+      'Selected modules apply in order to this chat. Images and unsupported scripts are excluded.';
+
+  @override
+  String get compatModuleRemove => 'Delete this module from all chats?';
+
+  @override
+  String get compatMacroWarning => 'These macros may be sent as plain text.';
 }

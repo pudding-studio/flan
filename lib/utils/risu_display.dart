@@ -76,6 +76,29 @@ class RisuDisplay {
     }
   }
 
+  static const _events = {
+    'start': 'onStart', 'input': 'onInput', 'output': 'onOutput',
+  };
+
+  static bool _assignment(Map e) => e['type']=='v2SetVar' &&
+      (e['indent']??0)==0 && (e['valueType']??'value')=='value' &&
+      e['var'] is String && RisuScript.identifier.hasMatch(e['var']) &&
+      e['value'] is String && (e['value'] as String).length<=4096 &&
+      const {'=', '+=','-=','*=','/='}.contains(e['operator']);
+
+  static bool hasUnsupportedEffects(Object? triggers) {
+    if(triggers is! List)return false;
+    for(final t in triggers.whereType<Map>()){
+      if(t['disabled']==true)continue;
+      if(t['conditions'] is List && (t['conditions'] as List).isNotEmpty)return true;
+      for(final e in _effects([t])){
+        if(_assignment(e) && _events.containsKey(t['type']))continue;
+        if(!const {'triggerlua','triggerjs','triggercode'}.contains(e['type']))return true;
+      }
+    }
+    return false;
+  }
+
   static String? encode(
     Map? ext, {
     List? moduleRules,
@@ -152,6 +175,20 @@ class RisuDisplay {
       data['triggerscript'] = [
         {'type': 'start', 'conditions': [], 'effect': actions},
       ];
+    }
+    final triggers=moduleTriggers?.isNotEmpty==true?moduleTriggers:ext?['triggerscript'];
+    if(triggers is List){
+      for(final trigger in triggers.whereType<Map>().take(64)){
+        if(!_events.containsKey(trigger['type']))continue;
+        final effects=_effects([trigger]).take(65).toList();
+        if(effects.isEmpty||effects.length>64||!effects.every(_assignment))continue;
+        final size=jsonEncode(effects).length;
+        if(size+bytes>131072)break;
+        bytes+=size;
+        (data['triggerscript']??=<Map<String,dynamic>>[]).add({
+          'type':trigger['type'],'conditions':[],'effect':effects,
+        });
+      }
     }
     if (defaults is String && defaults.isNotEmpty && defaults.length <= 65536) {
       data['defaultVariables'] = defaults;
@@ -240,7 +277,11 @@ class RisuDisplay {
       rules,
       styles,
       defaults,
-      RisuScript(defaults, _effects(data['triggerscript'])),
+      RisuScript(defaults, [
+        for(final trigger in (data['triggerscript'] as List? ?? const []))
+          for(final effect in _effects([trigger]))
+            if(_assignment(effect)) {...effect,'event':_events[trigger['type']]} else effect,
+      ]),
     );
   }
 

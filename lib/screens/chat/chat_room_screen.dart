@@ -26,6 +26,7 @@ import '../../utils/cbs/cbs_app_bridge.dart';
 import '../../utils/cbs/cbs_context.dart';
 import '../../utils/chat_content_formatter.dart';
 import '../../utils/risu_display.dart';
+import '../../utils/card_rules.dart';
 import '../../utils/risu_markup.dart';
 import '../../utils/risu_media.dart';
 import '../../database/database_helper.dart';
@@ -102,6 +103,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   List<CoverImage> _backgroundImages = [];
   RisuAssets _assets = RisuAssets(const {});
   RisuDisplay? _display;
+  CardRules? _cardRules;
   Map<String, String> _cardVars = {};
   CbsContext? _displayContext;
   // Subset of assets restricted to additional images. Used by the
@@ -437,6 +439,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
         _backgroundImages = backgroundImages;
         _assets = assets;
         _display = display;
+        _cardRules = character == null ? null : CardRules(character);
         _cardVars = cardVars;
         _additionalImagePathMap = additionalImagePathMap;
         _metadataMap = metadataMap;
@@ -629,8 +632,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with GenerationScreen<C
   }
 
   String _buildDisplayContent(String content, {String? emotion, int index = -1}) {
+    final user = index >= 0 && index < _messages.length &&
+        _messages[index].role == MessageRole.user;
     return ChatContentFormatter.buildDisplayContent(
-      content: content,
+      content: _cardRules?.apply(content, CardStage.display,
+          role: user ? 'user' : 'model',
+          depth: index < 0 ? _messages.length : _messages.length - 1 - index) ?? content,
       chatRoom: _chatRoom,
       regexRules: _regexRules,
       assets: _assets,

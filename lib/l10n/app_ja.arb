@@ -1845,5 +1845,20 @@
         "type": "int"
       }
     }
-  }
+  },
+  "compatSkippedRules": "未対応のルールは実行せずに保持しました。",
+  "compatTriggerNotice": "続きの生成など未対応の条件は通常の送信時に除外されます。",
+  "compatPresetNote": "元のテンプレートと対応設定を書き出します。Flan 特有の条件やフォルダ、接続情報は除外されます。",
+  "compatModules": "外部モジュール",
+  "compatPersonaCount": "ペルソナを{count}件追加しました。",
+  "@compatPersonaCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compatModuleNote": "このチャットで選択したモジュールを上から適用します。画像と未対応のスクリプトは除外されます。",
+  "compatModuleRemove": "すべてのチャットからこのモジュールを削除しますか？",
+  "compatMacroWarning": "以下のマクロはそのまま送信される場合があります。"
 }

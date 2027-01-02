@@ -3921,4 +3921,32 @@ class AppLocalizationsKo extends AppLocalizations {
   String compatChatImport(int count, int variants) {
     return '메시지 $count개와 다른 답변 $variants개를 가져옵니다. 화자와 선택된 답변을 유지해요.';
   }
+
+  @override
+  String get compatSkippedRules => '지원하지 않는 규칙은 실행하지 않고 원본에 보관했어요.';
+
+  @override
+  String get compatTriggerNotice => '이어쓰기 등 지원하지 않는 생성 조건은 일반 전송에서 제외돼요.';
+
+  @override
+  String get compatPresetNote =>
+      '원본 템플릿과 지원하는 설정을 내보내요. Flan 전용 조건·폴더와 외부 연결 정보는 제외돼요.';
+
+  @override
+  String get compatModules => '외부 모듈';
+
+  @override
+  String compatPersonaCount(int count) {
+    return '페르소나 $count개를 추가했어요.';
+  }
+
+  @override
+  String get compatModuleNote =>
+      '이 채팅에서 선택한 모듈을 위에서부터 적용해요. 이미지와 지원하지 않는 스크립트는 제외돼요.';
+
+  @override
+  String get compatModuleRemove => '모든 채팅에서 이 모듈을 삭제할까요?';
+
+  @override
+  String get compatMacroWarning => '아래 매크로는 해석되지 않은 채 전송될 수 있어요.';
 }

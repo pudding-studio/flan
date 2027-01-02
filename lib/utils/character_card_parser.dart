@@ -515,7 +515,9 @@ class CharacterCardParser {
       characterBooks: characterBooks,
     );
 
-    final original=character.cardFields;
+    final original=character.cardFields
+      ..remove('_flanRulesApproved')
+      ..remove('_flanModules');
     asObject(v2['data']['extensions']).remove('flan_group_only_greetings');
     final data=<String,dynamic>{
       ...original,

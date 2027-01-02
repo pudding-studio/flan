@@ -11,6 +11,8 @@ import '../models/character/cover_image.dart';
 import '../services/character_bundle.dart';
 import '../services/flan_character_file.dart';
 import 'character_card_parser.dart';
+import 'card_rules.dart';
+import 'card_fields.dart';
 import 'character_image_storage.dart';
 import 'common_dialog.dart';
 import 'file_transfer.dart';
@@ -33,12 +35,25 @@ class CharacterImporter {
             ),
       );
       late CharacterBundle bundle;
+      var unsupported = false;
       try {
         bundle = await read(
           file.name,
           file.bytes,
           l10n.characterCoverDefault,
         );
+        final rules = CardRules(bundle.character);
+        final ext = asObject(bundle.character.cardFields['extensions']);
+        unsupported = rules.skipped > 0 ||
+            RisuDisplay.hasUnsupportedEffects(asObject(ext['risuai'])['triggerscript']);
+        if (rules.hasRules && context.mounted) {
+          final approved = await CommonDialog.showConfirmation(
+            context: context,
+            title: l10n.compatRegexTitle,
+            content: l10n.compatRegexNote,
+          );
+          bundle = bundle.withCharacter(CardRules.approval(bundle.character, approved == true));
+        }
         await saveImport(bundle);
       } finally {
         if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
@@ -48,6 +63,7 @@ class CharacterImporter {
           context: context,
           message: [
             l10n.characterImportSuccess,
+            if (unsupported) l10n.compatSkippedRules,
             if (bundle.invalidEntries.isNotEmpty)
               l10n.compatSkippedEntries(bundle.invalidEntries.join(', ')),
           ].join('\n'),
@@ -107,6 +123,11 @@ class CharacterImporter {
     }
   }
 
+  static CharacterBundle _resetApproval(CharacterBundle bundle) {
+    if (!bundle.character.cardFields.containsKey('_flanRulesApproved')) return bundle;
+    return bundle.withCharacter(CardRules.approval(bundle.character, false));
+  }
+
   static Future<CharacterBundle> read(
     String name,
     Uint8List bytes,
@@ -119,11 +140,11 @@ class CharacterImporter {
     List? moduleRules, moduleTriggers, moduleLore;
     switch (extension) {
       case '.flan':
-        return FlanCharacterFile.decode(bytes);
+        return _resetApproval(FlanCharacterFile.decode(bytes));
       case '.json':
         data = CharacterCardParser.normalize(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
         if (data['format'] == 'flan_v1') {
-          return FlanCharacterFile.fromJson(data);
+          return _resetApproval(FlanCharacterFile.fromJson(data));
         }
         if (!{'chara_card_v2', 'chara_card_v3'}.contains(data['spec'])) {
           throw const FormatException('Unsupported character card');

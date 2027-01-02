@@ -1845,5 +1845,20 @@
         "type": "int"
       }
     }
-  }
+  },
+  "compatSkippedRules": "Unsupported rules were kept without running them.",
+  "compatTriggerNotice": "Unsupported triggers such as continue are skipped on ordinary sends.",
+  "compatPresetNote": "Exports the source template and supported settings. Flan-only conditions, folders and connection details are omitted.",
+  "compatModules": "External modules",
+  "compatPersonaCount": "Added {count} personas.",
+  "@compatPersonaCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compatModuleNote": "Selected modules apply in order to this chat. Images and unsupported scripts are excluded.",
+  "compatModuleRemove": "Delete this module from all chats?",
+  "compatMacroWarning": "These macros may be sent as plain text."
 }

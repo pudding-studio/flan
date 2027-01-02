@@ -18,6 +18,7 @@ import '../models/prompt/prompt_regex_rule.dart';
 import '../providers/tokenizer_provider.dart';
 import '../screens/chat/chat_send_errors.dart';
 import '../utils/card_fields.dart';
+import '../utils/card_rules.dart';
 import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/cbs/cbs_context.dart';
 import '../utils/risu_display.dart';
@@ -548,10 +549,14 @@ class ChatApiDataBuilder {
     }
 
     // Stage 3: Apply sendDataModify to the fully assembled prompt data
-    final systemPrompt =
-        RegexProcessor.apply(rawSystemPrompt, regexRules, RegexTarget.sendDataModify);
+    final cardRules = CardRules(character);
+    final systemPrompt = cardRules.apply(
+      RegexProcessor.apply(rawSystemPrompt, regexRules, RegexTarget.sendDataModify),
+      CardStage.request, role: 'system',
+    );
     var contents = RegexProcessor.applyToContents(
         rawContents, regexRules, RegexTarget.sendDataModify);
+    cardRules.process(contents);
     if (contextPdf != null) contents = ContextPdf.attach(contents, contextPdf);
 
     return ChatApiData(

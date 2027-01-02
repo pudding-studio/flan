@@ -45,6 +45,8 @@ String retainCardFields(JsonMap data, {List? rules, List? triggers}) {
       'character_book',
     }.contains(key),
   );
+  fields.remove('_flanRulesApproved');
+  fields.remove('_flanModules');
   final book = asObject(data['character_book']);
   if (book.isNotEmpty) {
     fields['character_book'] = {...book}..remove('entries');

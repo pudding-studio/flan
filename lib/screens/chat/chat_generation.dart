@@ -24,6 +24,7 @@ import '../../services/emotion_service.dart';
 import '../../services/generation_tasks.dart';
 import '../../utils/regex_processor.dart';
 import '../../utils/risu_display.dart';
+import '../../utils/card_rules.dart';
 import '../../utils/token_counter.dart';
 
 /// The send captures everything it needs before the route can be removed.
@@ -44,6 +45,7 @@ class ChatGeneration {
 
   final ChatRoom room;
   final Character character;
+  late final _cardRules = CardRules(character);
   late final _cardScript = character.risuDisplay == null
       ? null : RisuDisplay.parse(character.risuDisplay).script;
   final List<ChatMessage> _messages;
@@ -57,7 +59,7 @@ class ChatGeneration {
   final _autoSummaryService = AutoSummaryService();
 
   Future<ChatMessage> _saveUser(GenerationTask task, String draft) async {
-    final text = draft.trim();
+    final text = _cardRules.apply(draft.trim(), CardStage.input, role: 'user');
     // Fetch and prepend unused favorite community posts
     final favoritePosts = await _db.readUnusedFavoritePosts(task.room);
     String favoritePrefix = '';
@@ -188,7 +190,7 @@ class ChatGeneration {
       characterId: character.id,
     );
     final reply = RegexProcessor.apply(
-      answer.text,
+      _cardRules.apply(answer.text, CardStage.output, role: 'model'),
       api.regexRules,
       RegexTarget.outputModify,
     );

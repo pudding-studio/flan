@@ -78,8 +78,9 @@ List<CharacterBook> selectActiveCharacterBooks(
         ) {
           if (i <= until + cooldown && until >= 0) continue;
           if (e.matches(texts.sublist(max(0, i - e.depth), i).join('\n')) !=
-              null)
+              null) {
             until = i + sticky - 1;
+          }
         }
         held = until >= texts.length;
         cooling = !held && until >= 0 && texts.length <= until + cooldown;
@@ -155,8 +156,9 @@ List<CharacterBook> selectActiveCharacterBooks(
         budget -= cost;
       }
       included.add(selected);
-      if (selected.opt['prevent_recursion'] != true && body.isNotEmpty)
+      if (selected.opt['prevent_recursion'] != true && body.isNotEmpty) {
         recursion.add(body);
+      }
     }
     if (old == recursion.length) break;
   }
@@ -184,8 +186,9 @@ class _Lore {
     depth = (intValue(opt['scan_depth']) ?? fallback).clamp(0, 10000);
   }
   String? matches(String input) {
-    if (book.enabled == CharacterBookActivationCondition.enabled)
+    if (book.enabled == CharacterBookActivationCondition.enabled) {
       return 'constant';
+    }
     final sensitive = opt['case_sensitive'] == true;
     final whole = opt['match_whole_words'] == true;
     bool has(String raw) {
@@ -221,8 +224,9 @@ class _Lore {
     final match = book.keys.where(has).firstOrNull;
     if (match == null ||
         book.secondaryKeyUsage != CharacterBookSecondaryKeyUsage.enabled ||
-        book.secondaryKeys.isEmpty)
+        book.secondaryKeys.isEmpty) {
       return match;
+    }
     final keys = book.secondaryKeys;
     final valid = switch (intValue(
       opt['selectiveLogic'] ?? opt['selective_logic'],

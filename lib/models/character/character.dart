@@ -140,6 +140,7 @@ class Character {
     Object? worldStartDate = _sentinel,
     EmotionMode? emotionMode,
     Object? emotionInstructions = _sentinel,
+    String? sourceData,
     Object? risuDisplay = _sentinel,
   }) {
     return Character(
@@ -170,7 +171,7 @@ class Character {
       emotionInstructions: emotionInstructions == _sentinel
           ? this.emotionInstructions
           : emotionInstructions as String?,
-      sourceData: sourceData,
+      sourceData: sourceData ?? this.sourceData,
       risuDisplay: risuDisplay == _sentinel
           ? this.risuDisplay
           : risuDisplay as String?,
