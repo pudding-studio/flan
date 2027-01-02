@@ -63,31 +63,27 @@ class RisuPresetConverter {
   static Map<String, dynamic> _extractParameters(Map<String, dynamic> j) {
     final params = <String, dynamic>{};
 
-    final temperature = j['temperature'];
-    if (temperature is num) params['temperature'] = temperature.toDouble();
+    // Only the Risu preset uses hundredths, including integer 1 and -1.
+    // Values in Flan's own saved format never pass through this converter.
+    void scaled(String name, Object? value) {
+      if (value is num && value != -1000) {
+        params[name] = value / 100;
+      }
+    }
 
+    scaled('temperature', j['temperature']);
+    scaled('presencePenalty', j['PresensePenalty'] ?? j['presencePenalty']);
+    scaled('frequencyPenalty', j['frequencyPenalty']);
     final topP = j['top_p'];
-    if (topP is num) params['topP'] = topP.toDouble();
-
-    final topK = j['top_k'];
-    if (topK is num && topK.toInt() > 0) params['topK'] = topK.toInt();
-
-    // Risu keeps a typo in the field name: `PresensePenalty`.
-    final presPenalty = j['PresensePenalty'] ?? j['presencePenalty'];
-    if (presPenalty is num) {
-      params['presencePenalty'] = presPenalty.toDouble();
+    if (topP is num && topP != -1000) params['topP'] = topP.toDouble();
+    for (final pair in const {
+      'top_k': 'topK',
+      'maxResponse': 'maxOutputTokens',
+      'maxContext': 'maxInputTokens',
+    }.entries) {
+      final value = j[pair.key];
+      if (value is num && value > 0) params[pair.value] = value.toInt();
     }
-
-    final freqPenalty = j['frequencyPenalty'];
-    if (freqPenalty is num) {
-      params['frequencyPenalty'] = freqPenalty.toDouble();
-    }
-
-    final maxResponse = j['maxResponse'];
-    if (maxResponse is num) params['maxOutputTokens'] = maxResponse.toInt();
-
-    final maxContext = j['maxContext'];
-    if (maxContext is num) params['maxInputTokens'] = maxContext.toInt();
 
     // RisuAI sends the new message as part of the chat history.
     params['userMessageInChatHistory'] = true;

@@ -1,3 +1,4 @@
+import 'package:flan/utils/preset_file.dart';
 // Builds `.risup` files the way RisuAI's exportPreset does and decodes them.
 
 import 'dart:convert';
@@ -69,7 +70,10 @@ Uint8List _msgpack(Object? value) {
   return out.toBytes();
 }
 
-Future<Uint8List> _risup(Map<String, Object?> preset) async {
+Future<Uint8List> _risup(
+  Map<String, Object?> preset, {
+  bool packed = true,
+}) async {
   final key = await Sha256().hash(utf8.encode('risupreset'));
   final box = await AesGcm.with256bits().encrypt(
     _msgpack(preset),
@@ -77,30 +81,62 @@ Future<Uint8List> _risup(Map<String, Object?> preset) async {
     nonce: List.filled(12, 0),
   );
   final encrypted = Uint8List.fromList([...box.cipherText, ...box.mac.bytes]);
-  final compressed = const ZLibEncoder().encode(_msgpack({
-    'presetVersion': 2,
-    'type': 'preset',
-    'preset': encrypted,
-  }));
-  final encodeMap =
-      File('assets/risu/rpack_map.bin').readAsBytesSync().sublist(0, 256);
+  final compressed = const ZLibEncoder().encode(
+    _msgpack({'presetVersion': 2, 'type': 'preset', 'preset': encrypted}),
+  );
+  if (!packed) return Uint8List.fromList(compressed);
+  final encodeMap = File(
+    'assets/risu/rpack_map.bin',
+  ).readAsBytesSync().sublist(0, 256);
   return Uint8List.fromList([for (final b in compressed) encodeMap[b]]);
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'accept packed, legacy and JSON presets, ignore context and instruct',
+    () async {
+      final preset = {
+        'name': 'X',
+        'mainPrompt': '',
+        'globalNote': '',
+        'promptTemplate': [
+          {'type': 'plain', 'text': 'test', 'role': 'system'},
+        ],
+      };
+      for (final name in ['new.risup', 'old.risupreset', 'json.risupreset']) {
+        final file =
+            name.startsWith('json')
+                ? utf8.encode(jsonEncode(preset))
+                : await _risup(preset, packed: name.startsWith('new'));
+        expect((await PresetFile.read(name, file))!['name'], 'X');
+      }
+      for (final key in ['story_string', 'input_sequence', 'unknown']) {
+        expect(
+          await PresetFile.read(
+            'test.json',
+            utf8.encode(jsonEncode({'name': 'X', key: 'a'})),
+          ),
+          isNull,
+        );
+      }
+    },
+  );
+
   test('decodes presets carrying msgpackr extension values', () async {
-    final decoded = await RisupBinaryDecoder.decode(await _risup({
-      'name': 'New preset',
-      'mainPrompt': 'main',
-      'globalNote': '',
-      'promptTemplate': [
-        {'type': 'plain', 'role': 'system', 'text': 'hi', 'name': _undefined},
-      ],
-      'subModel': _undefined,
-      'savedAt': _timestamp,
-    }));
+    final decoded = await RisupBinaryDecoder.decode(
+      await _risup({
+        'name': 'New preset',
+        'mainPrompt': 'main',
+        'globalNote': '',
+        'promptTemplate': [
+          {'type': 'plain', 'role': 'system', 'text': 'hi', 'name': _undefined},
+        ],
+        'subModel': _undefined,
+        'savedAt': _timestamp,
+      }),
+    );
 
     expect(decoded['name'], 'New preset');
     expect(decoded['subModel'], isNull);

@@ -6,9 +6,7 @@ import '../../models/prompt/chat_prompt.dart';
 import '../../utils/common_dialog.dart';
 import '../../utils/file_transfer.dart';
 import '../../services/default_seeder_service.dart';
-import '../../utils/silly_tavern_preset_converter.dart';
-import '../../utils/risu_preset_converter.dart';
-import '../../utils/risup_binary_decoder.dart';
+import '../../utils/preset_file.dart';
 import '../../widgets/common/common_appbar.dart';
 import '../../widgets/common/common_fab.dart';
 import '../../widgets/settings/settings_prompt_list_item.dart';
@@ -270,33 +268,14 @@ class _ChatPromptScreenState extends State<ChatPromptScreen> {
     try {
       final file = await FileTransfer.pick();
       if (!mounted || file == null) return;
-      final originalName = file.name;
-      final lowerName = originalName.toLowerCase();
-      final bytes = file.bytes;
-
-      Map<String, dynamic> jsonData;
-      if (lowerName.endsWith('.risup')) {
-        jsonData = await RisupBinaryDecoder.decode(bytes);
-      } else {
-        jsonData =
-            jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      }
-
-      final Map<String, dynamic> normalizedData;
-      final fileName = originalName
-          .replaceAll(RegExp(r'\.(risup|risupreset|json)$', caseSensitive: false), '');
-      if (SillyTavernPresetConverter.isSillyTavernPreset(jsonData)) {
-        normalizedData = SillyTavernPresetConverter.convertToNativeFormat(
-          jsonData,
-          fileName: fileName,
+      final normalizedData = await PresetFile.read(file.name, file.bytes);
+      if (!mounted) return;
+      if (normalizedData == null) {
+        CommonDialog.showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).compatUnsupportedPreset,
         );
-      } else if (RisuPresetConverter.isRisuPreset(jsonData)) {
-        normalizedData = RisuPresetConverter.convertToNativeFormat(
-          jsonData,
-          fileName: fileName,
-        );
-      } else {
-        normalizedData = jsonData;
+        return;
       }
 
       final prompt = ChatPrompt.fromJson(normalizedData);
