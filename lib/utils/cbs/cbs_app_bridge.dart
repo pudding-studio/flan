@@ -8,6 +8,16 @@ import 'cbs_context.dart';
 /// inside imported cards work here as well.
 const Set<String> cbsParsedAppKeywords = {
   'char_description',
+  'description',
+  'charDescription',
+  'personality',
+  'scenario',
+  'exampledialogue',
+  'mesExamples',
+  'charPrompt',
+  'charJailbreak',
+  'worldInfoBefore',
+  'worldInfoAfter',
   'user_description',
   'start_setting',
   'chat_memo',

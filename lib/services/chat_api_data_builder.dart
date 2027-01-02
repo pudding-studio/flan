@@ -17,6 +17,7 @@ import '../models/prompt/prompt_parameters.dart';
 import '../models/prompt/prompt_regex_rule.dart';
 import '../providers/tokenizer_provider.dart';
 import '../screens/chat/chat_send_errors.dart';
+import '../utils/card_fields.dart';
 import '../utils/cbs/cbs_app_bridge.dart';
 import '../utils/cbs/cbs_context.dart';
 import '../utils/risu_display.dart';
@@ -393,7 +394,9 @@ class ChatApiDataBuilder {
       return prompt.isEmpty ? agentContext : '$prompt\n\n$agentContext';
     }
 
-    var rawSystemPrompt = buildRawSystemPrompt(outputLanguageKeywords);
+    final source = readSource(chatPrompt?.sourceData);
+    final external = const {'st','risu'}.contains(source['kind']);
+    var rawSystemPrompt = external ? '' : buildRawSystemPrompt(outputLanguageKeywords);
 
     // Exclude old messages from chat history
     Set<int> contextExcludeIds;
@@ -410,13 +413,49 @@ class ChatApiDataBuilder {
     }
     final allExcludeIds = {...contextExcludeIds, ...?excludeMessageIds};
 
-    final chatHistoryMap = await _buildChatHistoryMap(
+    final chatHistoryMap = external
+        ? <PromptItem,List<ChatMessage>>{} : await _buildChatHistoryMap(
       chatPrompt: chatPrompt,
       chatRoomId: chatRoomId,
       messages: messages,
       excludeMessageIds: allExcludeIds.toList(),
       beforeMessageIndex: beforeMessageIndex,
     );
+
+    final history = external ? await db.readChatMessagesByChatRoom(chatRoomId) : <ChatMessage>[];
+    final before = beforeMessageIndex == null ? null :
+        messages.take(beforeMessageIndex).map((m) => m.id).toSet();
+    final included = history.where((m) => !allExcludeIds.contains(m.id) &&
+        (before == null || before.contains(m.id))).toList();
+    ExternalPrompt buildExternal(Map<String, String> extra) {
+      final keywords = PromptBuilder.buildKeywordMap(
+        character: character,
+        persona: persona,
+        startScenario: startScenario,
+        activeCharacterBooks: activeCharacterBooks,
+        chatRoom: chatRoom,
+        summaries: summaries,
+        summaryMetadataMap: summaryMetadataMap,
+        latestMetadata: latestMetadata,
+        agentContext: agentContext,
+      );
+      if (conditions != null && conditionStates != null) {
+        keywords.addAll(PromptBuilder.buildConditionKeywords(
+            conditions, conditionStates, existingKeywords: keywords));
+      }
+      return ExternalPrompt.build(
+        prompt: chatPrompt!, source: source, character: character,
+        persona: persona, start: startScenario, user: apiUserMessage,
+        keywords: keywords..addAll(extra), context: cbsContext,
+        history: included, metadata: metadataMap, books: activeCharacterBooks,
+        states: conditionStates ?? {}, tokenizer: tokenizer,
+        trigger: beforeMessageIndex == null ? 'normal' : 'regenerate',
+        includeGreeting: contextExcludeIds.isEmpty, agentContext: agentContext,
+      );
+    }
+
+    final assembled = external ? buildExternal(outputLanguageKeywords) : null;
+    if (assembled != null) rawSystemPrompt = assembled.system;
 
     List<Map<String, dynamic>> buildRawContents(
       Map<String, String> extraKeywords, {
@@ -447,7 +486,7 @@ class ChatApiDataBuilder {
       );
     }
 
-    var rawContents = buildRawContents(outputLanguageKeywords);
+    var rawContents = assembled?.contents() ?? buildRawContents(outputLanguageKeywords);
 
     // Stage 2.5: Gemini only — past the threshold, move the summary and chat
     // history into one PDF. Prompt instructions and the new user message
@@ -466,7 +505,8 @@ class ChatApiDataBuilder {
         if (summaryInPrompt) 'chat_historys': ContextPdf.summaryPointer,
       };
       final history = <ContextPdfEntry>[];
-      final pdfContents =
+      final pdfPrompt = external && summaryInPrompt ? buildExternal(pdfKeywords) : assembled;
+      final pdfContents = pdfPrompt?.contents(history) ??
           buildRawContents(pdfKeywords, pdfHistorySink: history);
       if (history.isNotEmpty) {
         final summary = summaryInPrompt
@@ -485,7 +525,7 @@ class ChatApiDataBuilder {
             : '';
         contextPdf = await _renderContextPdf(summary, history, regexRules);
         if (contextPdf != null) {
-          rawSystemPrompt = buildRawSystemPrompt(pdfKeywords);
+          rawSystemPrompt = pdfPrompt?.system ?? buildRawSystemPrompt(pdfKeywords);
           rawContents = pdfContents;
         }
       }

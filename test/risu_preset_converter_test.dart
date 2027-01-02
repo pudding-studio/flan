@@ -142,7 +142,7 @@ void main() {
           {'type': 'plain', 'role': 'system', 'text': '{{main_prompt}}/{{jb}}{{position::pt}}'},
         ],
       });
-      expect(items.first['content'], 'MAIN/JB');
+      expect(items.first['content'], 'MAIN/JB{{position::pt}}');
     });
   });
 

@@ -122,7 +122,7 @@ class CbsContext {
   String globalVar(String key) =>
       globalVarReader?.call(key) ?? globalVars[key] ?? 'null';
 
-  CbsContext withKeywords(Map<String, String> value) => CbsContext(
+  CbsContext withKeywords(Map<String, String> value, {Map<String,String>? variables}) => CbsContext(
         keywords: value,
         parsedKeywords: parsedKeywords,
         charName: charName,
@@ -140,7 +140,7 @@ class CbsContext {
         maxContext: maxContext,
         appVersion: appVersion,
         language: language,
-        chatVars: chatVars,
+        chatVars: variables ?? chatVars,
         defaultChatVars: defaultChatVars,
         globalVars: globalVars,
         chatVarReader: chatVarReader,

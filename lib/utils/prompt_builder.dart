@@ -10,6 +10,7 @@ import '../models/prompt/chat_prompt.dart';
 import '../models/prompt/prompt_condition.dart';
 import '../models/prompt/prompt_item.dart';
 import '../providers/tokenizer_provider.dart';
+import 'card_fields.dart';
 import 'cbs/cbs_context.dart';
 import 'cbs/cbs_parser.dart';
 import 'character_book_lore.dart';
@@ -18,6 +19,8 @@ import 'date_formatter.dart';
 import 'metadata_parser.dart';
 import 'risu_system_message.dart';
 import 'token_counter.dart';
+
+part 'external_prompt.dart';
 
 class PromptBuilder {
   static String buildSystemPrompt({
@@ -400,6 +403,7 @@ class PromptBuilder {
     String? agentContext,
   }) {
     // Phase 1: identity keywords that other values may reference
+    final fields=character.cardFields;
     final baseKeywords = {
       'char': character.name,
       'user': persona?.name ?? '',
@@ -416,7 +420,15 @@ class PromptBuilder {
 
     return {
       ...baseKeywords,
-      'char_description': resolve(character.description ?? ''),
+      'char_description': resolve(character.profileText),
+      'description': resolve(character.description??''),
+      'charDescription': resolve(character.description??''),
+      'personality':resolve(textValue(fields['personality'])),
+      'scenario':resolve(textValue(fields['scenario']).isNotEmpty?textValue(fields['scenario']):startScenario?.startSetting??''),
+      'exampledialogue':resolve(textValue(fields['mes_example'])),
+      'mesExamples':resolve(textValue(fields['mes_example'])),
+      'charPrompt':resolve(textValue(fields['system_prompt'])),
+      'charJailbreak':resolve(textValue(fields['post_history_instructions'])),
       'user_description': resolve(persona?.content ?? ''),
       'character_book': resolve(buildCharacterBookText(activeCharacterBooks)),
       'start_setting': _prefixStartDate(

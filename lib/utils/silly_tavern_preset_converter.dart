@@ -1,12 +1,15 @@
+import 'dart:convert';
+import 'card_fields.dart';
 import '../models/prompt/prompt_item.dart';
 
 /// Converts SillyTavern Chat Completion preset JSON to native app format.
 class SillyTavernPresetConverter {
   /// Detect if a JSON map is a SillyTavern preset format.
   static bool isSillyTavernPreset(Map<String, dynamic> json) {
-    return json.containsKey('prompts') &&
+    return json['prompts'] is List &&
         !json.containsKey('supportedModel') &&
-        (json.containsKey('chat_completion_source') ||
+        (json.containsKey('prompt_order') ||
+            json.containsKey('chat_completion_source') ||
             json.containsKey('openai_max_context') ||
             json.containsKey('openai_max_tokens'));
   }
@@ -22,13 +25,43 @@ class SillyTavernPresetConverter {
 
     final source = stJson['chat_completion_source'] as String?;
     final description =
-        source != null ? 'Imported from SillyTavern ($source)' : 'Imported from SillyTavern';
+        source != null
+            ? 'Imported from SillyTavern ($source)'
+            : 'Imported from SillyTavern';
 
     return {
       'name': fileName,
       'description': description,
       'supportedModel': 'ALL',
-      'parameters': parameters,
+      'parameters': {...parameters, 'userMessageInChatHistory': true},
+      'sourceData': jsonEncode({
+        'kind': 'st',
+        'original': {
+          for (final k in const [
+            'name',
+            'prompts',
+            'prompt_order',
+            'openai_max_context',
+            'openai_max_tokens',
+            'temperature',
+            'top_p',
+            'top_k',
+            'frequency_penalty',
+            'presence_penalty',
+            'chat_completion_source',
+            'wi_format',
+            'scenario_format',
+            'personality_format',
+            'new_chat_prompt',
+            'new_example_chat_prompt',
+            'names_behavior',
+            'squash_system_messages',
+            'prefer_character_prompt',
+            'prefer_character_jailbreak',
+          ])
+            if (stJson.containsKey(k)) k: stJson[k],
+        },
+      }),
       'standaloneItems': items,
     };
   }
@@ -74,296 +107,91 @@ class SillyTavernPresetConverter {
     return params;
   }
 
-  static List<Map<String, dynamic>> _convertPrompts(
-    Map<String, dynamic> stJson,
-  ) {
-    final prompts = stJson['prompts'] as List<dynamic>? ?? [];
-    final promptOrder = _buildPromptOrder(stJson);
-    final promptEnabled = _buildPromptEnabled(stJson);
+  static const markers = <String, String>{
+    'charDescription': '{{description}}',
+    'charPersonality': '{{personality}}',
+    'personaDescription': '{{persona}}',
+    'scenario': '{{scenario}}',
+    'dialogueExamples': '{{mesExamples}}',
+    'worldInfoBefore': '{{worldInfoBefore}}',
+    'worldInfoAfter': '{{worldInfoAfter}}',
+    'chatHistory': '',
+  };
 
-    // Separate relative and in-chat prompts
-    final relativeItems = <_StPrompt>[];
-    final inChatItems = <_StPrompt>[];
-
-    for (final p in prompts) {
-      final prompt = p as Map<String, dynamic>;
-      if (prompt['marker'] == true) continue;
-
-      final rawContent = prompt['content'] as String? ?? '';
-      final content = _stripMacros(rawContent);
-      if (content.trim().isEmpty) continue;
-
-      final identifier = prompt['identifier'] as String? ?? '';
-      final stPrompt = _StPrompt(
-        identifier: identifier,
-        name: prompt['name'] as String?,
-        role: prompt['role'] as String? ?? 'system',
-        content: content,
-        enabled: promptEnabled[identifier] ?? prompt['enabled'] as bool? ?? true,
-        injectionPosition: prompt['injection_position'] as int? ?? 0,
-        injectionDepth: prompt['injection_depth'] as int? ?? 0,
-        injectionOrder: prompt['injection_order'] as int? ?? 100,
-      );
-
-      if (stPrompt.injectionPosition == 1) {
-        inChatItems.add(stPrompt);
-      } else {
-        relativeItems.add(stPrompt);
-      }
-    }
-
-    // Sort relative items by prompt_order if available
-    if (promptOrder.isNotEmpty) {
-      relativeItems.sort((a, b) {
-        final aOrder = promptOrder[a.identifier] ?? 999;
-        final bOrder = promptOrder[b.identifier] ?? 999;
-        return aOrder.compareTo(bOrder);
-      });
-    }
-
-    final result = <Map<String, dynamic>>[];
-    int order = 0;
-    bool chatInserted = false;
-
-    // Find where the chat history marker would be in prompt_order
-    final chatOrderIndex = promptOrder['chatHistory'] ?? -1;
-
-    for (final item in relativeItems) {
-      final itemOrderIndex = promptOrder[item.identifier] ?? -1;
-
-      // Insert chat items before items that come after chat in order
-      if (!chatInserted && chatOrderIndex >= 0 && itemOrderIndex > chatOrderIndex) {
-        order = _insertChatAndInChatItems(result, inChatItems, order);
-        chatInserted = true;
-      }
-
-      result.add(_toNativeItem(item, order++));
-    }
-
-    // If chat wasn't inserted yet, add it at the end
-    if (!chatInserted) {
-      order = _insertChatAndInChatItems(result, inChatItems, order);
-    }
-
-    return result;
+  static List<JsonMap> orderFor(JsonMap preset) {
+    final value = preset['prompt_order'];
+    if (value is! List) return [];
+    final groups = value.whereType<JsonMap>().where((e) => e['order'] is List);
+    final group =
+        groups
+            .where((e) => intValue(e['character_id']) == 100001)
+            .firstOrNull ??
+        groups.firstOrNull;
+    final order = group == null ? value : group['order'] as List;
+    return [
+      for (final entry in order)
+        if (entry is String)
+          {'identifier': entry, 'enabled': true}
+        else if (entry is JsonMap)
+          entry,
+    ];
   }
 
-  /// Insert a chat item and any in-chat injection items around it.
-  /// Returns the next available order value.
-  static int _insertChatAndInChatItems(
-    List<Map<String, dynamic>> result,
-    List<_StPrompt> inChatItems,
-    int startOrder,
-  ) {
-    int order = startOrder;
-
-    // Group in-chat items by depth
-    final byDepth = <int, List<_StPrompt>>{};
-    for (final item in inChatItems) {
-      byDepth.putIfAbsent(item.injectionDepth, () => []).add(item);
-    }
-    // Sort within each depth group by injection_order
-    for (final group in byDepth.values) {
-      group.sort((a, b) => a.injectionOrder.compareTo(b.injectionOrder));
-    }
-
-    final depths = byDepth.keys.toList()..sort((a, b) => b.compareTo(a));
-    final hasNonZeroDepth = depths.any((d) => d > 0);
-
-    if (hasNonZeroDepth) {
-      // Find the maximum depth to split chat
-      final maxDepth = depths.where((d) => d > 0).reduce((a, b) => a > b ? a : b);
-
-      // Chat item 1: older messages (basic mode)
-      result.add({
-        'role': 'chat',
-        'content': '',
-        'name': '채팅 이력 (이전)',
-        'order': order++,
-        'enabled': true,
-        'chatSettingMode': 'basic',
-        'chatRangeType': 'recent',
-      });
-
-      // Insert depth>0 items between chat splits (deepest first = oldest position)
-      for (final depth in depths) {
-        if (depth == 0) continue;
-        for (final item in byDepth[depth]!) {
-          result.add(_toNativeItem(item, order++));
-        }
-      }
-
-      // Chat item 2: recent N messages
-      result.add({
-        'role': 'chat',
-        'content': '',
-        'name': '채팅 이력 (최근)',
-        'order': order++,
-        'enabled': true,
-        'chatSettingMode': 'advanced',
-        'chatRangeType': 'recent',
-        'recentChatCount': maxDepth,
-      });
-    } else {
-      // No depth splitting needed, just a simple chat item
-      result.add({
-        'role': 'chat',
-        'content': '',
-        'name': '채팅 이력',
-        'order': order++,
-        'enabled': true,
-        'chatSettingMode': 'basic',
-        'chatRangeType': 'recent',
-      });
-    }
-
-    // Insert depth=0 items after chat
-    if (byDepth.containsKey(0)) {
-      for (final item in byDepth[0]!) {
-        result.add(_toNativeItem(item, order++));
-      }
-    }
-
-    return order;
-  }
-
-  static Map<String, dynamic> _toNativeItem(_StPrompt stPrompt, int order) {
-    return {
-      'role': _mapRole(stPrompt.role),
-      'content': stPrompt.content,
-      'name': stPrompt.name,
-      'order': order,
-      'enabled': stPrompt.enabled,
-      'chatSettingMode': 'basic',
-      'chatRangeType': 'recent',
+  static List<JsonMap> _convertPrompts(JsonMap preset) {
+    final prompts = (preset['prompts'] as List).whereType<JsonMap>();
+    final byId = {
+      for (final p in prompts)
+        if (p['identifier'] is String) p['identifier'] as String: p,
     };
-  }
-
-  /// Strip SillyTavern macros: {{// comments }}, {{trim}}, and other
-  /// non-functional macros that should not appear in imported content.
-  static String _stripMacros(String content) {
-    return content
-        .replaceAll(RegExp(r'\{\{//.*?\}\}'), '')
-        .replaceAll(RegExp(r'\{\{trim\}\}'), '')
-        .trim();
-  }
-
-  static String _mapRole(String stRole) {
-    switch (stRole.toLowerCase()) {
-      case 'user':
-        return PromptRole.user.name;
-      case 'assistant':
-        return PromptRole.assistant.name;
-      case 'system':
-      default:
-        return PromptRole.system.name;
-    }
-  }
-
-  /// Build a map of identifier -> enabled from prompt_order.
-  /// prompt_order's enabled value overrides the prompt's own enabled value.
-  static Map<String, bool> _buildPromptEnabled(Map<String, dynamic> stJson) {
-    final promptOrder = stJson['prompt_order'] as List<dynamic>?;
-    if (promptOrder == null || promptOrder.isEmpty) return {};
-
-    final enabledMap = <String, bool>{};
-    List<dynamic>? bestOrderList;
-
-    for (final entry in promptOrder) {
-      final map = entry as Map<String, dynamic>;
-      if (map.containsKey('order')) {
-        final orderList = map['order'] as List<dynamic>? ?? [];
-        if (bestOrderList == null || orderList.length > bestOrderList.length) {
-          bestOrderList = orderList;
-        }
-      } else if (map.containsKey('identifier')) {
-        for (final item in promptOrder) {
-          final m = item as Map<String, dynamic>;
-          final id = m['identifier'] as String?;
-          if (id != null) {
-            enabledMap[id] = m['enabled'] as bool? ?? true;
-          }
-        }
-        return enabledMap;
+    final order = orderFor(preset);
+    final ordered = <String, JsonMap>{
+      for (final e in order) textValue(e['identifier']): e,
+    };
+    final items = <JsonMap>[];
+    final explicit = preset['prompt_order'] is List;
+    for (final id in {...ordered.keys, ...byId.keys}) {
+      final raw = byId[id];
+      if (raw == null) continue;
+      final marker = markers.containsKey(id);
+      final isChat = id == 'chatHistory';
+      final enabled =
+          explicit
+              ? ordered.containsKey(id) &&
+                  (ordered[id]?['enabled'] ?? raw['enabled']) != false
+              : raw['enabled'] != false;
+      final content = markers[id] ?? textValue(raw['content']);
+      if (!marker && content.isEmpty && !{'main', 'jailbreak'}.contains(id)) {
+        continue;
       }
+      final role =
+          isChat
+              ? PromptRole.chat
+              : switch (raw['role']) {
+                'assistant' => PromptRole.assistant,
+                'user' => PromptRole.user,
+                _ => PromptRole.system,
+              };
+      final name = textValue(raw['name']);
+      items.add({
+        'role': role.name,
+        'name': name.isEmpty ? id : name,
+        'order': items.length,
+        'content': content,
+        'enabled': enabled,
+        'enableMode': enabled ? 'enabled' : 'disabled',
+        'sourceData': jsonEncode({
+          for (final k in [
+            'identifier',
+            'injection_position',
+            'injection_order',
+            'injection_depth',
+            'injection_trigger',
+            'forbid_overrides',
+          ])
+            if (raw[k] != null) k: raw[k],
+        }),
+      });
     }
-
-    if (bestOrderList == null) return {};
-
-    for (final item in bestOrderList) {
-      final m = item as Map<String, dynamic>;
-      final id = m['identifier'] as String?;
-      if (id != null) {
-        enabledMap[id] = m['enabled'] as bool? ?? true;
-      }
-    }
-    return enabledMap;
+    return items;
   }
-
-  /// Build a map of identifier -> order index from prompt_order.
-  static Map<String, int> _buildPromptOrder(Map<String, dynamic> stJson) {
-    final promptOrder = stJson['prompt_order'] as List<dynamic>?;
-    if (promptOrder == null || promptOrder.isEmpty) return {};
-
-    // prompt_order can be either:
-    // 1. List of {identifier, enabled} objects
-    // 2. List of {character_id, order: [{identifier, enabled}]} objects
-    // Find the entry with the most items (most comprehensive ordering)
-    List<dynamic>? bestOrderList;
-
-    for (final entry in promptOrder) {
-      final map = entry as Map<String, dynamic>;
-      if (map.containsKey('order')) {
-        // Format 2: {character_id, order: [...]}
-        final orderList = map['order'] as List<dynamic>? ?? [];
-        if (bestOrderList == null || orderList.length > bestOrderList.length) {
-          bestOrderList = orderList;
-        }
-      } else if (map.containsKey('identifier')) {
-        // Format 1: direct list — use the entire promptOrder as-is
-        final orderMap = <String, int>{};
-        for (final item in promptOrder) {
-          final id = (item as Map<String, dynamic>)['identifier'] as String?;
-          if (id != null) {
-            orderMap[id] = orderMap.length;
-          }
-        }
-        return orderMap;
-      }
-    }
-
-    if (bestOrderList == null) return {};
-
-    final orderMap = <String, int>{};
-    for (int i = 0; i < bestOrderList.length; i++) {
-      final item = bestOrderList[i] as Map<String, dynamic>;
-      final id = item['identifier'] as String?;
-      if (id != null) {
-        orderMap[id] = i;
-      }
-    }
-    return orderMap;
-  }
-}
-
-class _StPrompt {
-  final String identifier;
-  final String? name;
-  final String role;
-  final String content;
-  final bool enabled;
-  final int injectionPosition;
-  final int injectionDepth;
-  final int injectionOrder;
-
-  _StPrompt({
-    required this.identifier,
-    required this.name,
-    required this.role,
-    required this.content,
-    required this.enabled,
-    required this.injectionPosition,
-    required this.injectionDepth,
-    required this.injectionOrder,
-  });
 }

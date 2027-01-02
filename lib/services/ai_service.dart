@@ -408,7 +408,7 @@ class AiService {
         },
       if (generationConfig != null) 'generationConfig': generationConfig,
       'safetySettings': _geminiSafetySettings,
-      'contents': contents,
+      'contents': FormatConverter.toGeminiContents(contents),
     };
 
     final requestJson = jsonEncode(requestBody);
@@ -606,7 +606,7 @@ class AiService {
         },
       if (generationConfig != null) 'generationConfig': generationConfig,
       'safetySettings': _geminiSafetySettings,
-      'contents': contents,
+      'contents': FormatConverter.toGeminiContents(contents),
     };
 
     final requestJson = jsonEncode(requestBody);
