@@ -9,6 +9,7 @@ import 'character_save_service.dart';
 /// The complete character graph shared by duplicate, export and import.
 class CharacterBundle {
   final Character character;
+  final List<int> invalidEntries;
   final List<Persona> personas;
   final List<StartScenario> startScenarios;
   final List<CharacterBookFolder> characterBookFolders;
@@ -17,6 +18,7 @@ class CharacterBundle {
 
   CharacterBundle({
     required this.character,
+    this.invalidEntries = const [],
     this.personas = const [],
     this.startScenarios = const [],
     this.characterBookFolders = const [],

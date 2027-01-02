@@ -791,7 +791,7 @@
   "characterExportFlanFormat": "Flan Format",
   "characterExportFlanSubtitle": "Image + app-native data",
   "characterExportV2Card": "Character Card v2",
-  "characterExportV2Subtitle": "PNG — some data may be truncated",
+  "characterExportV2Subtitle": "PNG — omits backgrounds and extra covers. User icons become ordinary assets.",
   "characterExportV3Card": "Character Card v3",
   "characterExportSuccessAndroid": "Exported: /storage/emulated/0/Download/{fileName}",
   "@characterExportSuccessAndroid": {
@@ -1812,5 +1812,38 @@
   "trashParent": "Restore the parent item first.",
   "trashError": "Couldn’t complete the trash operation. Please try again.",
   "trashExpires": "Scheduled deletion",
-  "trashNameFallback": "Untitled"
+  "trashNameFallback": "Untitled",
+  "compatSkippedEntries": "Skipped entries with invalid content. Entry numbers {indices}",
+  "@compatSkippedEntries": {
+    "placeholders": {
+      "indices": {
+        "type": "String"
+      }
+    }
+  },
+  "compatLoreImported": "Imported {count} entries.",
+  "@compatLoreImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compatUnsupportedPreset": "No usable prompts found. Choose a chat completion preset.",
+  "compatOriginalFormat": "Export in original format",
+  "compatRegexTitle": "Apply character regex rules",
+  "compatRegexNote": "This card can change displayed text and messages sent to the AI. Only apply rules from a trusted creator.",
+  "compatAddModule": "Import module",
+  "compatImportPersonas": "Import personas",
+  "compatChatImport": "Import {count} messages and {variants} alternative replies, preserving speakers and reply choices.",
+  "@compatChatImport": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "variants": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -791,7 +791,7 @@
   "characterExportFlanFormat": "Flan形式",
   "characterExportFlanSubtitle": "画像 + アプリ専用データ",
   "characterExportV2Card": "キャラクターカード v2",
-  "characterExportV2Subtitle": "PNG — 一部データが切り捨てられる場合あり",
+  "characterExportV2Subtitle": "PNG — 背景と追加の表紙は除外され、ユーザー画像は通常の素材になります。",
   "characterExportV3Card": "キャラクターカード v3",
   "characterExportSuccessAndroid": "エクスポート完了: /storage/emulated/0/Download/{fileName}",
   "@characterExportSuccessAndroid": {
@@ -1812,5 +1812,38 @@
   "trashParent": "先に親項目を復元してください。",
   "trashError": "ゴミ箱の操作に失敗しました。もう一度お試しください。",
   "trashExpires": "完全削除予定",
-  "trashNameFallback": "無題"
+  "trashNameFallback": "無題",
+  "compatSkippedEntries": "内容に問題がある項目をスキップしました。項目番号 {indices}",
+  "@compatSkippedEntries": {
+    "placeholders": {
+      "indices": {
+        "type": "String"
+      }
+    }
+  },
+  "compatLoreImported": "設定を{count}件読み込みました。",
+  "@compatLoreImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compatUnsupportedPreset": "利用できるプロンプトがありません。チャット補完プリセットを選択してください。",
+  "compatOriginalFormat": "元の形式でエクスポート",
+  "compatRegexTitle": "キャラクターの正規表現を適用",
+  "compatRegexNote": "このカードの正規表現は表示内容や AI への送信内容を変更できます。信頼できる作成者のルールのみ適用してください。",
+  "compatAddModule": "外部モジュールのインポート",
+  "compatImportPersonas": "ペルソナのインポート",
+  "compatChatImport": "メッセージ{count}件と別の返信{variants}件を読み込みます。話者と選択した返信を保持します。",
+  "@compatChatImport": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "variants": {
+        "type": "int"
+      }
+    }
+  }
 }

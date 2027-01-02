@@ -73,6 +73,7 @@ class PromptItem {
   final PromptRole role;
   final bool isOutputFormat;
   final String content;
+  final String? sourceData;
   final String? contentEnglish;
   final String? name;
   final int order;
@@ -99,6 +100,7 @@ class PromptItem {
     required this.role,
     this.isOutputFormat = false,
     required this.content,
+    this.sourceData,
     this.contentEnglish,
     this.name,
     this.order = 0,
@@ -126,6 +128,7 @@ class PromptItem {
       ),
       isOutputFormat: map['is_output_format'] == 1,
       content: map['content'] as String? ?? '',
+      sourceData: map['source_data'] as String?,
       contentEnglish: map['content_english'] as String?,
       name: map['name'] as String?,
       order: map['order'] as int? ?? 0,
@@ -161,6 +164,7 @@ class PromptItem {
       'role': role.name,
       'is_output_format': isOutputFormat ? 1 : 0,
       'content': content,
+      'source_data': sourceData,
       'content_english': contentEnglish,
       'name': name,
       'order': order,
@@ -185,6 +189,7 @@ class PromptItem {
       'folderId': folderId,
       'role': role.name,
       'content': content,
+      if (sourceData != null) 'sourceData': sourceData,
       'contentEnglish': contentEnglish,
       'name': name,
       'order': order,
@@ -213,6 +218,7 @@ class PromptItem {
       ),
       isOutputFormat: json['isOutputFormat'] == true,
       content: json['content'] as String? ?? '',
+      sourceData: json['sourceData'] as String?,
       contentEnglish: json['contentEnglish'] as String?,
       name: json['name'] as String?,
       order: json['order'] as int? ?? 0,
@@ -248,6 +254,7 @@ class PromptItem {
     PromptRole? role,
     bool? isOutputFormat,
     String? content,
+    String? sourceData,
     String? contentEnglish,
     String? name,
     int? order,
@@ -270,6 +277,7 @@ class PromptItem {
       role: role ?? this.role,
       isOutputFormat: isOutputFormat ?? this.isOutputFormat,
       content: content ?? this.content,
+      sourceData: sourceData ?? this.sourceData,
       contentEnglish: contentEnglish ?? this.contentEnglish,
       name: name ?? this.name,
       order: order ?? this.order,
@@ -299,6 +307,7 @@ class PromptItem {
       role: role,
       isOutputFormat: isOutputFormat,
       content: content,
+      sourceData: sourceData,
       contentEnglish: contentEnglish,
       name: name,
       order: order,
@@ -323,6 +332,7 @@ class PromptItem {
     PromptRole? role,
     bool? isOutputFormat,
     String? content,
+    String? sourceData,
     String? contentEnglish,
     String? name,
     int? order,
@@ -345,6 +355,7 @@ class PromptItem {
       role: role ?? this.role,
       isOutputFormat: isOutputFormat ?? this.isOutputFormat,
       content: content ?? this.content,
+      sourceData: sourceData ?? this.sourceData,
       contentEnglish: contentEnglish ?? this.contentEnglish,
       name: name ?? this.name,
       order: order ?? this.order,

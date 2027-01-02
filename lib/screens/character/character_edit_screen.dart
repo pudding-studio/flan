@@ -77,6 +77,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
   final List<CoverImage> _emotionImages = [];
   EmotionMode _emotionMode = EmotionMode.none;
   String? _emotionInstructions;
+  String? _sourceData;
   String? _risuDisplay;
 
   // 세계 날짜
@@ -163,6 +164,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
     _worldStartDate = character.worldStartDate;
     _emotionMode = character.emotionMode;
     _emotionInstructions = character.emotionInstructions;
+    _sourceData = character.sourceData;
     _risuDisplay = character.risuDisplay;
 
     final folders = await _db.readCharacterBookFolders(id);
@@ -537,6 +539,7 @@ class _CharacterEditScreenState extends State<CharacterEditScreen>
           worldStartDate: _worldStartDate,
           emotionMode: _emotionMode,
           emotionInstructions: _emotionInstructions,
+          sourceData: _sourceData,
           risuDisplay: _risuDisplay,
         ),
         folders: _folders,

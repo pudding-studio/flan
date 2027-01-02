@@ -10,6 +10,7 @@ class ChatRoom {
   final int? selectedStartScenarioId;
   final int? selectedConditionPresetId;
   final int totalTokenCount;
+  final String? sourceData;
   final String memo;
   final String summary;
   final int? autoPinByMessageCount;
@@ -31,6 +32,7 @@ class ChatRoom {
     this.selectedStartScenarioId,
     this.selectedConditionPresetId,
     this.totalTokenCount = 0,
+    this.sourceData,
     this.memo = '',
     this.summary = '',
     this.autoPinByMessageCount,
@@ -55,6 +57,7 @@ class ChatRoom {
       selectedStartScenarioId: map['selected_start_scenario_id'] as int?,
       selectedConditionPresetId: map['selected_condition_preset_id'] as int?,
       totalTokenCount: map['total_token_count'] as int? ?? 0,
+      sourceData: map['source_data'] as String?,
       memo: map['memo'] as String? ?? '',
       summary: map['summary'] as String? ?? '',
       autoPinByMessageCount: map['auto_pin_by_message_count'] as int?,
@@ -79,6 +82,7 @@ class ChatRoom {
       'selected_start_scenario_id': selectedStartScenarioId,
       'selected_condition_preset_id': selectedConditionPresetId,
       'total_token_count': totalTokenCount,
+      'source_data': sourceData,
       'memo': memo,
       'summary': summary,
       'auto_pin_by_message_count': autoPinByMessageCount,
@@ -128,6 +132,7 @@ class ChatRoom {
           ? this.selectedConditionPresetId
           : selectedConditionPresetId as int?,
       totalTokenCount: totalTokenCount ?? this.totalTokenCount,
+      sourceData: sourceData,
       memo: memo ?? this.memo,
       summary: summary ?? this.summary,
       autoPinByMessageCount: autoPinByMessageCount == _sentinel

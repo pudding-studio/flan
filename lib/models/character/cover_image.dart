@@ -11,6 +11,7 @@ class CoverImage {
   bool isExpanded;
   Uint8List? imageData; // legacy BLOB data (backward compat)
   String? path; // absolute file path (file-based storage)
+  final String? sourceData;
   String imageType; // 'cover' | 'additional' | 'background' | 'characterBook' | 'emotion' | 'audio' | 'video'
   bool get isMedia => imageType == 'audio' || imageType == 'video';
   int? characterBookId; // set only when imageType == 'characterBook'
@@ -33,6 +34,7 @@ class CoverImage {
     this.isExpanded = false,
     this.imageData,
     this.path,
+    this.sourceData,
     this.imageType = 'cover',
     this.characterBookId,
   });
@@ -47,6 +49,7 @@ class CoverImage {
       isExpanded: (map['is_expanded'] as int?) == 1,
       imageData: map['image_data'] as Uint8List?,
       path: map['path'] as String?,
+      sourceData: map['source_data'] as String?,
       imageType: (map['image_type'] as String?) ?? 'cover',
       characterBookId: map['character_book_id'] as int?,
     );
@@ -62,6 +65,7 @@ class CoverImage {
       'is_expanded': isExpanded ? 1 : 0,
       'image_data': imageData,
       'path': path,
+      'source_data': sourceData,
       'image_type': imageType,
       'character_book_id': characterBookId,
     };
@@ -86,6 +90,7 @@ class CoverImage {
       isExpanded: isExpanded ?? this.isExpanded,
       imageData: imageData ?? this.imageData,
       path: path ?? this.path,
+      sourceData: sourceData,
       imageType: imageType ?? this.imageType,
       characterBookId: characterBookId ?? this.characterBookId,
     );
@@ -107,6 +112,7 @@ class CoverImage {
       'isExpanded': isExpanded,
       'imageData': imageData != null ? base64.encode(imageData!) : null,
       'path': path,
+      if (sourceData != null) 'sourceData': sourceData,
       'imageType': imageType,
       'characterBookId': characterBookId,
     };
@@ -131,6 +137,7 @@ class CoverImage {
       isExpanded: json['isExpanded'] as bool? ?? false,
       imageData: parsedImageData,
       path: json['path'] as String?,
+      sourceData: json['sourceData'] as String?,
       imageType: (json['imageType'] as String?) ?? 'cover',
       characterBookId: json['characterBookId'] as int?,
     );

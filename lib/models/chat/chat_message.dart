@@ -123,6 +123,7 @@ class ChatMessage {
   /// first regenerated. The fields above always hold the selected one,
   /// so everything else reads the message as before.
   final List<ChatMessageVersion> versions;
+  final String? sourceData;
   final int versionIndex;
 
   ChatMessage({
@@ -137,6 +138,7 @@ class ChatMessage {
     this.modelId,
     this.emotion,
     this.versions = const [],
+    this.sourceData,
     this.versionIndex = 0,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -164,6 +166,7 @@ class ChatMessage {
       modelId: map['model_id'] as String?,
       emotion: map['emotion'] as String?,
       versions: _decodeVersions(map['versions'] as String?),
+      sourceData: map['source_data'] as String?,
       versionIndex: map['version_index'] as int? ?? 0,
     );
   }
@@ -183,6 +186,7 @@ class ChatMessage {
       'versions': versions.isEmpty
           ? null
           : jsonEncode(versions.map((v) => v.toJson()).toList()),
+      'source_data': sourceData,
       'version_index': versionIndex,
     };
   }
@@ -213,6 +217,7 @@ class ChatMessage {
       modelId: modelId ?? this.modelId,
       emotion: emotion == _sentinel ? this.emotion : emotion as String?,
       versions: versions ?? this.versions,
+      sourceData: sourceData,
       versionIndex: versionIndex ?? this.versionIndex,
     );
   }
@@ -263,6 +268,7 @@ class ChatMessage {
       modelId: version.modelId,
       emotion: version.emotion,
       versions: all,
+      sourceData: sourceData,
       versionIndex: index,
     );
   }

@@ -1096,7 +1096,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get tutorialVertexSaved => 'Gemini Enterprise service account registered';
+  String get tutorialVertexSaved =>
+      'Gemini Enterprise service account registered';
 
   @override
   String tutorialApiKeySaveFailed(String error) {
@@ -1485,18 +1486,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatRoomSummarizeUpToTitle => 'Summarize up to here';
-
-  @override
-  String get chatRoomSummarizeUpToContent => 'Summarizes from the start or the previous pin up to this message. The message is pinned if it is not already.';
-
-  @override
-  String get chatRoomSummarizeUpToConfirm => 'Summarize';
-
-  @override
-  String get chatRoomSummaryCreated => 'Summary created';
-
-  @override
   String get chatRoomMessageItemName => 'This Message';
 
   @override
@@ -1839,7 +1828,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get characterExportV2Card => 'Character Card v2';
 
   @override
-  String get characterExportV2Subtitle => 'PNG — some data may be truncated';
+  String get characterExportV2Subtitle =>
+      'PNG — omits backgrounds and extra covers. User icons become ordinary assets.';
 
   @override
   String get characterExportV3Card => 'Character Card v3';
@@ -2312,36 +2302,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get promptEditThinkingLevel => 'Thinking Level';
 
   @override
-  String get promptEditTemplateBehavior => 'Template behavior (RisuAI compatible)';
-
-  @override
-  String get promptEditUserMessageInChatHistory => 'Put the new message right after the chat history';
-
-  @override
-  String get promptEditUserMessageInChatHistoryHelp => 'When on, the new message goes right after the chat history item, as in RisuAI, and later items follow it. When off, the new message is sent last.';
-
-  @override
-  String get promptEditSendChatAsSystem => 'Send chat as system messages';
-
-  @override
-  String get promptEditSendChatAsSystemHelp => 'Sends the chat history as "system: user: …" instructions (RisuAI sendChatAsSystem).';
-
-  @override
-  String get promptEditSendName => 'Send names with chat';
-
-  @override
-  String get promptEditSendNameHelp => 'Wraps the chat history in name tags (<Name\'s Message>) and sends it as user messages (RisuAI sendName).';
-
-  @override
-  String get promptEditDefaultVariables => 'Default variables';
-
-  @override
-  String get promptEditDefaultVariablesHelp => 'One key=value per line. Chat variables (getvar) that have no value yet read these.';
-
-  @override
-  String get promptEditDefaultVariablesHint => 'hp=100';
-
-  @override
   String get chatModelTitle => 'Chat Model';
 
   @override
@@ -2496,21 +2456,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityNickname => 'Nickname';
-
-  @override
-  String get communityEditPost => 'Edit post';
-
-  @override
-  String get communityEditComment => 'Edit comment';
-
-  @override
-  String get diaryEdit => 'Edit diary';
-
-  @override
-  String get newsEditArticle => 'Edit article';
-
-  @override
-  String get communityNicknameAiHint => 'Nickname (leave empty to let the AI choose)';
 
   @override
   String get communityTitle => 'Title';
@@ -3527,42 +3472,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get additionalImageAddButton => 'Add Image';
 
   @override
-  String get characterEditTabEmotionImage => 'Emotions';
-
-  @override
-  String get emotionImageTitle => 'Emotion images';
-
-  @override
-  String get emotionImageTitleHelp => 'Each image name is an emotion name (e.g. happy, sad). A fitting emotion image is shown for each AI reply. Compatible with RisuAI emotion images.';
-
-  @override
-  String get emotionImageEmpty => 'No emotion images yet';
-
-  @override
-  String get emotionImageAddButton => 'Add emotion image';
-
-  @override
-  String get emotionModeNone => 'Off';
-
-  @override
-  String get emotionModeClassifier => 'Picked by sub model';
-
-  @override
-  String get emotionModeInline => 'Tag in the reply';
-
-  @override
-  String get emotionModeNoneHelp => 'Emotion images are not shown.';
-
-  @override
-  String get emotionModeClassifierHelp => 'After each reply the sub model picks one emotion, shown above the message. Adds one sub model call per reply.';
-
-  @override
-  String get emotionModeInlineHelp => 'The AI writes an <Emotion="name"> tag in its reply and the image is shown there. No extra call, but the AI may leave the tag out.';
-
-  @override
-  String get emotionInstructionsHelp => 'Instructions for picking the emotion. Leave empty to use the RisuAI default.';
-
-  @override
   String additionalImageDefaultName(int index) {
     return 'Image $index';
   }
@@ -3872,6 +3781,111 @@ class AppLocalizationsEn extends AppLocalizations {
       'There is no prompt content to translate';
 
   @override
+  String get promptEditTemplateBehavior =>
+      'Template behavior (RisuAI compatible)';
+
+  @override
+  String get promptEditUserMessageInChatHistory =>
+      'Put the new message right after the chat history';
+
+  @override
+  String get promptEditUserMessageInChatHistoryHelp =>
+      'When on, the new message goes right after the chat history item, as in RisuAI, and later items follow it. When off, the new message is sent last.';
+
+  @override
+  String get promptEditSendChatAsSystem => 'Send chat as system messages';
+
+  @override
+  String get promptEditSendChatAsSystemHelp =>
+      'Sends the chat history as \"system: user: …\" instructions (RisuAI sendChatAsSystem).';
+
+  @override
+  String get promptEditSendName => 'Send names with chat';
+
+  @override
+  String get promptEditSendNameHelp =>
+      'Wraps the chat history in name tags (<Name\'s Message>) and sends it as user messages (RisuAI sendName).';
+
+  @override
+  String get promptEditDefaultVariables => 'Default variables';
+
+  @override
+  String get promptEditDefaultVariablesHelp =>
+      'One key=value per line. Chat variables (getvar) that have no value yet read these.';
+
+  @override
+  String get promptEditDefaultVariablesHint => 'hp=100';
+
+  @override
+  String get characterEditTabEmotionImage => 'Emotions';
+
+  @override
+  String get emotionImageTitle => 'Emotion images';
+
+  @override
+  String get emotionImageTitleHelp =>
+      'Each image name is an emotion name (e.g. happy, sad). A fitting emotion image is shown for each AI reply. Compatible with RisuAI emotion images.';
+
+  @override
+  String get emotionImageEmpty => 'No emotion images yet';
+
+  @override
+  String get emotionImageAddButton => 'Add emotion image';
+
+  @override
+  String get emotionModeNone => 'Off';
+
+  @override
+  String get emotionModeClassifier => 'Picked by sub model';
+
+  @override
+  String get emotionModeInline => 'Tag in the reply';
+
+  @override
+  String get emotionModeNoneHelp => 'Emotion images are not shown.';
+
+  @override
+  String get emotionModeClassifierHelp =>
+      'After each reply the sub model picks one emotion, shown above the message. Adds one sub model call per reply.';
+
+  @override
+  String get emotionModeInlineHelp =>
+      'The AI writes an <Emotion=\"name\"> tag in its reply and the image is shown there. No extra call, but the AI may leave the tag out.';
+
+  @override
+  String get emotionInstructionsHelp =>
+      'Instructions for picking the emotion. Leave empty to use the RisuAI default.';
+
+  @override
+  String get communityNicknameAiHint =>
+      'Nickname (leave empty to let the AI choose)';
+
+  @override
+  String get chatRoomSummarizeUpToTitle => 'Summarize up to here';
+
+  @override
+  String get chatRoomSummarizeUpToContent =>
+      'Summarizes from the start or the previous pin up to this message. The message is pinned if it is not already.';
+
+  @override
+  String get chatRoomSummarizeUpToConfirm => 'Summarize';
+
+  @override
+  String get chatRoomSummaryCreated => 'Summary created';
+
+  @override
+  String get communityEditPost => 'Edit post';
+
+  @override
+  String get communityEditComment => 'Edit comment';
+
+  @override
+  String get diaryEdit => 'Edit diary';
+
+  @override
+  String get newsEditArticle => 'Edit article';
+
+  @override
   String get chatDraftLabel => 'Draft';
 
   @override
@@ -3966,4 +3980,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trashNameFallback => 'Untitled';
+
+  @override
+  String compatSkippedEntries(String indices) {
+    return 'Skipped entries with invalid content. Entry numbers $indices';
+  }
+
+  @override
+  String compatLoreImported(int count) {
+    return 'Imported $count entries.';
+  }
+
+  @override
+  String get compatUnsupportedPreset =>
+      'No usable prompts found. Choose a chat completion preset.';
+
+  @override
+  String get compatOriginalFormat => 'Export in original format';
+
+  @override
+  String get compatRegexTitle => 'Apply character regex rules';
+
+  @override
+  String get compatRegexNote =>
+      'This card can change displayed text and messages sent to the AI. Only apply rules from a trusted creator.';
+
+  @override
+  String get compatAddModule => 'Import module';
+
+  @override
+  String get compatImportPersonas => 'Import personas';
+
+  @override
+  String compatChatImport(int count, int variants) {
+    return 'Import $count messages and $variants alternative replies, preserving speakers and reply choices.';
+  }
 }

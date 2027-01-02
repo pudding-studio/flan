@@ -344,6 +344,7 @@ class _PromptEditScreenState extends State<PromptEditScreen>
       );
       await PromptPersistence(db).save(
         prompt: ChatPrompt(
+          sourceData: (widget.prompt ?? widget.template)?.sourceData,
           id: widget.prompt?.id,
           name: _nameController.text.trim(),
           description: description.isEmpty ? null : description,

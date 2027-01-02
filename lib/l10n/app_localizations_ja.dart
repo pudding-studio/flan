@@ -1436,18 +1436,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get chatRoomSummarizeUpToTitle => 'ここまで要約';
-
-  @override
-  String get chatRoomSummarizeUpToContent => '最初または直前のピンからこのメッセージまでを要約します。このメッセージがピン留めされていなければ、あわせてピン留めします。';
-
-  @override
-  String get chatRoomSummarizeUpToConfirm => '要約';
-
-  @override
-  String get chatRoomSummaryCreated => '要約を作成しました';
-
-  @override
   String get chatRoomMessageItemName => 'このメッセージ';
 
   @override
@@ -1783,7 +1771,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get characterExportV2Card => 'キャラクターカード v2';
 
   @override
-  String get characterExportV2Subtitle => 'PNG — 一部データが切り捨てられる場合あり';
+  String get characterExportV2Subtitle =>
+      'PNG — 背景と追加の表紙は除外され、ユーザー画像は通常の素材になります。';
 
   @override
   String get characterExportV3Card => 'キャラクターカード v3';
@@ -2246,36 +2235,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get promptEditThinkingLevel => '思考レベル';
 
   @override
-  String get promptEditTemplateBehavior => 'テンプレート動作（RisuAI互換）';
-
-  @override
-  String get promptEditUserMessageInChatHistory => '新しいメッセージをチャット履歴の直後に入れる';
-
-  @override
-  String get promptEditUserMessageInChatHistoryHelp => 'オンにするとRisuAIと同様に新しいメッセージがチャット履歴項目の直後に入り、後の項目はその後に送信されます。オフにすると新しいメッセージは最後に送信されます。';
-
-  @override
-  String get promptEditSendChatAsSystem => 'チャットをシステムメッセージとして送信';
-
-  @override
-  String get promptEditSendChatAsSystemHelp => 'チャット履歴を「system: user: …」形式の指示として送信します（RisuAI sendChatAsSystem）。';
-
-  @override
-  String get promptEditSendName => 'チャットに名前を付けて送信';
-
-  @override
-  String get promptEditSendNameHelp => 'チャット履歴を名前タグ（<名前\'s Message>）で囲み、ユーザーメッセージとして送信します（RisuAI sendName）。';
-
-  @override
-  String get promptEditDefaultVariables => 'デフォルト変数';
-
-  @override
-  String get promptEditDefaultVariablesHelp => '1行に1つ、キー=値の形式で入力します。まだ値のないチャット変数（getvar）はこの値を読みます。';
-
-  @override
-  String get promptEditDefaultVariablesHint => 'hp=100';
-
-  @override
   String get chatModelTitle => 'チャットモデル';
 
   @override
@@ -2426,21 +2385,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get communityNickname => 'ニックネーム';
-
-  @override
-  String get communityEditPost => '投稿を編集';
-
-  @override
-  String get communityEditComment => 'コメントを編集';
-
-  @override
-  String get diaryEdit => '日記を編集';
-
-  @override
-  String get newsEditArticle => '記事を編集';
-
-  @override
-  String get communityNicknameAiHint => 'ニックネーム（空欄ならAIが決めます）';
 
   @override
   String get communityTitle => 'タイトル';
@@ -3437,42 +3381,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get additionalImageAddButton => '画像を追加';
 
   @override
-  String get characterEditTabEmotionImage => '感情画像';
-
-  @override
-  String get emotionImageTitle => '感情画像';
-
-  @override
-  String get emotionImageTitleHelp => '画像名が感情名になります（例: happy, sad）。AIの返答ごとに合う感情画像を表示します。RisuAIの感情画像と互換性があります。';
-
-  @override
-  String get emotionImageEmpty => '感情画像がありません';
-
-  @override
-  String get emotionImageAddButton => '感情画像を追加';
-
-  @override
-  String get emotionModeNone => '使用しない';
-
-  @override
-  String get emotionModeClassifier => 'サブモデルが選択';
-
-  @override
-  String get emotionModeInline => '返答内のタグで選択';
-
-  @override
-  String get emotionModeNoneHelp => '感情画像を表示しません。';
-
-  @override
-  String get emotionModeClassifierHelp => '返答の後にサブモデルが感情を1つ選び、メッセージの上に表示します。返答ごとにサブモデルの呼び出しが1回増えます。';
-
-  @override
-  String get emotionModeInlineHelp => 'AIが返答に<Emotion="名前">タグを書き、その位置に画像を表示します。追加の呼び出しはありませんが、AIがタグを省くことがあります。';
-
-  @override
-  String get emotionInstructionsHelp => '感情を選ばせる指示文です。空欄の場合はRisuAIのデフォルトを使用します。';
-
-  @override
   String additionalImageDefaultName(int index) {
     return '画像 $index';
   }
@@ -3775,6 +3683,108 @@ class AppLocalizationsJa extends AppLocalizations {
   String get promptItemsTranslateEmpty => '翻訳するプロンプト内容がありません';
 
   @override
+  String get promptEditTemplateBehavior => 'テンプレート動作（RisuAI互換）';
+
+  @override
+  String get promptEditUserMessageInChatHistory => '新しいメッセージをチャット履歴の直後に入れる';
+
+  @override
+  String get promptEditUserMessageInChatHistoryHelp =>
+      'オンにするとRisuAIと同様に新しいメッセージがチャット履歴項目の直後に入り、後の項目はその後に送信されます。オフにすると新しいメッセージは最後に送信されます。';
+
+  @override
+  String get promptEditSendChatAsSystem => 'チャットをシステムメッセージとして送信';
+
+  @override
+  String get promptEditSendChatAsSystemHelp =>
+      'チャット履歴を「system: user: …」形式の指示として送信します（RisuAI sendChatAsSystem）。';
+
+  @override
+  String get promptEditSendName => 'チャットに名前を付けて送信';
+
+  @override
+  String get promptEditSendNameHelp =>
+      'チャット履歴を名前タグ（<名前\'s Message>）で囲み、ユーザーメッセージとして送信します（RisuAI sendName）。';
+
+  @override
+  String get promptEditDefaultVariables => 'デフォルト変数';
+
+  @override
+  String get promptEditDefaultVariablesHelp =>
+      '1行に1つ、キー=値の形式で入力します。まだ値のないチャット変数（getvar）はこの値を読みます。';
+
+  @override
+  String get promptEditDefaultVariablesHint => 'hp=100';
+
+  @override
+  String get characterEditTabEmotionImage => '感情画像';
+
+  @override
+  String get emotionImageTitle => '感情画像';
+
+  @override
+  String get emotionImageTitleHelp =>
+      '画像名が感情名になります（例: happy, sad）。AIの返答ごとに合う感情画像を表示します。RisuAIの感情画像と互換性があります。';
+
+  @override
+  String get emotionImageEmpty => '感情画像がありません';
+
+  @override
+  String get emotionImageAddButton => '感情画像を追加';
+
+  @override
+  String get emotionModeNone => '使用しない';
+
+  @override
+  String get emotionModeClassifier => 'サブモデルが選択';
+
+  @override
+  String get emotionModeInline => '返答内のタグで選択';
+
+  @override
+  String get emotionModeNoneHelp => '感情画像を表示しません。';
+
+  @override
+  String get emotionModeClassifierHelp =>
+      '返答の後にサブモデルが感情を1つ選び、メッセージの上に表示します。返答ごとにサブモデルの呼び出しが1回増えます。';
+
+  @override
+  String get emotionModeInlineHelp =>
+      'AIが返答に<Emotion=\"名前\">タグを書き、その位置に画像を表示します。追加の呼び出しはありませんが、AIがタグを省くことがあります。';
+
+  @override
+  String get emotionInstructionsHelp =>
+      '感情を選ばせる指示文です。空欄の場合はRisuAIのデフォルトを使用します。';
+
+  @override
+  String get communityNicknameAiHint => 'ニックネーム（空欄ならAIが決めます）';
+
+  @override
+  String get chatRoomSummarizeUpToTitle => 'ここまで要約';
+
+  @override
+  String get chatRoomSummarizeUpToContent =>
+      '最初または直前のピンからこのメッセージまでを要約します。このメッセージがピン留めされていなければ、あわせてピン留めします。';
+
+  @override
+  String get chatRoomSummarizeUpToConfirm => '要約';
+
+  @override
+  String get chatRoomSummaryCreated => '要約を作成しました';
+
+  @override
+  String get communityEditPost => '投稿を編集';
+
+  @override
+  String get communityEditComment => 'コメントを編集';
+
+  @override
+  String get diaryEdit => '日記を編集';
+
+  @override
+  String get newsEditArticle => '記事を編集';
+
+  @override
   String get chatDraftLabel => '下書き';
 
   @override
@@ -3863,4 +3873,39 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get trashNameFallback => '無題';
+
+  @override
+  String compatSkippedEntries(String indices) {
+    return '内容に問題がある項目をスキップしました。項目番号 $indices';
+  }
+
+  @override
+  String compatLoreImported(int count) {
+    return '設定を$count件読み込みました。';
+  }
+
+  @override
+  String get compatUnsupportedPreset =>
+      '利用できるプロンプトがありません。チャット補完プリセットを選択してください。';
+
+  @override
+  String get compatOriginalFormat => '元の形式でエクスポート';
+
+  @override
+  String get compatRegexTitle => 'キャラクターの正規表現を適用';
+
+  @override
+  String get compatRegexNote =>
+      'このカードの正規表現は表示内容や AI への送信内容を変更できます。信頼できる作成者のルールのみ適用してください。';
+
+  @override
+  String get compatAddModule => '外部モジュールのインポート';
+
+  @override
+  String get compatImportPersonas => 'ペルソナのインポート';
+
+  @override
+  String compatChatImport(int count, int variants) {
+    return 'メッセージ$count件と別の返信$variants件を読み込みます。話者と選択した返信を保持します。';
+  }
 }
